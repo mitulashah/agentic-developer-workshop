@@ -6,6 +6,7 @@ The workflow is small on purpose. It gives us a place to test the boundaries bef
 |---|---|---|
 | CLI | Validate inputs, select an explicit mode and fictional identity, display results and failures. | `src/workshop_lab/cli.py` |
 | Cargo book | Validate typed contracts/nominations, enforce desk access and perform exact reconciliation. | `domain.py`, `data\trading_book.json` |
+| Local UI | Streamlit renders comparisons, agent requests, scoped queues and explicit approval/recording actions. | `ui.py` |
 | Knowledge | Match synthetic review policies and filter sources by the current principal. | `knowledge.py` |
 | Agent Framework workflow | Run typed retrieval, reconciliation, LLM planning and validation executors. | `engine.py` |
 | LLM planner | Call the explicit endpoint through Microsoft's `OpenAIChatCompletionClient`, native tools and the `Plan` schema. | `live.py` |

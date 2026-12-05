@@ -20,6 +20,8 @@ Breaks are 10:45-11:00 and 2:30-2:45; lunch is 12:00-1:00.
 
 ## Describe the Supply & Trading scenario
 
+The [local UI](ui.md) is available for the demonstration: run `python -m workshop_lab ui`. Use Cargo review for the agent and comparison, Review & record for human approval, and Cases for the persisted result. The CLI examples below exercise the same backend.
+
 A trader or scheduler needs to review a crude-cargo nomination against its contract. They need the linked deal, grade, quantity, units and loading window—not a generic answer about trading.
 
 For `CARGO-1001`, the nomination is 103,000 barrels on January 18, 2027. The invented contract permits 100,000 barrels plus or minus 2%, loading January 14-16. We want the agent to explain those discrepancies and prepare an exception case without removing independent review. Success is a grounded explanation and, when requested, one reviewed local case—not an amended nomination or approved commercial deviation.

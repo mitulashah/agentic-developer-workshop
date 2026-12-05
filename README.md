@@ -17,6 +17,7 @@ The same application carries us through Days 1-3. Day 2 includes **270 minutes o
 | Agent | Microsoft Agent Framework calls your LLM, uses native function tools and returns structured output. | An endpoint supporting Chat Completions, function calling and JSON-schema output |
 | Cargo checks | Python checks grade, units, exact quantity tolerance and the inclusive loading window. | Bundled synthetic contracts and nominations |
 | Reviewed action | SQLite records one approved exception case; retries recover that same case. | The fictional trader and reviewer identities |
+| Local UI | Streamlit shows cargo comparisons, agent requests, an approval queue and recorded cases. | Install the `ui` extra; start `python -m workshop_lab ui` |
 | Tests | Deterministic test doubles and an in-process HTTP endpoint exercise controls and the real SDK wiring. | Installed development dependencies; no real model credentials |
 
 There is no offline agent fallback. Missing configuration and inference failures are explicit errors. Test results establish application behavior and SDK wiring, **not live-model quality**. The lab does not provision a deployment or require a hosted agent.
@@ -31,7 +32,7 @@ The commands below use PowerShell. Python 3.12 is recommended; the supported ran
 git clone https://github.com/mitulashah/agentic-developer-workshop.git
 Set-Location agentic-developer-workshop
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -c requirements.lock -e ".[dev]"
+.\.venv\Scripts\python.exe -m pip install -c requirements.lock -e ".[dev,ui]"
 .\.venv\Scripts\Activate.ps1
 Copy-Item .env.example .env
 ```
@@ -44,7 +45,15 @@ LLM_MODEL=your-deployment-name
 LLM_API_KEY=replace-with-your-key
 ```
 
-Then run:
+Start the local UI:
+
+```powershell
+python -m workshop_lab ui
+```
+
+Open **http://127.0.0.1:8501**. Use **trader** to draft an exception, **reviewer** to inspect and approve the exact payload, then **trader** to record it. The UI and CLI share SQLite state; refreshes and retries do not create a second case. See the [UI walkthrough](docs/ui.md).
+
+The CLI remains available:
 
 ```powershell
 python -m workshop_lab preflight

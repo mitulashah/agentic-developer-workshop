@@ -6,7 +6,14 @@ import pytest
 
 from workshop_lab.engine import ControlPlanner, Lab
 from workshop_lab.evaluation import CASES, propose
-from workshop_lab.models import AccessDenied, ConfigurationError, Principal, Request, demo_principal
+from workshop_lab.models import (
+    AccessDenied,
+    ApprovalMismatch,
+    ConfigurationError,
+    Principal,
+    Request,
+    demo_principal,
+)
 from workshop_lab.store import Store
 from workshop_lab.telemetry import Telemetry
 
@@ -68,6 +75,45 @@ def test_live_request_cannot_use_the_control_test_double(lab):
             lab.run(Request(demo_principal("trader"), "one", "Review CARGO-1001", mode="live"))
         )
     assert not lab.store.history(demo_principal("trader"), "one")
+
+
+def test_queue_and_saved_cases_are_desk_and_owner_scoped(lab):
+    trader = demo_principal("trader")
+    scheduler = demo_principal("scheduler")
+    reviewer = demo_principal("reviewer")
+    products = demo_principal("products")
+    draft = lab.store.create_draft(
+        trader, "queue-test", lab.knowledge.book.assess("CARGO-1001", trader), "POL-CRUDE-REVIEW"
+    )
+    other = lab.store.create_draft(
+        scheduler,
+        "queue-test",
+        lab.knowledge.book.assess("CARGO-1001", scheduler),
+        "POL-CRUDE-REVIEW",
+    )
+    assert lab.store.list_drafts(trader) == (draft,)
+    assert set(item.id for item in lab.store.list_drafts(reviewer)) == {draft.id, other.id}
+    assert not lab.store.list_drafts(products)
+    with pytest.raises(AccessDenied):
+        lab.store.list_drafts(demo_principal("guest"))
+    lab.store.approve(draft.id, draft.fingerprint, reviewer)
+    case = lab.execute(draft.id, trader)
+    assert lab.store.list_cases(trader) == (case,)
+    assert lab.store.list_cases(reviewer) == (case,)
+    assert not lab.store.list_cases(scheduler) and not lab.store.list_cases(products)
+
+
+def test_queue_detects_tampered_review_parameters(lab):
+    principal = demo_principal("trader")
+    draft = lab.store.create_draft(
+        principal,
+        "queue-test",
+        lab.knowledge.book.assess("CARGO-1001", principal),
+        "POL-CRUDE-REVIEW",
+    )
+    lab.store.connection.execute("UPDATE drafts SET summary = 'changed' WHERE id = ?", (draft.id,))
+    with pytest.raises(ApprovalMismatch):
+        lab.store.list_drafts(principal)
 
 
 def test_trace_correlates_workflow_without_recording_prompts(lab, tmp_path):

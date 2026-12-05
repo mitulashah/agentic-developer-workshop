@@ -15,7 +15,7 @@ from .domain import CargoBook
 from .engine import Lab
 from .knowledge import Knowledge, public_document
 from .live import LivePlanner, LiveSettings
-from .models import DEMO_IDENTITIES, LabError, Request, demo_principal
+from .models import DEMO_IDENTITIES, ConfigurationError, LabError, Request, demo_principal
 from .store import Store
 from .telemetry import Telemetry
 
@@ -35,10 +35,11 @@ def parser() -> argparse.ArgumentParser:
         "history",
         "evaluate",
         "preflight",
+        "ui",
     ):
         command = commands.add_parser(name)
         command.add_argument("--state-dir", type=Path, default=Path("artifacts"))
-        if name not in {"evaluate", "preflight"}:
+        if name not in {"evaluate", "preflight", "ui"}:
             command.add_argument(
                 "--user",
                 choices=sorted(DEMO_IDENTITIES),
@@ -65,6 +66,8 @@ def parser() -> argparse.ArgumentParser:
             command.add_argument("--fault", choices=("none", "lost_response"), default="none")
         if name == "evaluate":
             command.add_argument("--out", type=Path, default=Path("artifacts") / "evaluation.json")
+        if name == "ui":
+            command.add_argument("--port", type=int, default=8501)
     return root
 
 
@@ -137,6 +140,18 @@ def perform(args: argparse.Namespace) -> tuple[dict[str, object] | list[object],
 def main(argv: list[str] | None = None) -> int:
     args = parser().parse_args(argv)
     try:
+        if args.command == "ui":
+            if not 1 <= args.port <= 65535:
+                raise ValueError("Choose a TCP port between 1 and 65535.")
+            try:
+                importlib.metadata.version("streamlit")
+            except importlib.metadata.PackageNotFoundError as error:
+                raise ConfigurationError(
+                    'Install the UI extra: python -m pip install -c requirements.lock -e ".[ui]".'
+                ) from error
+            from .ui import launch
+
+            return launch(args.state_dir, args.port)
         output, code = perform(args)
     except (
         LabError,

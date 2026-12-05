@@ -19,6 +19,9 @@ application is separate from the deliberately incomplete Day 2 reporting exercis
 - Models and retrieved text cannot supply identities, approvals or arbitrary action names.
 - The selectable demo identities and local SQLite file are not production security.
 - Keep old lab.sqlite state intact; this version uses supply-trading.sqlite.
+- The local Streamlit UI reuses Store/Lab; don't implement approval or recording in widget state.
+- Keep review consent bound to the exact draft/fingerprint and the selected demo persona.
+- Use fresh SQLite connections per UI run, loopback binding and explicit user-triggered actions.
 - Keep errors explicit. Invalid input is not a successful empty result.
 - Follow existing Python patterns and the pinned Microsoft Agent Framework APIs.
 

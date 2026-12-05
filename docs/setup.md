@@ -9,7 +9,7 @@ From the repository root on Windows:
 ```powershell
 python --version
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -c requirements.lock -e ".[dev]"
+.\.venv\Scripts\python.exe -m pip install -c requirements.lock -e ".[dev,ui]"
 .\.venv\Scripts\Activate.ps1
 ```
 
@@ -21,7 +21,7 @@ On Linux or macOS:
 python3 --version
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install -c requirements.lock -e ".[dev]"
+python -m pip install -c requirements.lock -e ".[dev,ui]"
 ```
 
 `requirements.lock` is a pinned constraint set, not a list to install by itself. It pins the tested runtime and development dependency versions; the editable install selects the packages needed on your platform.
@@ -59,6 +59,8 @@ Preflight validates local configuration and reports framework versions. It does 
 The normal installation includes the model SDK. Automated tests use test doubles and a simulated HTTP transport while exercising real framework tools and structured output. They make no cloud calls and do not establish model quality.
 
 ## Walk through a request
+
+For a browser-based walkthrough, start `python -m workshop_lab ui` and open http://127.0.0.1:8501. The [UI guide](ui.md) follows the same trader -> reviewer -> trader sequence using the shared SQLite database. A CLI-only install can omit the `ui` extra.
 
 ```powershell
 python -m workshop_lab cargo CARGO-1001 --user trader

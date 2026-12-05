@@ -6,6 +6,7 @@ import uuid
 from collections.abc import Callable
 from dataclasses import asdict
 from pathlib import Path
+from typing import Literal
 
 from pydantic import TypeAdapter
 
@@ -48,6 +49,13 @@ def read_assessment(row: sqlite3.Row) -> dict[str, object]:
     values = dict(row)
     values["assessment"] = TypeAdapter(Assessment).validate_json(values.pop("assessment_json"))
     return values
+
+
+def checked_draft(row: sqlite3.Row) -> Draft:
+    draft = Draft(**read_assessment(row))
+    if payload_fingerprint(draft_payload(draft)) != draft.fingerprint:
+        raise ApprovalMismatch("Draft parameters changed; create and review a new draft.")
+    return draft
 
 
 class Store:
@@ -161,11 +169,29 @@ class Store:
             or (row["owner"] != principal.name and "approver" not in principal.roles)
         ):
             raise AccessDenied("Draft not found or not visible to this demo identity.")
-        draft = Draft(**read_assessment(row))
-        fingerprint = payload_fingerprint(draft_payload(draft))
-        if fingerprint != draft.fingerprint:
-            raise ApprovalMismatch("Draft parameters changed; create and review a new draft.")
-        return draft
+        return checked_draft(row)
+
+    def _visible_rows(
+        self, table: Literal["drafts", "exception_cases"], principal: Principal
+    ) -> list[sqlite3.Row]:
+        desks = sorted(principal.roles.intersection({"crude", "products"}))
+        if not desks:
+            raise AccessDenied("This demo identity cannot view the exception register.")
+        placeholders = ",".join("?" for _ in desks)
+        return self.connection.execute(
+            f"SELECT * FROM {table} WHERE desk IN ({placeholders}) "
+            "AND (owner = ? OR ? = 1) ORDER BY rowid DESC",
+            (*desks, principal.name, int("approver" in principal.roles)),
+        ).fetchall()
+
+    def list_drafts(self, principal: Principal) -> tuple[Draft, ...]:
+        return tuple(checked_draft(row) for row in self._visible_rows("drafts", principal))
+
+    def list_cases(self, principal: Principal) -> tuple[ExceptionCase, ...]:
+        return tuple(
+            ExceptionCase(**read_assessment(row))
+            for row in self._visible_rows("exception_cases", principal)
+        )
 
     def approve(self, identifier: str, fingerprint: str, principal: Principal) -> Draft:
         if "approver" not in principal.roles:

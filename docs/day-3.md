@@ -23,7 +23,7 @@ Breaks are 10:45-11:00 and 2:30-2:45; lunch is 12:00-1:00.
 
 Finish the [use-case brief](task-briefs.md#use-case-change). Add the source and checks, then follow the full path through the application. Don't stop at an answer screenshot or a model saying "done."
 
-For the starter, the LLM endpoint is real, the channel is the CLI, and the downstream system is a simulated local exception register. Verify actual model/tool output against the synthetic records. If you connect another application, verify its authentication, delegated permissions and API results in the approved test environment. A successful demo identity is not evidence of Entra authorization.
+For the starter, the LLM endpoint is real, the channel is the local Streamlit UI or CLI, and the downstream system is a simulated local exception register. Verify actual model/tool output against the synthetic records. If you connect another application, verify its authentication, delegated permissions and API results in the approved test environment. A successful demo identity is not evidence of Entra authorization.
 
 If an integration is blocked, agree a reduced or simulated slice and record the gap. Don't label the missing integration complete or defer required validation to the optional day.
 
