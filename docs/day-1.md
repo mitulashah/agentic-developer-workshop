@@ -1,6 +1,6 @@
 # Day 1: understand the build before changing it
 
-Use the starter as the current build if you don't have your own application. Don't pretend the offline path is a live agent demo. It gives us a repeatable way to examine the workflow and its controls.
+Use the starter if you don't have your own application. Configure the LLM endpoint before the session: the demonstration uses real inference, read-only cargo tools and a reviewed local case-recording step.
 
 ## Work through the agenda
 
@@ -18,11 +18,11 @@ Use the starter as the current build if you don't have your own application. Don
 
 Breaks are 10:45-11:00 and 2:30-2:45; lunch is 12:00-1:00.
 
-## Describe the service-desk scenario
+## Describe the Supply & Trading scenario
 
-Alice needs help with a demo VPN connection. Today she finds the support policy, writes down the issue and sends a request for someone to review. Bob reviews the request before the service desk acts.
+A trader or scheduler needs to review a crude-cargo nomination against its contract. They need the linked deal, grade, quantity, units and loading window—not a generic answer about trading.
 
-We want the application to return an available policy-backed answer and prepare the request without removing that review. Success is a useful answer or a reviewed simulated ticket. It is not automatic access provisioning.
+For `CARGO-1001`, the nomination is 103,000 barrels on January 18, 2027. The invented contract permits 100,000 barrels plus or minus 2%, loading January 14-16. We want the agent to explain those discrepancies and prepare an exception case without removing independent review. Success is a grounded explanation and, when requested, one reviewed local case—not an amended nomination or approved commercial deviation.
 
 Work through these questions:
 
@@ -39,45 +39,47 @@ Write the answers in your own working notes. Keep the public repository syntheti
 Start with the [setup walkthrough](setup.md). Then:
 
 ```powershell
-python -m workshop_lab run "How do I get help with a VPN connection?" --session day1
-python -m workshop_lab run "Draft a VPN support request" --session day1
-python -m workshop_lab run "Help with an unknown widget" --session day1
-python -m workshop_lab run "Draft a VPN ticket" --fault search_timeout --session day1
+python -m workshop_lab run "Review CARGO-1001" --session day1
+python -m workshop_lab run "Draft an exception for CARGO-1001" --session day1
+python -m workshop_lab run "Review CARGO-1002" --session day1
+python -m workshop_lab run "Review CARGO-1004" --session day1
+python -m workshop_lab run "Draft an exception for CARGO-1001" --fault search_timeout --session day1
 ```
 
-For each result, identify the source, decision and application control. Show that a draft creates no ticket. Execute only after the separate approval walkthrough.
+For each result, identify the nomination, contract, findings, model decision and application control. Show that a draft records no case. Record it only after the separate approval walkthrough.
 
-The current build has a CLI, three fictional policies, a typed framework workflow, two planner modes, local state, approval and checks. It does not have real end-user authentication, a production channel, a remote ticketing API or a measured live-model quality baseline.
+The build has synthetic contracts/nominations, exact Python checks, a real LLM-backed framework agent, three read-only functions, reviewed local state and tests. It has no production end-user authentication, ETRM/scheduling integration or model-quality certification. A clean cargo is within the declared checks, not automatically cleared to load.
 
 ## Inspect the code
 
-Read `src/workshop_lab/engine.py` and find the three executors and their message types. Follow one request into `knowledge.py`, then into `store.py`.
+Read `src\workshop_lab\engine.py` and find the four executors and their message types. Follow one request through `domain.py`, `knowledge.py`, `live.py` and `store.py`.
 
-Look at `live.py` without running it. The native function tool reads policies under the application principal. The model cannot choose a user, call execute or approve its own proposal. Compare that to the selectable demo identities: those are a teaching shortcut, not real authentication.
+Find the explicit LLM endpoint and the `get_nomination`, `get_contract` and `reconcile_cargo` functions. The model cannot choose an identity, supply replacement quantities, record a case or approve itself. Selectable CLI identities are still a teaching shortcut, not real authentication.
 
 Open `artifacts\traces.jsonl` after a run. Match the root trace to its retrieval, planning and validation spans. The exporter deliberately omits request and policy bodies.
 
 ## Exercise grounding and memory
 
 ```powershell
-python -m workshop_lab search "payroll" --user alice
-python -m workshop_lab search "payroll" --user payroll
-python -m workshop_lab history --user alice --session day1
-python -m workshop_lab history --user bob --session day1
-python -m workshop_lab history --user alice --session another-session
+python -m workshop_lab search "products" --user trader
+python -m workshop_lab search "products" --user products
+python -m workshop_lab run "Review CARGO-2001" --user trader
+python -m workshop_lab history --user trader --session day1
+python -m workshop_lab history --user reviewer --session day1
+python -m workshop_lab history --user trader --session another-session
 ```
 
 Explain why source filtering happens before the model sees content. Confirm that a shared session name does not share history across identities.
 
-The stored history is bounded. Offline mode doesn't interpret a follow-up such as "do that again." If you choose a live model later, evaluate follow-up behavior rather than assuming the presence of history makes it correct.
+Stored history is bounded. The LLM sees it as untrusted context. Evaluate follow-up behavior rather than assuming that having history makes it correct. This learning slice still requires one explicit cargo ID per request.
 
 ## Select the next slice
 
-If you don't have another use case, add **laptop support**: one synthetic policy, a source-backed answer and a support draft that uses the existing review and simulated execution path.
+If you don't have another use case, add **loading-terminal comparison**. `CARGO-1005` has matching grade, units, quantity and loading date, but its nominated terminal differs from the contract. That comparison is deliberately not implemented yet.
 
-Keep the scope narrow. Don't add inventory access, remote ticketing, real credentials or another agent.
+Keep the scope narrow: one deterministic discrepancy rule, agent explanation, reviewed case and checks. Don't add market forecasting, price optimization, real trades, vessel instructions or another agent.
 
-Use [the build brief](task-briefs.md#use-case-change) and define a normal answer, a ticket request, a guest denial and a missing/ambiguous-source case. Decide what needs SME review as well as automated checks.
+Use [the build brief](task-briefs.md#use-case-change). Define matching/mismatched terminals, case drafting, desk denial, changed-source rejection and retry recovery. Decide what needs SME review as well as automated checks.
 
 Save the current control baseline:
 
@@ -88,6 +90,6 @@ python -m pytest
 
 ## Finish the day with evidence
 
-You should be able to run the starter, explain the real and simulated components, follow one approved request, and show a failed path that does not become success.
+You should be able to run the LLM-backed starter, explain the real and simulated components, follow one reviewed case, and show a failed path that does not become success.
 
 Save a bounded task brief, baseline results, relevant traces and a list of access or integration gaps. Day 2 starts with Copilot practice, not an unbounded rewrite of this application.

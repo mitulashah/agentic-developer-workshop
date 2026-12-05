@@ -1,132 +1,110 @@
 import asyncio
-import json
-from types import SimpleNamespace
 
 import pytest
-from azure.core.exceptions import AzureError
 
 from workshop_lab.engine import Lab
 from workshop_lab.live import LivePlanner, LiveSettings
-from workshop_lab.models import ConfigurationError, InvalidPlan, Plan, Request, demo_principal
+from workshop_lab.models import ConfigurationError, InvalidPlan, Request, demo_principal
 
 
 @pytest.mark.parametrize(
     "endpoint",
     [
-        "http://demo.services.ai.azure.com/api/projects/lab",
-        "https://demo.services.ai.azure.com.attacker.example/api/projects/lab",
-        "https://api.openai.com/api/projects/lab",
-        "https://user:password@demo.services.ai.azure.com/api/projects/lab",
-        "https://demo.services.ai.azure.com:bad/api/projects/lab",
-        "https://demo.services.ai.azure.com/api/projects/lab?override=yes",
-        "https://demo.services.ai.azure.com/api/projects/lab#fragment",
+        "http://remote.example/v1/",
+        "https://llm.example/chat/completions",
+        "https://user:password@llm.example/v1/",
+        "https://llm.example:bad/v1/",
+        "https://llm.example/v1/?key=secret",
+        "https://llm.example/v1/#fragment",
+        "https://demo.services.ai.azure.com/api/projects/lab",
     ],
 )
-def test_live_endpoint_cannot_route_to_unapproved_hosts(endpoint):
+def test_endpoint_rejects_insecure_or_wrong_protocol_urls(endpoint):
     with pytest.raises(ConfigurationError):
-        LiveSettings(endpoint, "demo-model")
-
-
-@pytest.fixture
-def live_transport(monkeypatch):
-    pytest.importorskip("agent_framework_foundry")
-    import agent_framework.foundry as provider
-
-    import workshop_lab.live as live
-
-    observed = {}
-
-    class Credential:
-        def __init__(self, **kwargs):
-            observed["credential"] = self
-
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *args):
-            observed["credential_closed"] = True
-
-    class Client:
-        def __init__(self, **kwargs):
-            observed["client_options"] = kwargs
-
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *args):
-            observed["client_closed"] = True
-
-    monkeypatch.setattr(live, "AzureCliCredential", Credential)
-    monkeypatch.setattr(provider, "FoundryChatClient", Client)
-    return observed
+        LiveSettings(endpoint, "test-model", "synthetic-test-key")
 
 
 @pytest.mark.parametrize(
-    "query,citation,accepted",
+    "endpoint",
     [
-        ("access", "KB-ACCESS", True),
-        ("payroll", "KB-PAYROLL", False),
+        "https://demo.openai.azure.com/openai/v1/",
+        "https://demo.services.ai.azure.com/openai/v1/",
+        "https://approved-gateway.example/v1/",
+        "http://localhost:11434/v1/",
     ],
 )
-def test_live_native_tool_identity_evidence_and_explicit_routing(
-    lab, monkeypatch, live_transport, query, citation, accepted
-):
-    import workshop_lab.live as live
-
-    observed = live_transport
-
-    class Agent:
-        def __init__(self, *, tools, **kwargs):
-            self.tools = tools
-
-        async def run(self, content, *, options):
-            observed["input"] = json.loads(content)
-            raw = await self.tools[0].invoke(arguments={"query": query}, skip_parsing=True)
-            observed["tool_sources"] = json.loads(raw)
-            return SimpleNamespace(
-                value=Plan(action="answer", answer="Synthetic model response", citations=[citation])
-            )
-
-    monkeypatch.setattr(live, "Agent", Agent)
-    settings = LiveSettings("https://demo.services.ai.azure.com/api/projects/lab", "demo-model")
-    runtime = Lab(lab.store, lab.telemetry, planner=LivePlanner(settings))
-    request = Request(demo_principal("alice"), "live-test", "VPN help", mode="live")
-    if accepted:
-        result = asyncio.run(runtime.run(request))
-        assert result.citations == (citation,)
-        assert observed["tool_sources"][0]["id"] == citation
-    else:
-        with pytest.raises(InvalidPlan):
-            asyncio.run(runtime.run(request))
-        assert observed["tool_sources"] == []
-    assert observed["client_options"]["project_endpoint"] == settings.endpoint
-    assert observed["client_options"]["model"] == settings.model
-    assert observed["client_options"]["credential"] is observed["credential"]
-    assert observed["client_closed"] and observed["credential_closed"]
-    assert lab.store.ticket_count() == 0
+def test_configured_compatible_endpoint_is_explicit_and_key_is_not_in_repr(endpoint):
+    settings = LiveSettings(endpoint, "test-model", "synthetic-test-key")
+    assert settings.endpoint == endpoint
+    assert "synthetic-test-key" not in repr(settings)
 
 
-def test_live_sdk_failure_is_an_error_not_offline_success(lab, monkeypatch, live_transport):
-    import workshop_lab.live as live
-
-    class Agent:
-        def __init__(self, **kwargs):
-            pass
-
-        async def run(self, *args, **kwargs):
-            raise AzureError("Synthetic model failure")
-
-    monkeypatch.setattr(live, "Agent", Agent)
+def test_real_sdk_uses_endpoint_native_tools_and_structured_output(lab, llm_transport):
     runtime = Lab(
         lab.store,
         lab.telemetry,
-        planner=LivePlanner(
-            LiveSettings("https://demo.services.ai.azure.com/api/projects/lab", "demo-model")
-        ),
+        planner=LivePlanner(LiveSettings.from_environment()),
     )
+    result = asyncio.run(
+        runtime.run(
+            Request(demo_principal("trader"), "live-test", "Draft an exception for CARGO-1001")
+        )
+    )
+    assert result.status == "awaiting_approval" and result.draft is not None
+    assert {item.code for item in result.draft.assessment.findings} == {
+        "LOADING_WINDOW_MISMATCH",
+        "QUANTITY_ABOVE_TOLERANCE",
+    }
+    requests = llm_transport["requests"]
+    assert len(requests) == 2
+    assert all(
+        str(request.url) == "https://llm.example/v1/chat/completions" for request, _ in requests
+    )
+    assert all(
+        request.headers["authorization"] == "Bearer synthetic-test-key" for request, _ in requests
+    )
+    assert requests[0][1]["model"] == "test-model"
+    assert requests[0][1]["response_format"]["type"] == "json_schema"
+    messages = [item for item in requests[1][1]["messages"] if item["role"] == "tool"]
+    assert len(messages) == 3
+    assert any("QUANTITY_ABOVE_TOLERANCE" in item["content"] for item in messages)
+    assert all(client.is_closed for client in llm_transport["clients"])
+    assert lab.store.case_count() == 0
+
+
+@pytest.mark.parametrize("behavior", ["error", "redirect"])
+def test_sdk_failures_are_explicit_without_retries_or_fallback(lab, llm_transport, behavior):
+    llm_transport["behavior"] = behavior
+    runtime = Lab(lab.store, lab.telemetry)
     with pytest.raises(ConfigurationError, match="No offline fallback"):
         asyncio.run(
-            runtime.run(Request(demo_principal("alice"), "live-test", "VPN help", mode="live"))
+            runtime.run(Request(demo_principal("trader"), "live-test", "Review CARGO-1001"))
         )
-    assert not lab.store.history(demo_principal("alice"), "live-test")
-    assert live_transport["client_closed"] and live_transport["credential_closed"]
+    assert len(llm_transport["requests"]) == 1
+    assert not lab.store.history(demo_principal("trader"), "live-test")
+    assert all(client.is_closed for client in llm_transport["clients"])
+    assert lab.store.case_count() == 0
+
+
+def test_a_model_answer_without_reconciliation_is_rejected(lab, llm_transport):
+    llm_transport["behavior"] = "no-tool"
+    with pytest.raises(InvalidPlan, match="required read-only"):
+        asyncio.run(
+            Lab(lab.store, lab.telemetry).run(
+                Request(demo_principal("trader"), "live-test", "Review CARGO-1001")
+            )
+        )
+    assert lab.store.case_count() == 0
+
+
+def test_model_cannot_suppress_an_actual_finding(lab, llm_transport):
+    llm_transport["plan"] = llm_transport["plan"].model_copy(
+        update={"finding_codes": ["LOADING_WINDOW_MISMATCH"]}
+    )
+    with pytest.raises(InvalidPlan, match="deterministic checks"):
+        asyncio.run(
+            Lab(lab.store, lab.telemetry).run(
+                Request(demo_principal("trader"), "live-test", "Draft an exception for CARGO-1001")
+            )
+        )
+    assert lab.store.case_count() == 0

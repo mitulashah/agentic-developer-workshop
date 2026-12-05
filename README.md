@@ -2,20 +2,26 @@
 
 Start here if you don't already have an agent application to work on.
 
-We'll use a small service-desk scenario: find an available policy, answer a question, and draft a support request. A different person reviews the exact draft before the application creates a **simulated local ticket**. There are no customer records, real permission changes or production integrations.
+Build an agent for **oil-and-gas Supply & Trading**. A trader or scheduler reviews a physical cargo nomination against its contract, understands the discrepancies, and prepares an exception case for a separate reviewer.
+
+The starting example is `CARGO-1001`: a fictional contract allows 100,000 barrels, plus or minus 2%, loading January 14-16, 2027. The nomination requests 103,000 barrels on January 18. The agent uses read-only tools to inspect the nomination and contract, explains the quantity and loading-window exceptions, and can draft a case. Only the application can record the **simulated local exception case**, after review.
+
+**The agent uses a real LLM.** Give it an approved OpenAI-compatible endpoint, model/deployment name and API key. Local files and SQLite keep the data and downstream action simple; they do not replace model inference. No trade, nomination, contract or vessel instruction is changed.
 
 The same application carries us through Days 1-3. Day 2 includes **270 minutes of GitHub Copilot development practice**, followed by 90 minutes on the use case. Day 4 is entirely optional.
 
 ## What you can run
 
-| Path | What happens | What you need |
+| Component | What happens | What you need |
 |---|---|---|
-| Offline, the default | A real Microsoft Agent Framework workflow runs deterministic Python executors. No LLM or network calls. | Python and the installed dependencies |
-| Live, opt-in | A Microsoft Agent Framework Agent uses Foundry model inference, a native read-only function tool and structured output. The application still validates sources and owns approvals. | The live extra, an approved Foundry project/model deployment and Azure CLI access |
+| Agent | Microsoft Agent Framework calls your LLM, uses native function tools and returns structured output. | An endpoint supporting Chat Completions, function calling and JSON-schema output |
+| Cargo checks | Python checks grade, units, exact quantity tolerance and the inclusive loading window. | Bundled synthetic contracts and nominations |
+| Reviewed action | SQLite records one approved exception case; retries recover that same case. | The fictional trader and reviewer identities |
+| Tests | Deterministic test doubles and an in-process HTTP endpoint exercise controls and the real SDK wiring. | Installed development dependencies; no real model credentials |
 
-Offline results test application controls, **not model quality**. Live errors do not fall back to offline success. The live path does not provision a model, create a hosted agent or deploy anything.
+There is no offline agent fallback. Missing configuration and inference failures are explicit errors. Test results establish application behavior and SDK wiring, **not live-model quality**. The lab does not provision a deployment or require a hosted agent.
 
-The application uses Microsoft Agent Framework, Azure Identity, Pydantic, SQLite and OpenTelemetry. See the [architecture and boundaries](docs/architecture.md).
+The application uses Microsoft Agent Framework's OpenAI integration, Pydantic, SQLite and OpenTelemetry. Azure OpenAI and compatible Microsoft Foundry inference endpoints are a natural starting point. See the [architecture and boundaries](docs/architecture.md).
 
 ## Get started
 
@@ -27,8 +33,23 @@ Set-Location agentic-developer-workshop
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -c requirements.lock -e ".[dev]"
 .\.venv\Scripts\Activate.ps1
+Copy-Item .env.example .env
+```
+
+Edit `.env` locally with your approved endpoint, model and key. Use the inference **base URL ending in `/v1/`**, not `/chat/completions` or a Foundry project URL. For example:
+
+```dotenv
+LLM_ENDPOINT=https://your-resource.openai.azure.com/openai/v1/
+LLM_MODEL=your-deployment-name
+LLM_API_KEY=replace-with-your-key
+```
+
+Then run:
+
+```powershell
 python -m workshop_lab preflight
-python -m workshop_lab run "How do I get help with a VPN connection?"
+python -m workshop_lab run "Review CARGO-1001"
+python -m workshop_lab run "Draft an exception for CARGO-1001"
 python -m workshop_lab evaluate
 python -m pytest
 ```
@@ -44,15 +65,19 @@ If activation is blocked, use `.\.venv\Scripts\python.exe` instead of `python`; 
 | 3 | Complete one end-to-end path, verify controls, evaluate, fix priority failures and hand it over. | [Day 3](docs/day-3.md) |
 | 4, optional | Extend evaluation, tracing, automation or orchestration after the required build is complete. | [Day 4](docs/day-4-optional.md) |
 
-There are two deliberately different starting points. **The service-request application is runnable.** The Day 2 `report.py` comparison and gate features are exercises for participants to add. Their `acceptance.py` checks start red; the application tests and existing reporting tests should pass.
+There are two deliberately different starting points. **The cargo-review agent is runnable once its LLM is configured.** The Day 2 `report.py` comparison and gate features are exercises for participants to add. Their `acceptance.py` checks start red; the application tests and existing reporting tests should pass. The use-case extension adds loading-terminal comparison to the cargo checks.
 
 Keep instructor answers outside the participant checkout and Copilot context. The existing workshop instructor kit can be used separately; this repository does not include the completed reporting solution.
 
 ## Before you adapt it
 
-`--user alice`, `bob`, `payroll` and `guest` select **fictional identities**. Anyone running the CLI can select them. This is not Entra sign-in, delegated authorization or production security. The SQLite file is also trusted local state, not a hardened system of record.
+`--user trader`, `scheduler`, `reviewer`, `products` and `guest` select **fictional identities**. Anyone running the CLI can select them. Crude and products records are desk-scoped; review also requires a different person. This is not Entra sign-in, delegated authorization or production security.
 
-Use synthetic or explicitly approved non-production data. Don't put credentials, customer documents or internal decks in the repo. Before using a real channel, identity provider, data source or ticketing API, agree its authorization and approval requirements and test them in the approved environment.
+All counterparties, vessels, terminals, dates and commercial terms are invented. The 2% tolerance is a fixture, not an industry standard. The baseline does not check pricing, credit, sanctions, demurrage or loading-terminal agreement. `within_checked_terms` means only the declared checks passed—not that a cargo is commercially cleared.
+
+Use synthetic or explicitly approved non-production data. Requests and tool results are sent to the configured LLM and can incur charges. Don't put credentials, customer documents or internal decks in the repo. Before connecting an ETRM, scheduling or other operational system, agree its authorization, review and concurrency requirements.
+
+Version 0.2 uses `artifacts\supply-trading.sqlite`. Previous `lab.sqlite` state is left alone.
 
 Workshop completion is a working, evaluated learning slice. It is not production approval.
 
@@ -62,7 +87,7 @@ The code and workshop exercises are original lab material, released under the [M
 
 - [Microsoft Agent Framework](https://github.com/microsoft/agent-framework)
 - [Python workflow executors](https://learn.microsoft.com/agent-framework/workflows/executors?pivots=programming-language-python)
-- [Microsoft Foundry provider](https://learn.microsoft.com/agent-framework/agents/providers/microsoft-foundry?pivots=programming-language-python)
+- [OpenAI-compatible endpoints](https://learn.microsoft.com/agent-framework/hosting/self-hosting/openai-endpoints?pivots=programming-language-python)
 - [Function tools](https://learn.microsoft.com/agent-framework/agents/tools/function-tools?pivots=programming-language-python)
 - [Structured outputs](https://learn.microsoft.com/agent-framework/agents/structured-outputs?pivots=programming-language-python)
 - [GitHub Copilot repository instructions](https://docs.github.com/en/copilot/customizing-copilot/adding-repository-custom-instructions-for-github-copilot)

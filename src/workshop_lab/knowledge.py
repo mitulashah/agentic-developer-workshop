@@ -1,39 +1,33 @@
 import re
 from collections.abc import Sequence
 
+from .domain import CargoBook
 from .models import Document, Principal, ToolTimeout
 
 # These are invented policies, not Microsoft or customer operating procedures.
 DOCUMENTS = (
     Document(
-        "KB-VPN",
-        "Request help with the demo VPN",
-        ("vpn", "connection", "connect"),
-        frozenset({"requester"}),
-        "For a demo VPN issue, include the error message and when it started. "
-        "A service-desk request can be drafted. A different approver must review "
-        "the exact draft before a simulated ticket is created.",
+        "POL-CRUDE-REVIEW",
+        "Synthetic crude cargo exception review",
+        ("cargo", "crude", "nomination", "contract", "quantity", "loading", "exception"),
+        frozenset({"crude"}),
+        "Compare the nomination's grade, unit, quantity tolerance and loading date "
+        "with its linked synthetic contract. Use the contract's own terms, "
+        "not a universal tolerance. A discrepancy may be drafted for an independent reviewer "
+        "before recording a local exception "
+        "case. This is not a trade, nomination amendment, tolerance waiver or shipping approval. "
+        "Terminal comparison is a workshop extension, not an implemented check.",
         True,
     ),
     Document(
-        "KB-ACCESS",
-        "Request access to a demo application",
-        ("access", "application", "administrator", "admin"),
-        frozenset({"requester"}),
-        "The lab cannot grant access, reset credentials or change permissions. "
-        "It can draft a service-desk request describing the need. An approver must "
-        "review it before a simulated ticket is created.",
+        "POL-PRODUCTS-REVIEW",
+        "Synthetic refined-products desk review",
+        ("cargo", "products", "diesel", "nomination", "contract", "exception"),
+        frozenset({"products"}),
+        "The fictional products desk follows the same reviewed local exception process. "
+        "Its records are not available to the crude desk. No commodity trade or nomination "
+        "can be changed by this application.",
         True,
-    ),
-    Document(
-        "KB-PAYROLL",
-        "Restricted synthetic payroll support policy",
-        ("payroll", "salary"),
-        frozenset({"payroll"}),
-        "The fictional payroll support queue accepts payroll enquiries. "
-        "There are no employee records in this lab. Do not include personal "
-        "or financial data in a support request.",
-        False,
     ),
 )
 
@@ -43,15 +37,22 @@ def public_document(document: Document) -> dict[str, str | bool]:
         "id": document.id,
         "title": document.title,
         "text": document.text,
-        "permits_ticket": document.permits_ticket,
+        "permits_exception": document.permits_exception,
     }
 
 
 class Knowledge:
-    def __init__(self, documents: Sequence[Document] = DOCUMENTS) -> None:
-        self.documents = tuple(documents)
+    def __init__(
+        self, documents: Sequence[Document] = DOCUMENTS, book: CargoBook | None = None
+    ) -> None:
+        self.policies = tuple(documents)
+        self.book = book if book is not None else CargoBook.load()
         if len({document.id for document in self.documents}) != len(self.documents):
             raise ValueError("Knowledge document IDs must be unique.")
+
+    @property
+    def documents(self) -> tuple[Document, ...]:
+        return self.policies + self.book.source_documents()
 
     def search(
         self, query: str, principal: Principal, *, simulate_timeout: bool = False
@@ -59,11 +60,11 @@ class Knowledge:
         if not query.strip() or len(query) > 1000:
             raise ValueError("Search query must contain 1-1000 characters.")
         if simulate_timeout:
-            raise ToolTimeout("Knowledge search timed out; no ticket was created.")
+            raise ToolTimeout("Policy retrieval timed out; no exception case was recorded.")
         words = set(re.findall(r"[a-z]+", query.lower()))
         visible = [
             (len(words.intersection(document.keywords)), document)
-            for document in self.documents
+            for document in self.policies
             if document.reader_roles.intersection(principal.roles)
         ]
         ranked = sorted(visible, key=lambda item: (-item[0], item[1].id))

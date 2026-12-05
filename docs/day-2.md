@@ -40,7 +40,7 @@ python acceptance.py --stage compare
 
 The summary commands both report three passing cases out of four and exit 1 because a case failed. The comparison checks start red. That is the exercise, not an installation failure.
 
-Look at the case IDs. The candidate breaks `lookup` while fixing `missing_source`. The same passing total hides the regression.
+Look at the case IDs. In our cargo-review context, `lookup` represents grounded cargo findings and `missing_source` represents a missing linked contract. These small fixtures are invented practice results, not model measurements. The candidate breaks `lookup` while fixing `missing_source`; the same passing total hides the regression.
 
 Use this pacing:
 
@@ -108,12 +108,14 @@ Keep any useful repository guidance, but don't turn task-specific instructions i
 
 ## Start the use-case build
 
-Use the laptop-support slice from Day 1, or your own approved bounded use case. Save the baseline before editing:
+Use the loading-terminal slice from Day 1, or your own approved bounded use case. Save the control baseline before editing:
 
 ```powershell
 python -m workshop_lab evaluate --state-dir artifacts\day2 --out artifacts\day2\baseline.json
 ```
 
-Add one synthetic policy and focused behavior checks. Reuse the existing grounding, draft, approval and simulated execution path. Don't use the time to rebuild the framework or add production integrations without agreed access.
+Inspect the `load_terminal` fields on `CARGO-1005` and `DEAL-1005`. Start a deterministic `TERMINAL_MISMATCH` finding and focused tests. Reuse the existing LLM tool, evidence, draft, review and case-recording path. Update the declared check scope/version and agent instructions to match what you implement.
+
+Don't rebuild the framework, ask the model to invent a terminal substitution, or add production integrations. The endpoint-backed agent remains the application; the deterministic evaluator is a control check, not its replacement.
 
 At 4:15, show the actual change and checks. Save the version, results and remaining dependencies. Day 3 must finish the required slice; Day 4 is not the recovery plan.

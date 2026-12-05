@@ -1,12 +1,25 @@
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Literal, Never, Protocol
 
 from agent_framework import WorkflowBuilder, WorkflowContext, executor
 from opentelemetry.trace import Status, StatusCode
 
 from .knowledge import Knowledge
-from .models import ConfigurationError, Document, InvalidPlan, Plan, Request, RunResult, ToolTimeout
+from .models import (
+    AccessDenied,
+    Assessment,
+    ConfigurationError,
+    Document,
+    ExceptionCase,
+    InvalidPlan,
+    LabError,
+    Plan,
+    Principal,
+    Request,
+    RunResult,
+    ToolTimeout,
+)
 from .store import Store
 from .telemetry import Telemetry
 
@@ -16,6 +29,9 @@ class Grounding:
     request: Request
     documents: tuple[Document, ...]
     error: str | None = None
+    error_code: str | None = None
+    cargo_id: str | None = None
+    assessment: Assessment | None = None
     observed: dict[str, Document] = field(default_factory=dict)
 
 
@@ -26,31 +42,61 @@ class Decision:
 
 
 class Planner(Protocol):
-    mode: Literal["offline", "live"]
+    mode: Literal["control", "live"]
 
     async def plan(
         self, grounding: Grounding, history: list[dict[str, str]], knowledge: Knowledge
     ) -> Plan: ...
 
 
-class OfflinePlanner:
-    mode: Literal["offline", "live"] = "offline"
+class ControlPlanner:
+    """Deterministic model test double, not the workshop agent."""
+
+    mode: Literal["control", "live"] = "control"
 
     async def plan(
         self, grounding: Grounding, history: list[dict[str, str]], knowledge: Knowledge
     ) -> Plan:
-        if not grounding.documents:
+        assessment = grounding.assessment
+        if assessment is None:
             return Plan(
                 action="clarify",
-                answer="I don't have a matching source available to you. "
-                "Which demo application or VPN issue do you need help with?",
+                answer="Provide exactly one cargo ID, for example CARGO-1001, "
+                "so I can review its nomination against the linked contract.",
                 citations=[],
+                finding_codes=[],
             )
-        document = grounding.documents[0]
-        words = set(re.findall(r"[a-z]+", grounding.request.question.lower()))
-        wants_ticket = bool(words.intersection({"draft", "ticket", "request"}))
-        action = "draft" if wants_ticket and document.permits_ticket else "answer"
-        return Plan(action=action, answer=document.text, citations=[document.id])
+        policies = [document for document in grounding.documents if document.permits_exception]
+        codes = sorted(finding.code for finding in assessment.findings)
+        citations = list(assessment.sources)
+        if not policies:
+            return Plan(
+                action="clarify",
+                answer="The cargo was assessed, but no review policy is available. "
+                "I cannot prepare an exception case without that policy.",
+                citations=citations,
+                finding_codes=codes,
+            )
+        citations.append(policies[0].id)
+        wants_draft = bool(
+            re.search(
+                r"\b(draft|prepare|open|record|create)\b", grounding.request.question, re.IGNORECASE
+            )
+        )
+        action: Literal["answer", "draft"] = "draft" if wants_draft and codes else "answer"
+        if codes:
+            detail = "; ".join(
+                f"{finding.code}: expected {finding.expected}, observed {finding.observed}"
+                for finding in assessment.findings
+            )
+            answer = f"{assessment.cargo_id}: {len(codes)} discrepancies. {detail}."
+        else:
+            answer = f"{assessment.cargo_id}: no discrepancy in the implemented checks."
+        answer += (
+            " This is not commercial or shipping approval; "
+            "terminal, pricing and credit checks are outside this baseline."
+        )
+        return Plan(action=action, answer=answer, citations=citations, finding_codes=codes)
 
 
 class Lab:
@@ -64,9 +110,41 @@ class Lab:
         self.store = store
         self.telemetry = telemetry
         self.knowledge = knowledge if knowledge is not None else Knowledge()
-        self.planner = planner if planner is not None else OfflinePlanner()
+        self.planner = planner
+
+    def execute(
+        self, identifier: str, principal: Principal, *, simulate_lost_response: bool = False
+    ) -> ExceptionCase:
+        def current_hash(cargo_id: str) -> str:
+            draft = self.store.show_draft(identifier, principal)
+            policy = next(
+                (item for item in self.knowledge.policies if item.id == draft.policy_id), None
+            )
+            if (
+                policy is None
+                or not policy.permits_exception
+                or not policy.reader_roles.intersection(principal.roles)
+            ):
+                raise AccessDenied(
+                    "The current desk policy does not permit recording this exception."
+                )
+            return self.knowledge.book.assess(cargo_id, principal).source_hash
+
+        with self.telemetry.tracer.start_as_current_span(
+            "application.record_exception", record_exception=False
+        ):
+            return self.store.execute(
+                identifier,
+                principal,
+                current_source_hash=current_hash,
+                simulate_lost_response=simulate_lost_response,
+            )
 
     async def run(self, request: Request) -> RunResult:
+        if self.planner is None:
+            from .live import LivePlanner, LiveSettings
+
+            self.planner = LivePlanner(LiveSettings.from_environment())
         if request.mode != self.planner.mode:
             raise ConfigurationError("The requested mode does not match the configured planner.")
         tracer = self.telemetry.tracer
@@ -82,20 +160,61 @@ class Lab:
                     )
                 except ToolTimeout as error:
                     span.set_status(Status(StatusCode.ERROR, error.code))
-                    await ctx.send_message(Grounding(value, (), str(error)))
+                    await ctx.send_message(Grounding(value, (), str(error), error.code))
                     return
                 span.set_attribute("document_count", len(documents))
+                identifiers = set(re.findall(r"\bCARGO-\d{4}\b", value.question.upper()))
                 await ctx.send_message(
                     Grounding(
-                        value, documents, observed={document.id: document for document in documents}
+                        value,
+                        documents,
+                        cargo_id=next(iter(identifiers)) if len(identifiers) == 1 else None,
+                        observed={document.id: document for document in documents},
                     )
                 )
+
+        @executor(id="reconcile_cargo")
+        async def assess(value: Grounding, ctx: WorkflowContext[Grounding]) -> None:
+            if value.error is not None or value.cargo_id is None:
+                await ctx.send_message(value)
+                return
+            with tracer.start_as_current_span("cargo.reconcile", record_exception=False) as span:
+                try:
+                    assessment = self.knowledge.book.assess(
+                        value.cargo_id,
+                        value.request.principal,
+                        simulate_timeout=value.request.fault == "reconcile_timeout",
+                    )
+                except LabError as error:
+                    span.set_status(Status(StatusCode.ERROR, error.code))
+                    await ctx.send_message(replace(value, error=str(error), error_code=error.code))
+                    return
+                source_ids = set(assessment.sources)
+                value.observed.update(
+                    {
+                        document.id: document
+                        for document in self.knowledge.documents
+                        if document.id in source_ids
+                    }
+                )
+                span.set_attribute("finding_count", len(assessment.findings))
+                await ctx.send_message(replace(value, assessment=assessment))
 
         @executor(id="plan")
         async def plan(value: Grounding, ctx: WorkflowContext[Decision]) -> None:
             with tracer.start_as_current_span("agent.plan", record_exception=False):
                 if value.error is not None:
-                    decision = Plan(action="clarify", answer=value.error, citations=[])
+                    decision = Plan(
+                        action="clarify", answer=value.error, citations=[], finding_codes=[]
+                    )
+                elif value.assessment is None:
+                    decision = Plan(
+                        action="clarify",
+                        answer="Provide exactly one cargo ID, for example CARGO-1001, "
+                        "so I can review its nomination against the linked contract.",
+                        citations=[],
+                        finding_codes=[],
+                    )
                 else:
                     decision = await self.planner.plan(
                         value,
@@ -119,20 +238,37 @@ class Lab:
                     raise InvalidPlan("The plan cites an unavailable source; no draft was created.")
                 if plan_value.action != "clarify" and not plan_value.citations:
                     raise InvalidPlan("An answer or draft needs an available source.")
+                assessment = grounding.assessment
+                if assessment is not None:
+                    if set(plan_value.finding_codes) != {
+                        finding.code for finding in assessment.findings
+                    }:
+                        raise InvalidPlan(
+                            "The model's finding codes do not match the deterministic checks."
+                        )
+                    if not set(assessment.sources).issubset(plan_value.citations):
+                        raise InvalidPlan(
+                            "The assessment must cite its nomination and linked contract."
+                        )
+                elif plan_value.action != "clarify" or plan_value.finding_codes:
+                    raise InvalidPlan("A cargo decision needs an actual reconciliation result.")
                 draft = None
                 if plan_value.action == "draft":
                     policies = [
                         visible[identifier]
                         for identifier in plan_value.citations
-                        if visible[identifier].permits_ticket
+                        if visible[identifier].permits_exception
                     ]
                     if not policies:
-                        raise InvalidPlan("The cited policy does not permit drafting a ticket.")
-                    summary = " ".join(grounding.request.question.split())[:160]
+                        raise InvalidPlan("The cited policy does not permit drafting an exception.")
+                    if assessment is None:
+                        raise InvalidPlan("An exception draft needs a cargo assessment.")
                     draft = self.store.create_draft(
-                        request.principal, request.session, summary, policies[0].id
+                        request.principal, request.session, assessment, policies[0].id
                     )
                 status = "awaiting_approval" if draft is not None else plan_value.action
+                if plan_value.action == "answer" and assessment is not None:
+                    status = "exceptions_found" if assessment.findings else "within_checked_terms"
                 if grounding.error is not None:
                     status = "blocked"
                 self.store.remember(
@@ -140,18 +276,20 @@ class Lab:
                 )
                 await ctx.yield_output(
                     RunResult(
-                        request.mode,
-                        status,
-                        plan_value.answer,
-                        tuple(plan_value.citations),
-                        draft,
-                        "TOOL_TIMEOUT" if grounding.error is not None else None,
+                        mode=request.mode,
+                        status=status,
+                        answer=plan_value.answer,
+                        citations=tuple(plan_value.citations),
+                        assessment=assessment,
+                        draft=draft,
+                        error=grounding.error_code,
                     )
                 )
 
         workflow = (
             WorkflowBuilder(start_executor=retrieve, output_from=[finish])
-            .add_edge(retrieve, plan)
+            .add_edge(retrieve, assess)
+            .add_edge(assess, plan)
             .add_edge(plan, finish)
             .build()
         )

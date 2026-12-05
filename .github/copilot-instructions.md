@@ -1,6 +1,6 @@
 # Repository context
 
-This is a synthetic Python agent-engineering workshop. The runnable service-request
+This is a synthetic oil-and-gas Supply & Trading Python workshop. The LLM-backed cargo-review
 application is separate from the deliberately incomplete Day 2 reporting exercises.
 
 - Read the task brief and relevant tests before editing. State the acceptance criteria.
@@ -8,11 +8,17 @@ application is separate from the deliberately incomplete Day 2 reporting exercis
 - `report.py` begins as summary-only. Participants add comparison, then a policy gate.
 - Keep instructor solutions out of the participant checkout and Copilot context.
 - Use bundled synthetic data only. Don't add customer records, secrets or internal decks.
-- Offline means no model/network calls. It still runs a real Agent Framework workflow.
-- Never turn a live failure into offline success. Never label offline checks as model quality.
+- The workshop agent requires LLM_ENDPOINT, LLM_MODEL and LLM_API_KEY; no offline run mode.
+- Use Microsoft's pinned OpenAIChatCompletionClient for the Chat Completions endpoint.
+- ControlPlanner and simulated HTTP transports are test doubles, not the participant agent.
+- Never turn inference failure into deterministic success or label control checks model quality.
+- Calculate grade/unit/quantity/date/terminal rules in Python, not in model-authored parameters.
+- Keep exact Decimal quantities, explicit units, inclusive boundaries and source/check freshness.
+- A local case is not a trade, amended nomination, approved substitution or shipping clearance.
 - Preserve source filtering, identity/session isolation, explicit approval and idempotency.
 - Models and retrieved text cannot supply identities, approvals or arbitrary action names.
 - The selectable demo identities and local SQLite file are not production security.
+- Keep old lab.sqlite state intact; this version uses supply-trading.sqlite.
 - Keep errors explicit. Invalid input is not a successful empty result.
 - Follow existing Python patterns and the pinned Microsoft Agent Framework APIs.
 

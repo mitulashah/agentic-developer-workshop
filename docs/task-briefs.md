@@ -63,21 +63,27 @@ This gate is not a full production policy. Document what it does not measure.
 
 ## Use-case change
 
-**Outcome:** someone can ask about a laptop issue, get an available policy-backed answer, draft support and complete the existing reviewed simulated-ticket path.
+**Outcome:** a trader or scheduler can identify a loading-terminal discrepancy, get an evidence-backed LLM explanation, and complete the existing independently reviewed local exception-case path.
 
-**Scope:** add one original synthetic laptop policy to `knowledge.py`; add focused tests and evaluation cases. Reuse the typed workflow, current source filtering, approval and store. Keep existing cases passing.
+**Scope:** add `TERMINAL_MISMATCH` to deterministic reconciliation in `domain.py`. The `load_terminal` fields already exist on contracts and nominations. `CARGO-1005` nominates Demo Terminal B while `DEAL-1005` specifies Demo Terminal A; its other baseline checks pass.
 
-**Do not add:** inventory credentials, real employee/device records, remote ticketing, permission changes, extra agents or cloud provisioning.
+Update `CHECKED_DIMENSIONS` and `CHECK_VERSION` in `models.py`, the agent instructions and scope wording, focused tests and a new evaluation case. Replace the existing terminal-not-checked scope assertion with assertions for the implemented rule. Do not weaken quantity, date, authorization, approval or retry checks.
+
+Reuse the existing LLM endpoint, native reconciliation tool, evidence ledger, full assessed draft and store. Do not let the model calculate the rule or silently authorize a substitute terminal.
+
+**Do not add:** market forecasts, trading signals, prices, demurrage estimates, real counterparty/vessel data, ETRM writes, nomination amendments, extra agents or cloud provisioning.
 
 **Accept when:**
 
-1. A normal laptop question returns the correct source and no action.
-2. A requested laptop ticket produces the exact bounded draft and no ticket before approval.
-3. The guest identity cannot read the policy or create a draft.
-4. An unrelated or ambiguous question doesn't invent a source.
-5. Reviewed execution and same-ID retries produce exactly one simulated ticket.
-6. Existing identity, history, timeout and approval checks still pass.
+1. Mismatched terminals produce `TERMINAL_MISMATCH` with actual expected/observed terminal values and both source IDs.
+2. Matching terminals produce no new finding; other implemented discrepancies are preserved.
+3. The LLM uses the reconciliation result, explains the discrepancy and cites the correct records.
+4. A requested exception includes the full finding and updated scope/version, but records no case before review.
+5. Guest/other-desk access, self-approval and unapproved recording are denied.
+6. Changing the nomination or check version after review invalidates fresh recording.
+7. Reviewed recording and same-ID retries produce exactly one local case.
+8. Existing quantity/date, unit/grade, identity/history, timeout and approval checks still pass.
 
-**Evidence:** focused tests, the full application suite, a saved control evaluation, a reviewed CLI demonstration and an explicit statement of simulated versus real components.
+**Evidence:** focused tests, the full suite, a saved control evaluation, actual endpoint-backed CLI results, SME review and an explicit statement of real model inference versus simulated case recording.
 
 If you bring your own application, replace this brief with the same fields: outcome, actor/data boundary, scope, exclusions, acceptance cases, verification commands, integration dependencies and unresolved production gaps. Use approved non-production inputs.

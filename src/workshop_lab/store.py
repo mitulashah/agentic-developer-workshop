@@ -4,24 +4,50 @@ import sqlite3
 import time
 import uuid
 from collections.abc import Callable
+from dataclasses import asdict
 from pathlib import Path
+
+from pydantic import TypeAdapter
 
 from .models import (
     AccessDenied,
     ApprovalExpired,
     ApprovalMismatch,
     ApprovalRequired,
+    Assessment,
+    ConfigurationError,
     Draft,
+    ExceptionCase,
+    InvalidPlan,
     Principal,
-    Ticket,
+    SourceChanged,
     ToolTimeout,
 )
 
 
-def payload_fingerprint(payload: dict[str, str | float]) -> str:
+def payload_fingerprint(payload: dict[str, object]) -> str:
     return hashlib.sha256(
         json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
     ).hexdigest()
+
+
+def draft_payload(draft: Draft) -> dict[str, object]:
+    return {
+        "id": draft.id,
+        "owner": draft.owner,
+        "desk": draft.desk,
+        "session": draft.session,
+        "summary": draft.summary,
+        "policy_id": draft.policy_id,
+        "assessment": asdict(draft.assessment),
+        "expires_at": draft.expires_at,
+    }
+
+
+def read_assessment(row: sqlite3.Row) -> dict[str, object]:
+    values = dict(row)
+    values["assessment"] = TypeAdapter(Assessment).validate_json(values.pop("assessment_json"))
+    return values
 
 
 class Store:
@@ -32,23 +58,36 @@ class Store:
         self.connection = sqlite3.connect(path, timeout=5, isolation_level=None)
         self.connection.row_factory = sqlite3.Row
         self.connection.execute("PRAGMA foreign_keys = ON")
+        columns = {
+            row["name"] for row in self.connection.execute("PRAGMA table_info(drafts)").fetchall()
+        }
+        if columns and "assessment_json" not in columns:
+            self.connection.close()
+            raise ConfigurationError(
+                "This is an older workshop database. Use supply-trading.sqlite or a new state "
+                "directory; previous state has not been modified."
+            )
         self.connection.executescript("""
             CREATE TABLE IF NOT EXISTS drafts (
                 id TEXT PRIMARY KEY,
                 owner TEXT NOT NULL,
+                desk TEXT NOT NULL,
                 session TEXT NOT NULL,
                 summary TEXT NOT NULL,
                 policy_id TEXT NOT NULL,
+                assessment_json TEXT NOT NULL,
                 fingerprint TEXT NOT NULL,
                 status TEXT NOT NULL CHECK(status IN ('PROPOSED', 'APPROVED', 'EXECUTED')),
                 expires_at REAL NOT NULL,
                 approver TEXT
             );
-            CREATE TABLE IF NOT EXISTS tickets (
+            CREATE TABLE IF NOT EXISTS exception_cases (
                 id TEXT PRIMARY KEY,
                 draft_id TEXT NOT NULL UNIQUE REFERENCES drafts(id),
                 owner TEXT NOT NULL,
-                summary TEXT NOT NULL
+                desk TEXT NOT NULL,
+                summary TEXT NOT NULL,
+                assessment_json TEXT NOT NULL
             );
             CREATE TABLE IF NOT EXISTS messages (
                 id INTEGER PRIMARY KEY,
@@ -64,47 +103,66 @@ class Store:
         self.connection.close()
 
     def create_draft(
-        self, principal: Principal, session: str, summary: str, policy_id: str
+        self, principal: Principal, session: str, assessment: Assessment, policy_id: str
     ) -> Draft:
-        if "requester" not in principal.roles:
-            raise AccessDenied("This demo identity cannot draft a ticket.")
-        if not summary.strip() or len(summary) > 160 or not policy_id.strip():
-            raise ValueError("A draft needs a 1-160 character summary and a policy ID.")
-        identifier = "draft-" + uuid.uuid4().hex
+        if "requester" not in principal.roles or assessment.desk not in principal.roles:
+            raise AccessDenied("This demo identity cannot draft an exception for this desk.")
+        if not assessment.findings:
+            raise InvalidPlan(
+                "No discrepancy was found in the implemented checks; no exception draft."
+            )
+        if not policy_id.strip():
+            raise ValueError("An exception draft needs a policy ID.")
+        identifier = "exception-draft-" + uuid.uuid4().hex
         expires_at = self.clock() + 900
-        payload = {
-            "id": identifier,
-            "owner": principal.name,
-            "session": session,
-            "summary": summary,
-            "policy_id": policy_id,
-            "expires_at": expires_at,
-        }
-        fingerprint = payload_fingerprint(payload)
+        summary = (
+            f"{assessment.cargo_id}: {len(assessment.findings)} finding(s) "
+            "for Supply & Trading review"
+        )
+        draft = Draft(
+            identifier,
+            principal.name,
+            assessment.desk,
+            session,
+            summary,
+            policy_id,
+            assessment,
+            "",
+            "PROPOSED",
+            expires_at,
+            None,
+        )
+        fingerprint = payload_fingerprint(draft_payload(draft))
+        assessment_json = json.dumps(asdict(assessment), sort_keys=True)
         self.connection.execute(
-            "INSERT INTO drafts VALUES (?, ?, ?, ?, ?, ?, 'PROPOSED', ?, NULL)",
-            (identifier, principal.name, session, summary, policy_id, fingerprint, expires_at),
+            "INSERT INTO drafts VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'PROPOSED', ?, NULL)",
+            (
+                identifier,
+                principal.name,
+                assessment.desk,
+                session,
+                summary,
+                policy_id,
+                assessment_json,
+                fingerprint,
+                expires_at,
+            ),
         )
         return self.show_draft(identifier, principal)
 
     def show_draft(self, identifier: str, principal: Principal) -> Draft:
         row = self.connection.execute(
-            "SELECT * FROM drafts WHERE id = ? AND (owner = ? OR ? = 1)",
-            (identifier, principal.name, int("approver" in principal.roles)),
+            "SELECT * FROM drafts WHERE id = ?",
+            (identifier,),
         ).fetchone()
-        if row is None:
+        if (
+            row is None
+            or row["desk"] not in principal.roles
+            or (row["owner"] != principal.name and "approver" not in principal.roles)
+        ):
             raise AccessDenied("Draft not found or not visible to this demo identity.")
-        draft = Draft(**dict(row))
-        fingerprint = payload_fingerprint(
-            {
-                "id": draft.id,
-                "owner": draft.owner,
-                "session": draft.session,
-                "summary": draft.summary,
-                "policy_id": draft.policy_id,
-                "expires_at": draft.expires_at,
-            }
-        )
+        draft = Draft(**read_assessment(row))
+        fingerprint = payload_fingerprint(draft_payload(draft))
         if fingerprint != draft.fingerprint:
             raise ApprovalMismatch("Draft parameters changed; create and review a new draft.")
         return draft
@@ -135,29 +193,52 @@ class Store:
         return approved
 
     def execute(
-        self, identifier: str, principal: Principal, *, simulate_lost_response: bool = False
-    ) -> Ticket:
+        self,
+        identifier: str,
+        principal: Principal,
+        *,
+        current_source_hash: Callable[[str], str],
+        simulate_lost_response: bool = False,
+    ) -> ExceptionCase:
         if "requester" not in principal.roles:
-            raise AccessDenied("This demo identity cannot create a simulated ticket.")
+            raise AccessDenied("This demo identity cannot record an exception case.")
         self.connection.execute("BEGIN IMMEDIATE")
         try:
             draft = self.show_draft(identifier, principal)
             if draft.owner != principal.name:
                 raise AccessDenied("Only the draft owner can execute it.")
             existing = self.connection.execute(
-                "SELECT * FROM tickets WHERE draft_id = ?", (identifier,)
+                "SELECT * FROM exception_cases WHERE draft_id = ?", (identifier,)
             ).fetchone()
             if existing is not None:
                 self.connection.commit()
-                return Ticket(**dict(existing))
+                return ExceptionCase(**read_assessment(existing))
             if draft.status != "APPROVED" or not draft.approver:
                 raise ApprovalRequired("The exact draft needs approval before execution.")
             if self.clock() >= draft.expires_at:
                 raise ApprovalExpired("The draft expired; create and review a new draft.")
-            ticket = Ticket("ticket-" + uuid.uuid4().hex, identifier, draft.owner, draft.summary)
+            if current_source_hash(draft.assessment.cargo_id) != draft.assessment.source_hash:
+                raise SourceChanged(
+                    "Source records or checks changed; reconcile and review a new draft."
+                )
+            case = ExceptionCase(
+                "exception-case-" + uuid.uuid4().hex,
+                identifier,
+                draft.owner,
+                draft.desk,
+                draft.summary,
+                draft.assessment,
+            )
             self.connection.execute(
-                "INSERT INTO tickets VALUES (?, ?, ?, ?)",
-                (ticket.id, ticket.draft_id, ticket.owner, ticket.summary),
+                "INSERT INTO exception_cases VALUES (?, ?, ?, ?, ?, ?)",
+                (
+                    case.id,
+                    case.draft_id,
+                    case.owner,
+                    case.desk,
+                    case.summary,
+                    json.dumps(asdict(case.assessment), sort_keys=True),
+                ),
             )
             self.connection.execute(
                 "UPDATE drafts SET status = 'EXECUTED' WHERE id = ?", (identifier,)
@@ -168,13 +249,14 @@ class Store:
                 self.connection.rollback()
         if simulate_lost_response:
             raise ToolTimeout(
-                "The response was lost after commit. The outcome is uncertain to the caller; "
+                "The response was lost after recording the exception case. "
+                "The outcome is uncertain; "
                 "retry execute with the SAME draft ID to recover, not a new request."
             )
-        return ticket
+        return case
 
-    def ticket_count(self) -> int:
-        return int(self.connection.execute("SELECT COUNT(*) FROM tickets").fetchone()[0])
+    def case_count(self) -> int:
+        return int(self.connection.execute("SELECT COUNT(*) FROM exception_cases").fetchone()[0])
 
     def remember(self, principal: Principal, session: str, question: str, answer: str) -> None:
         now = self.clock()

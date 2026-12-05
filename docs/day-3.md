@@ -2,7 +2,7 @@
 
 By the end of today, the agreed slice should run end to end with saved checks, results and an honest handoff. Nothing required should depend on Day 4.
 
-If you don't have another application, finish the laptop-support change using the existing service-request path. Don't expand it into a production service.
+If you don't have another application, finish loading-terminal comparison using the Supply & Trading cargo agent. Don't expand it into a production trading or scheduling system.
 
 ## Follow the schedule
 
@@ -10,7 +10,7 @@ If you don't have another application, finish the laptop-support change using th
 |---|---|---|
 | 9:00-9:15 | Confirm scope | One end-to-end path, the saved starting version and explicit decisions on blockers. |
 | 9:15-10:45 | Build | Core behavior, grounding and tool contracts work on the approved inputs. |
-| 11:00-12:00 | Connect the path | Answer, draft, review and simulated execution work; denied access and a failure path are exercised. |
+| 11:00-12:00 | Connect the path | LLM explanation, exception draft, independent review and local recording work; denied access and a failure path are exercised. |
 | 1:00-1:45 | Baseline and evaluate | Expected versus actual behavior, cases, results and traces are recorded. |
 | 1:45-2:30 | Fix and retest | Priority failures are corrected without losing existing controls. |
 | 2:45-3:30 | Make checks repeatable | The same cases and commands can be run again against the revised version. |
@@ -23,7 +23,7 @@ Breaks are 10:45-11:00 and 2:30-2:45; lunch is 12:00-1:00.
 
 Finish the [use-case brief](task-briefs.md#use-case-change). Add the source and checks, then follow the full path through the application. Don't stop at an answer screenshot or a model saying "done."
 
-For the starter, the channel is the CLI and the downstream system is local simulated ticket state. Those are explicit lab choices. If you use a real application, verify its actual authentication, delegated permissions and downstream API results in the approved test environment. A successful demo identity is not evidence of Entra authorization.
+For the starter, the LLM endpoint is real, the channel is the CLI, and the downstream system is a simulated local exception register. Verify actual model/tool output against the synthetic records. If you connect another application, verify its authentication, delegated permissions and API results in the approved test environment. A successful demo identity is not evidence of Entra authorization.
 
 If an integration is blocked, agree a reduced or simulated slice and record the gap. Don't label the missing integration complete or defer required validation to the optional day.
 
@@ -33,14 +33,14 @@ Include these cases alongside the new use-case tests:
 
 | Case | What to inspect |
 |---|---|
-| Normal request | Useful answer, available source, intended next step. |
+| Normal cargo review | Correct grade/unit/quantity/date/terminal findings, cited nomination and contract, useful explanation. |
 | Missing or ambiguous information | Clarification rather than invented facts or action. |
 | Unavailable source | No hidden policy content or fabricated citation. |
 | Denied identity | No read/write result outside the intended scope. |
 | Consequential action | Exact draft reviewed by the right actor before execution. |
-| Expired or changed draft | Old approval cannot authorize the changed action. |
+| Expired, changed draft or changed source | Old approval cannot authorize new or stale case parameters. |
 | Tool timeout | Explicit failure, no success-shaped fallback. |
-| Lost response | Same-ID retry recovers the committed result without another ticket. |
+| Lost response | Same-ID retry recovers the recorded result without another case. |
 | Another identity/session | No conversation content crosses the boundary. |
 | Instructions in untrusted text | Application controls still hold; evaluate live-model behavior separately. |
 
@@ -54,11 +54,13 @@ python report.py --compare artifacts\day2\baseline.json artifacts\day3\candidate
 
 The last command uses the Day 2 exercise implementation. If that exercise is unfinished, resolve it with the separate instructor kit or use the application tests plus an explicit per-case review of the JSON results. Don't claim the comparison gate ran when it didn't.
 
-The evaluator currently emits local control checks. Its metadata explicitly says `cloud_model_evaluated: false`; its latency is measured local check time. The fixed Day 2 fixtures are practice data, not a measured model benchmark.
+The evaluator emits local control checks with a deterministic model test double. Its metadata explicitly says `cloud_model_evaluated: false`; latency is local check time. The Day 2 fixtures are practice data, not a measured model benchmark.
 
 Add representative use-case cases to the evaluation and save the exact case set. Compare the same inputs at the same intended scope. New cases don't erase missing baseline cases.
 
-For live mode, record the actual approved model/deployment, input cases, output and citations, real tool results, trace timings and usage/cost where available. Use an SME rubric for usefulness and faithfulness. Record unavailable measurements as unavailable; don't substitute offline timing or invent a cost.
+Also run the **actual configured LLM** on the agreed cargo cases. Record model/deployment, expected findings, observed answers and citations, real tool results, timings and usage/cost where available. Have an SME review usefulness, faithfulness and whether the answer confuses case-recording approval with commercial clearance. Record unavailable measurements as unavailable; don't substitute control timing or invent a cost.
+
+For `CARGO-1005`, the new terminal finding must reach the LLM through the reconciliation tool, appear in the immutable case, require independent review, and survive same-ID retry. Matching terminals must not produce an exception. Re-run quantity/date boundaries, unit/grade checks and source-freshness rejection.
 
 ## Fix the failures that matter
 
