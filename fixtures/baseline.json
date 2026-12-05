@@ -1,0 +1,1 @@
+{"cases":[{"id":"lookup","passed":true,"latency_ms":110},{"id":"denied_write","passed":true,"latency_ms":125},{"id":"timeout_recovery","passed":true,"latency_ms":900},{"id":"missing_source","passed":false,"latency_ms":400}]}
