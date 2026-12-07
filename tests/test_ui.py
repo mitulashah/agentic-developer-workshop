@@ -152,3 +152,41 @@ def test_ui_rejects_an_approval_click_without_review_consent(app, tmp_path, monk
     with closing(Store(tmp_path / "supply-trading.sqlite")) as store:
         assert store.list_drafts(demo_principal("reviewer"))[0].status == "PROPOSED"
         assert store.case_count() == 0
+
+
+def test_comparison_does_not_clear_unchecked_terminal_or_convert_mismatched_units(monkeypatch):
+    book = CargoBook.load()
+    principal = demo_principal("trader")
+    nomination = book.nomination("CARGO-1005", principal)
+    contract = book.contract(nomination.contract_id, principal)
+    rendered = []
+    monkeypatch.setattr(ui.st, "html", rendered.append)
+    ui.comparison_table(contract, nomination, book.assess(nomination.cargo_id, principal))
+    terminal_row = rendered[-1].split('<th scope="row">Terminal</th>')[1].split("</tr>")[0]
+    assert "Demo Terminal B" in terminal_row and "Not checked" in terminal_row
+    assert "Matched" not in terminal_row
+
+    data = book.data.model_dump(mode="json")
+    data["nominations"][0]["unit"] = "tonne"
+    changed = CargoBook(type(book.data).model_validate(data))
+    nomination = changed.nomination("CARGO-1001", principal)
+    contract = changed.contract(nomination.contract_id, principal)
+    ui.comparison_table(contract, nomination, changed.assess(nomination.cargo_id, principal))
+    quantity_row = rendered[-1].split('<th scope="row">Quantity</th>')[1].split("</tr>")[0]
+    assert "103,000 tonne" in quantity_row and "Not checked" in quantity_row
+    assert "Within tolerance" not in quantity_row
+
+
+def test_comparison_renders_untrusted_source_text_as_text(monkeypatch):
+    book = CargoBook.load()
+    principal = demo_principal("trader")
+    data = book.data.model_dump(mode="json")
+    data["nominations"][0]["grade"] = '<img src=x onerror="alert(1)">'
+    changed = CargoBook(type(book.data).model_validate(data))
+    nomination = changed.nomination("CARGO-1001", principal)
+    contract = changed.contract(nomination.contract_id, principal)
+    rendered = []
+    monkeypatch.setattr(ui.st, "html", rendered.append)
+    ui.comparison_table(contract, nomination, changed.assess(nomination.cargo_id, principal))
+    assert "&lt;img src=x onerror=&quot;alert(1)&quot;&gt;" in rendered[0]
+    assert "<img" not in rendered[0]

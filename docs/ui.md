@@ -2,6 +2,8 @@
 
 The Streamlit UI runs on your machine and uses the same SQLite store and controls as the CLI. The LLM endpoint is still real; local UI does not mean a fake or offline agent.
 
+The cargo desk shows a side-by-side term comparison with discrepancies highlighted, an agent action panel, and a separate human-review panel. Check labels come from Python reconciliation, not an LLM answer. "Within checked terms" is limited to the baseline check scope; terminal comparison remains the Day 3 exercise. The header counts only drafts and cases visible to your selected persona. Connection and storage details are tucked into the sidebar.
+
 ## Start it
 
 From the repository root:
