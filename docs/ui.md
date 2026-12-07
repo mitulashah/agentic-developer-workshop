@@ -1,8 +1,8 @@
-# Local cargo-review UI
+# Local position-exception UI
 
-The Streamlit UI runs on your machine and uses the same SQLite store and controls as the CLI. The LLM endpoint is still real; local UI does not mean a fake or offline agent.
-
-The cargo desk shows a side-by-side term comparison with discrepancies highlighted, an agent action panel, and a separate human-review panel. Check labels come from Python reconciliation, not an LLM answer. "Within checked terms" is limited to the baseline check scope; terminal comparison remains the Day 3 exercise. The header counts only drafts and cases visible to your selected persona. Connection and storage details are tucked into the sidebar.
+Streamlit runs locally and uses the same Python/SQLite controls as the CLI.
+The LLM endpoint is still real. The operational feeds and nomination gateway
+are mocked. This is functional wiring of the existing UI, not a visual redesign.
 
 ## Start it
 
@@ -13,30 +13,110 @@ python -m pip install -c requirements.lock -e ".[dev,ui]"
 python -m workshop_lab ui
 ```
 
-Open **http://127.0.0.1:8501**. Configure `LLM_ENDPOINT`, `LLM_MODEL` and `LLM_API_KEY` in `.env` before asking the agent. Without configuration, agent buttons are disabled; existing drafts can still be reviewed and recorded. The key is never displayed in the browser.
+Open **http://127.0.0.1:8501**. Configure `LLM_ENDPOINT`, `LLM_MODEL` and
+`LLM_API_KEY` in local `.env` before requesting the agent. Settings stay
+server-side; never display/paste the API key in a widget. Missing configuration
+disables **agent actions only**, not position inspection, human decisions on
+existing proposals or submission recovery. It must be explicit, not replaced by
+a fake agent response. Deterministic inspection does not establish model
+connectivity.
 
-The server binds only to `127.0.0.1`, not your network interface. To use another port or a separate local state directory:
+The server binds to loopback only. For an isolated demo:
 
 ```powershell
-python -m workshop_lab ui --port 8502 --state-dir artifacts\ui-demo
+python -m workshop_lab ui --port 8502 --state-dir artifacts\position-ui-demo
 ```
 
-Stop the server with Ctrl+C in its terminal. Restart after changing `.env` or the Python check implementation.
+Stop with Ctrl+C. Restart after changing endpoint configuration or Python code.
+Restarting does **not** reset the nomination clock.
 
-## Complete the human review
+## Inspect the position, not just the answer
 
-1. Select **trader** in the sidebar. On **Cargo review**, select `CARGO-1001`, inspect the nomination/contract comparison and click **Review cargo** or **Draft exception**. A draft is not a recorded case.
-2. Select **reviewer**. Open **Review & record**, select the draft, inspect the expected/observed findings and expand the exact payload and fingerprint.
-3. Check **I reviewed these findings and the exact case payload**, then click **Approve reviewed draft**. The requester cannot approve their own draft.
-4. Switch back to **trader** and click **Record approved case**. The backend rechecks approval, ownership, expiry, current policy and source/check freshness.
-5. Open **Cases** to see the durable record. **Recover recorded case** returns the same case ID. Refreshing or reopening the UI does not lose SQLite state or create a duplicate.
+Select `scheduler` or `trader` and open `POS-GAS-1001` in **Positions**. The three
+views are **Positions**, **Human approval** and **Submissions**. Inspect:
 
-Drafts expire after 15 minutes. Changed sources or checks require a fresh draft and review. Already recorded cases remain recoverable by the same draft ID. Errors are shown explicitly rather than reported as successful actions.
+- **Positions:** book/desk, gas day, current simulated clock, deadline, physical
+  long/short and clear actionable/blocked status.
+- **Evidence:** versioned executed trades, supply, prior/revised demand,
+  nominations, route limits/restrictions, storage, confirmation and indicative
+  cost assumptions, including freshness or missing records.
+- **Alternatives:** feasibility and comparison costs, with indicative sell-excess
+  and out-of-scope leave-imbalance clearly non-executable.
+- **Prepared action:** exact delivery/storage changes, selected `alternative_id`,
+  source versions and immutable fingerprint.
+- **Human approval:** **Approve submission**, **Reject**, **Modify proposal**.
+- **Submissions:** durable local mocked nomination receipts, not exception cases,
+  and **Recover submission** for authorized-pending or submitted work.
 
-The reviewer can see crude-desk drafts; requesters see their own drafts/cases. Products-desk data and conversation results remain separate. The persona selector is a teaching aid, not real authentication: anyone at the local UI can select a persona.
+Python determines quantities, causes and constraints. The LLM explains evidence
+and recommends; it cannot authorize or submit.
 
-## What is stored
+Check that 82,000 available minus revised demand 67,000 is long 15,000 MMBtu.
+The recommended payload changes delivery **82,000 -> 67,000** and storage
+injection **0 -> 15,000**, together. Storage is 40,000/80,000, injection limit
+20,000, storage-route available 15,000 and delivery maximum 90,000.
 
-`artifacts\supply-trading.sqlite` contains full assessed drafts, approval state, exception cases and scoped conversation turns. `artifacts\traces.jsonl` contains limited application traces, not API keys or prompt/source bodies. The CLI uses these same paths by default. Old `lab.sqlite` state is left untouched.
+The invented fee/routing estimate is `15,000 × (0.08 + 0.04) = 1,800`, versus a
+potential `15,000 × 1.60 = 24,000` imbalance penalty. These aren't real rates or
+guaranteed savings. Lowering delivery alone doesn't dispose of purchased gas.
+Submission leaves physical storage inventory at **40,000** and commodity
+inventory exposure at **15,000**.
 
-This is a synthetic exception-register transaction. Approving and recording it does not execute a trade, amend a nomination, waive contract terms or release a vessel. Don't expose this demo server or use production transactions as workshop data.
+## Make the named-human decision
+
+1. In **Positions**, click **Prepare action**; **Investigate position** requests
+   an explanation instead. Inspect actual model/tool output; a prepared proposal
+   changes no nomination.
+2. In **Human approval**, inspect the exact payload, fingerprint, evidence
+   versions, costs/constraints and time remaining in **Prepared action**.
+   Check **I reviewed both nomination legs, exposure, deadline and the exact payload.**
+3. Click **Approve submission** as `trader` or `scheduler`. Application code binds
+   authorization to that fingerprint, revalidates latest records/clock/capacity/
+   storage/deadline, then submits atomically to the local mock in that action.
+4. Open **Submissions** to inspect the durable receipt and both nomination changes.
+   Refresh/recovery must return the same receipt, not submit again.
+
+The requesting scheduler can also approve. There is no separate reviewer persona,
+owner-only recording step or compulsory four-eyes policy. Persona selection isn't
+authentication: anyone using this local UI can select a persona.
+
+`analyst` can inspect/request Gulf gas but cannot approve. `other_desk` sees only
+North gas; `guest` sees none. Don't implement these controls only by hiding
+buttons—backend authorization must still deny forbidden operations.
+
+Enter a **Rejection reason**, then use **Reject** to record a decision without
+submitting. Set **Delivery quantity (MMBtu)**, then use **Modify proposal** to
+derive a new unapproved proposal and supersede the old one.
+For delivery 68,000, Python derives storage 14,000 and shows the 1,000 MMBtu
+residual against revised plant demand, allowed only within policy. Inspect and
+approve the **new** fingerprint; prior consent doesn't transfer.
+
+## Show blockers and recovery honestly
+
+Missing confirmation (`POS-GAS-1003`), constrained storage (`POS-GAS-1004`),
+stale/missing/contradictory evidence and a passed deadline prevent an executable
+proposal/submission. `POS-GAS-1002` is healthy; don't manufacture an exception.
+`POS-GAS-2001` is North gas, not a Gulf result.
+
+An uncertain response isn't proof of failure. Recover using the same draft ID
+and **Recover submission**. Authorized-pending work requires the same named
+actor who approved it; a submitted receipt is recoverable by its visible proposal
+owner or a desk authorizer. Normal approval already submits—recovery isn't a
+required second UI step. A completed receipt can be recovered after deadline/
+source changes without a new write.
+
+The [CLI fault walkthrough](setup.md#uncertain-response-and-same-id-recovery)
+uses `approve --fault lost_response` to commit and report uncertainty, then
+`execute` with the same draft ID to recover. No artificial pending-state setup
+is needed.
+
+Default state is `artifacts\position.sqlite` in version 0.4.0; old
+`supply-trading.sqlite` and `lab.sqlite` remain untouched. A fresh state directory
+starts January 14, 2027, 08:45 America/Chicago for the January 15 gas day and
+09:30 CT nomination deadline. Its clock persists and advances with wall time;
+use a new isolated directory for another 45-minute demo.
+
+Keep approval/submission state in Python/SQLite, not widget state. UI and CLI
+must agree after refresh/restart. No real Endur, pipeline, Teams, trade, money or
+physical inventory movement is connected. Don't expose the server or use
+production transactions as workshop data.

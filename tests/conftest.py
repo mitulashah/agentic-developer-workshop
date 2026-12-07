@@ -3,15 +3,16 @@ import json
 import httpx
 import pytest
 
+from workshop_lab.domain import PositionBook
 from workshop_lab.engine import ControlPlanner, Lab
-from workshop_lab.models import Plan
+from workshop_lab.models import Plan, demo_principal
 from workshop_lab.store import Store
 from workshop_lab.telemetry import Telemetry
 
 
 @pytest.fixture
 def lab(tmp_path):
-    store = Store(tmp_path / "lab.sqlite")
+    store = Store(tmp_path / "position.sqlite")
     telemetry = Telemetry(tmp_path / "traces.jsonl")
     try:
         yield Lab(store, telemetry, planner=ControlPlanner())
@@ -26,15 +27,15 @@ def lab(tmp_path):
 def llm_transport(monkeypatch, tmp_path):
     import workshop_lab.live as live
 
+    assessment = PositionBook.load().assess("POS-GAS-1001", demo_principal("scheduler"))
     state = {"requests": [], "clients": [], "behavior": "tools"}
-    codes = ["LOADING_WINDOW_MISMATCH", "QUANTITY_ABOVE_TOLERANCE"]
-    plan = Plan(
+    state["plan"] = Plan(
         action="draft",
-        answer="Synthetic model explanation of the cargo exceptions.",
-        citations=["NOM-1001", "DEAL-1001", "POL-CRUDE-REVIEW"],
-        finding_codes=codes,
+        answer="Synthetic model explanation of the physical position.",
+        citations=list(assessment.sources),
+        finding_codes=sorted({finding.code for finding in assessment.findings}),
+        alternative_id="revise_and_store",
     )
-    state["plan"] = plan
 
     def respond(request):
         payload = json.loads(request.content)
@@ -61,15 +62,12 @@ def llm_transport(monkeypatch, tmp_path):
                     {
                         "id": f"call-{index}",
                         "type": "function",
-                        "function": {"name": name, "arguments": json.dumps(arguments)},
+                        "function": {
+                            "name": name,
+                            "arguments": json.dumps({"position_id": "POS-GAS-1001"}),
+                        },
                     }
-                    for index, (name, arguments) in enumerate(
-                        (
-                            ("get_nomination", {"cargo_id": "CARGO-1001"}),
-                            ("get_contract", {"contract_id": "DEAL-1001"}),
-                            ("reconcile_cargo", {"cargo_id": "CARGO-1001"}),
-                        )
-                    )
+                    for index, name in enumerate(("read_position", "reconcile_position"))
                 ],
             }
             finish = "tool_calls"

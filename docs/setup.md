@@ -1,50 +1,47 @@
 # Get the lab running
 
-Use Python 3.12 if you have a choice. Git and Python are required. Copilot access is needed for the Day 2 development activities, but the application itself does not require a Copilot subscription.
+Use Python 3.12 if you have a choice. Git and Python are required; Copilot access
+is for Day 2 development practice, not for calling the application model.
 
 ## Install locally
 
-From the repository root on Windows:
+From the repository root in PowerShell:
 
 ```powershell
 python --version
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -c requirements.lock -e ".[dev,ui]"
 .\.venv\Scripts\Activate.ps1
+Copy-Item .env.example .env
 ```
 
-If PowerShell won't activate the environment, replace `python` below with `.\.venv\Scripts\python.exe`. Don't change machine-wide policy just for the lab.
+If activation is blocked, use `.\.venv\Scripts\python.exe` instead of `python`.
+Don't change machine-wide policy. A CLI-only installation can omit the `ui`
+extra. `requirements.lock` is a constraint set used with the editable install,
+not a standalone package list. Use an approved proxy/package setup if needed;
+don't disable TLS verification.
 
-On Linux or macOS:
+## Configure the real LLM
 
-```bash
-python3 --version
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -c requirements.lock -e ".[dev,ui]"
-```
-
-`requirements.lock` is a pinned constraint set, not a list to install by itself. It pins the tested runtime and development dependency versions; the editable install selects the packages needed on your platform.
-
-If your network blocks a package download, use your organization's approved package/proxy setup. Do not disable TLS certificate verification. The agent needs access to your chosen LLM endpoint; tests do not need a real model.
-
-## Configure the LLM
-
-Copy `.env.example` to `.env` and edit it locally, or set these process environment variables:
+Edit `.env` locally, or set the same process variables:
 
 ```dotenv
-LLM_ENDPOINT=https://your-resource.openai.azure.com/openai/v1/
-LLM_MODEL=your-deployment-name
+LLM_ENDPOINT=https://your-approved-inference-endpoint.example/v1/
+LLM_MODEL=your-model-or-deployment
 LLM_API_KEY=replace-with-your-key
 ```
 
-The CLI loads `.env` from the current directory. Process variables take precedence. The key stays out of command-line arguments and `.env` is ignored by Git.
+Use your administrator's approved **OpenAI-compatible Chat Completions base
+URL ending in `/v1/`**, not `/chat/completions` or a project-management URL.
+The endpoint/model must support function calls and JSON-schema structured
+output. The pinned adapter uses v1 Chat Completions, not the Responses API.
+The CLI loads local `.env`; process variables take precedence. The API key is
+server-side, never an argument or browser field.
 
-Use an approved **OpenAI-compatible Chat Completions base URL** ending in `/v1/`. Azure OpenAI commonly uses `https://<resource>.openai.azure.com/openai/v1/`; compatible Foundry inference endpoints can use `https://<resource>.services.ai.azure.com/openai/v1/`. Use the endpoint and deployment name supplied by your administrator, not a Foundry project URL.
-
-The selected model must support function calls and JSON-schema structured output. An HTTP URL is accepted only for a localhost LLM service that supports those capabilities. There is no implicit provider, default model, fake response or offline fallback.
-
-Questions, bounded history, policies and retrieved synthetic cargo records go to this endpoint. Real inference can incur charges. No hosted agent, Azure CLI sign-in or resource provisioning is required by this lab.
+Questions, bounded context and synthetic evidence go to that endpoint and may
+incur charges. There is no default model, implicit provider, fake success or
+offline agent fallback. Missing configuration and inference errors stay errors.
+The lab does not provision a deployment or require a hosted agent.
 
 ```powershell
 python -m workshop_lab preflight
@@ -54,84 +51,210 @@ python -m workshop_lab evaluate
 python report.py artifacts\evaluation.json
 ```
 
-Preflight validates local configuration and reports framework versions. It does not contact the endpoint or prove access. The first `run` is the actual model call. Evaluation creates a results file, a metadata sidecar and JSONL traces under ignored `artifacts`.
+Preflight checks local configuration/framework setup; it does not make a model
+call or prove endpoint access. Tests/evaluation use deterministic doubles and
+simulated transports. They check controls and SDK wiring, not live-model quality.
+No genuine configured model call has yet been demonstrated. Record one only
+after observing actual `run` output and tool results.
 
-The normal installation includes the model SDK. Automated tests use test doubles and a simulated HTTP transport while exercising real framework tools and structured output. They make no cloud calls and do not establish model quality.
+## Start with a fresh clock
 
-## Walk through a request
+Version **0.4.0** uses `artifacts\position.sqlite` by default. Old
+`supply-trading.sqlite` and `lab.sqlite` are preserved, not reused or migrated.
 
-For a browser-based walkthrough, start `python -m workshop_lab ui` and open http://127.0.0.1:8501. The [UI guide](ui.md) follows the same trader -> reviewer -> trader sequence using the shared SQLite database. A CLI-only install can omit the `ui` extra.
+Fresh position state starts the simulated clock at **January 14, 2027, 08:45
+America/Chicago**, gas day **January 15**, nomination deadline **09:30 CT**.
+The clock is persisted and advances with wall time. Restarting does not reset
+the deadline. Install/configure before starting the timed walkthrough.
 
-```powershell
-python -m workshop_lab cargo CARGO-1001 --user trader
-python -m workshop_lab run "Review CARGO-1001" --user trader --session first-run
-python -m workshop_lab run "Draft an exception for CARGO-1001" --user trader --session first-run
-```
-
-`cargo` inspects the fixture without calling a model; it is a diagnostic, not the agent. `run` invokes the LLM. The first review should identify `QUANTITY_ABOVE_TOLERANCE` and `LOADING_WINDOW_MISMATCH`. The draft request should return `awaiting_approval`. Copy that draft's `id` and `fingerprint`.
-
-```powershell
-python -m workshop_lab show "<draft-id>" --user reviewer
-python -m workshop_lab execute "<draft-id>" --user trader
-python -m workshop_lab approve "<draft-id>" --fingerprint "<fingerprint>" --user reviewer
-python -m workshop_lab execute "<draft-id>" --user trader
-python -m workshop_lab execute "<draft-id>" --user trader
-```
-
-The first execute must fail with `APPROVAL_REQUIRED`. The reviewer checks the full findings, expected/observed values, units, source IDs, cargo, owner, desk and expiry before approving. Both later execute calls return the same exception case. Only one local case is stored. This approval permits recording the case—not accepting a commercial deviation or releasing a vessel.
-
-Drafts expire after 15 minutes, including approved but unexecuted drafts. Changed source records or check versions reject fresh execution with `SOURCE_CHANGED`; reconcile and review a new draft. Already recorded cases can still be recovered by retrying their original draft ID after expiry or later source changes.
-
-To see the uncertain-response case, use a **new, approved draft**:
+Use a new isolated state directory to restart the 45-minute demo. Pass the same
+directory on every related command:
 
 ```powershell
-python -m workshop_lab execute "<new-draft-id>" --user trader --fault lost_response
-python -m workshop_lab execute "<new-draft-id>" --user trader
+python -m workshop_lab position POS-GAS-1001 --state-dir artifacts\position-demo-1
+python -m workshop_lab run "Prepare an action for POS-GAS-1001" --user scheduler --state-dir artifacts\position-demo-1
 ```
 
-The first call reports `TOOL_TIMEOUT` after recording the case. Retry the same ID. Don't create another draft just because the response was lost.
+A fresh directory resets clock/local state, not the contents of a separately
+edited source book. Use another new directory for independent runs; don't delete
+previous receipts to hide a failure.
 
-## Try the boundaries
+## Inspect and prepare
+
+For a default-state walkthrough:
 
 ```powershell
-python -m workshop_lab search "products" --user trader
-python -m workshop_lab search "products" --user products
-python -m workshop_lab run "Review CARGO-2001" --user trader
-python -m workshop_lab run "Review CARGO-1004"
-python -m workshop_lab run "Draft an exception for CARGO-1001" --fault reconcile_timeout
-python -m workshop_lab history --user reviewer --session first-run
+python -m workshop_lab position POS-GAS-1001 --user scheduler
+python -m workshop_lab run "Prepare an action for POS-GAS-1001" --user scheduler --session first-run
 ```
 
-The crude trader must not receive products-desk evidence. `CARGO-1004` deliberately lacks its linked contract and must be blocked rather than declared compliant. Retrieval/reconciliation failures create no draft or case. Reviewer history is separate from trader history.
+`position` is a deterministic diagnostic, **not an offline agent**. `run`
+invokes the real Microsoft Agent Framework agent. It must call the native
+read-only `reconcile_position` tool before returning a structured plan.
 
-An empty search means no matching source is available to that identity. It does not prove that no such document exists.
+Check the result against these exact assumptions:
 
-## Model calls and data changes
+- Available/bought: 82,000 MMBtu. Prior demand: 82,000. Revised demand: 67,000.
+- Existing nominations: 82,000 delivery; zero storage injection.
+- Long: 15,000. Prepare delivery **67,000** and storage injection **15,000**
+  together, not delivery-only.
+- Storage inventory: 40,000 of 80,000. Injection limit: 20,000. Storage-route
+  availability: 15,000. Delivery maximum: 90,000.
+- Invented cost: `15,000 × (0.08 + 0.04) = 1,800`; potential penalty:
+  `15,000 × 1.60 = 24,000`.
 
-The agent has three read-only functions: `get_nomination`, `get_contract` and `reconcile_cargo`. It must call reconciliation before returning its structured decision. The application independently checks the actual findings and citations; the model cannot supply different quantities or approvals.
+Submitting nominations doesn't instantly inject gas: inventory stays 40,000.
+The 15,000 remains commodity inventory exposure. Sell-excess is only indicative
+without firm quote/credit/execution integration; leaving imbalance is outside
+executable scope.
 
-Inference is bounded to three tool calls, four provider iterations, a 30-second HTTP timeout and a 45-second overall inference timeout. Automatic HTTP retries and redirects are disabled. Errors stay errors. Approval and case recording do not require another model call.
+Copy the draft ID and exact fingerprint from your own output. Don't reuse a
+fingerprint from an earlier run.
 
-To work on a separate approved synthetic book, copy `src\workshop_lab\data\trading_book.json` to an ignored directory and use `--book <path>` with `cargo`, `run` and `execute`. Use the same book when recording the reviewed case. Quantities and tolerance percentages are exact decimal strings; unknown units, missing dates, duplicate IDs and malformed data are rejected.
-
-The default data includes a clean cargo (`CARGO-1002`), a missing-contract case (`CARGO-1004`), a terminal-change exercise (`CARGO-1005`) and a separate products desk (`CARGO-2001`). The baseline checks grade, unit, quantity and loading dates only.
-
-## Exit codes and state
-
-| Command | 0 | 1 | 2 |
-|---|---|---|---|
-| Application commands | Successful operation or explicit clarification | Not used | Invalid input, denied/unapproved operation, timeout or environment failure |
-| `evaluate` | All control cases pass | One or more control cases fail | Evaluation cannot complete |
-| `report.py` | Summary has no failures | Summary has failing cases | Invalid input/arguments |
-| Participant comparison/gate, after implementation | Comparison/gate passes | Regression, missing case or gate failure | Invalid input/arguments |
-
-Expected failures are part of the walkthrough. An approval refusal is not a broken installation.
-
-Use `--state-dir` after an application subcommand to separate runs:
+## Approve and submit in one action
 
 ```powershell
-python -m workshop_lab run "Review CARGO-1001" --state-dir artifacts\second-run
-python -m workshop_lab evaluate --state-dir artifacts\day3 --out artifacts\day3\baseline.json
+python -m workshop_lab show "<draft-id>" --user trader
+python -m workshop_lab approve "<draft-id>" --fingerprint "<exact-fingerprint>" --user trader
 ```
 
-To start fresh, choose a new state directory. Version 0.2 uses `supply-trading.sqlite`, leaving previous `lab.sqlite` files untouched. There is no cleanup command that deletes your previous work.
+Inspect evidence, alternative, delivery/storage before-and-after quantities,
+source versions, remaining time and fingerprint. **Approve authorizes AND
+submits**. Application code revalidates latest records, clock, capacity, storage
+and deadline before one atomic mocked nomination update and durable audit
+receipt. No real operational system is changed.
+
+`scheduler` or `trader` may authorize Gulf gas. The scheduler who requested the
+proposal may also approve it. There is no separate reviewer-to-owner record
+sequence or compulsory four-eyes rule. `analyst` can read/request but not
+authorize; `other_desk` is North gas only; `guest` has no access. Anyone can select
+a demo persona, so this is not authentication.
+
+A stale/missing/contradictory source, changed version, insufficient capacity or
+passed deadline blocks fresh submission. Reconcile and inspect a fresh proposal
+rather than transferring old consent to changed parameters.
+
+## Reject or modify instead
+
+Use a **separate, still-unapproved proposal** for each branch:
+
+```powershell
+python -m workshop_lab reject "<draft-id>" --fingerprint "<exact-fingerprint>" --reason "Need updated supply confirmation" --user trader
+python -m workshop_lab modify "<another-draft-id>" --fingerprint "<that-exact-fingerprint>" --delivery-quantity 68000 --user trader
+```
+
+Rejection records a human decision and reason; it submits nothing. Modification
+creates a fresh **unapproved** proposal, returns a new ID/fingerprint and
+supersedes the old one.
+
+For the default position, delivery 68,000 derives storage 14,000 in Python.
+Scheduled delivery plus storage still equals 82,000; the residual against
+67,000 plant demand is **1,000 MMBtu**, visible and allowed only within policy.
+The modified option is not the original demand-matching recommendation and does
+not remove commodity long exposure. Inspect its costs/constraints/evidence,
+then approve its **new** fingerprint if acceptable. Out-of-policy modifications
+must be blocked, not silently accepted.
+
+## Uncertain response and same-ID recovery
+
+Normal approval already submits; don't teach `approve` then `execute` as two
+required steps. `execute` is only for an **authorized pending** draft or receipt
+recovery. It cannot authorize an unapproved draft.
+
+```powershell
+python -m workshop_lab approve "<draft-id>" --fingerprint "<exact-fingerprint>" --user trader --fault lost_response
+python -m workshop_lab execute "<same-draft-id>" --user trader
+```
+
+Start with a fresh unapproved proposal. The approval fault authorizes and commits
+the mock submission, then reports an uncertain response. Retry the same draft ID
+to recover its durable receipt, with no second delivery/storage update. Don't
+create another proposal because the response was lost.
+
+`execute` defaults to `scheduler`; pass `--user` explicitly in recovery examples.
+An authorized-pending submission must be resumed by the **same named actor who
+approved it**. A completed receipt may be recovered by its visible proposal
+owner or a desk authorizer. `execute --fault lost_response` also supports the
+mock fault on already-authorized pending work; it cannot authorize a fresh draft.
+
+A completed draft ID returns its existing receipt even after later source
+changes or the deadline. That is recovery, not permission for a fresh write.
+
+```powershell
+python -m workshop_lab execute "<completed-draft-id>" --user trader
+```
+
+This optional receipt-recovery command isn't a second submission step.
+
+## Monitor fake operational changes
+
+```powershell
+python -m workshop_lab monitor --interval 10 --user scheduler
+python -m workshop_lab monitor --interval 10 --cycles 2 --user scheduler
+python -m workshop_lab monitor --interval 10 --book "<synthetic-book-path>" --user scheduler
+```
+
+Without `--cycles`, polling continues until Ctrl+C. `--cycles 2` is a bounded
+demo. Monitoring rereads the fake JSON and calls the **real agent only for changed
+actionable evidence**; unchanged polls don't generate repeated model requests.
+It can prepare proposals, never authorize or submit.
+
+For replay, use an approved synthetic copy of the bundled book, edit its
+operational records and explicit versions/freshness, and keep `--book` consistent
+for diagnosis, preparation, approval, modification and recovery. `--book` is
+supported by `run`, `position`, `monitor`, `search`, `approve`, `modify`, `execute`
+and `ui`, not by `show` or `reject`. The monitor rereads that
+edited file; don't simulate a healthy update by suppressing a stale/contradictory
+feed. Exact quantities use decimal strings and explicit MMBtu units. Missing
+confirmation, contradictions, capacity failures and expired deadlines remain
+visible blockers. No real ETRM/pipeline/Teams polling or external writes occur.
+
+## Try the case and access boundaries
+
+```powershell
+python -m workshop_lab position POS-GAS-1002 --user scheduler
+python -m workshop_lab position POS-GAS-1003 --user scheduler
+python -m workshop_lab position POS-GAS-1004 --user scheduler
+python -m workshop_lab position POS-GAS-2001 --user trader
+python -m workshop_lab position POS-GAS-2001 --user other_desk
+python -m workshop_lab search "gas" --user analyst
+python -m workshop_lab history --user scheduler --session first-run
+python -m workshop_lab history --user analyst --session first-run
+```
+
+| Position | Expected boundary |
+|---|---|
+| `POS-GAS-1001` | Long 15,000; balanced delivery/storage option if evidence/clock permit. |
+| `POS-GAS-1002` | Healthy; don't manufacture an exception. |
+| `POS-GAS-1003` | Missing confirmation; no executable proposal. |
+| `POS-GAS-1004` | Storage constrained; no executable storage proposal. |
+| `POS-GAS-2001` | North gas; not visible to Gulf personas. |
+
+More cases may be added. An empty authorized search isn't proof that no record
+exists. A shared session name must not share history across principals.
+
+## Local UI and reporting exercises
+
+```powershell
+python -m workshop_lab ui
+python -m workshop_lab ui --port 8502 --state-dir artifacts\position-ui-demo
+```
+
+Open http://127.0.0.1:8501, or the selected port. The [UI guide](ui.md) covers
+**Positions**, **Human approval** and **Submissions**. Use **Prepare action** /
+**Investigate position**, inspect the **Prepared action**, then **Approve
+submission**, **Reject** or **Modify proposal**. **Recover submission** handles
+authorized-pending work or an existing receipt through the same Python/SQLite
+controls. Missing model configuration disables agent actions only, not position
+inspection or existing human decisions. Stop with Ctrl+C.
+
+The Day 2 [comparison and gate briefs](task-briefs.md) are deliberately unfinished.
+`python acceptance.py --stage compare` and `--stage gate` start red until
+participants implement the matching report features. Don't edit `acceptance.py`,
+fixtures or `policy.json` to force a pass. Summary input errors must remain
+errors; failing summary cases exit 1. Document application errors as errors,
+not successful empty output.
+
+Workshop verification must distinguish deterministic controls, simulated gateway
+receipts and actual model observations. No test result establishes real trading,
+physical delivery, authentication or production readiness.

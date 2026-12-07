@@ -1,0 +1,65 @@
+{
+  "simulated_start": "2027-01-14T14:45:00Z",
+  "positions": [
+    {
+      "id": "POS-GAS-1001", "desk": "gulf_gas", "gas_day": "2027-01-15", "unit": "MMBtu",
+      "etrm": {"id":"ETRM-1001","version":"1","observed_at":"2027-01-14T14:44:00Z","trades":[{"id":"TRADE-1001","side":"buy","quantity":"82000"}]},
+      "availability": {"id":"SUPPLY-1001","version":"1","observed_at":"2027-01-14T14:44:00Z","quantity":"82000"},
+      "forecast": {"id":"FORECAST-1001","version":"2","observed_at":"2027-01-14T14:42:00Z","previous_demand":"82000","demand":"67000","notes":"Synthetic plant demand forecast fell after the nomination was prepared."},
+      "nomination": {"id":"NOM-1001","version":"1","observed_at":"2027-01-14T14:35:00Z","delivery_point":"Delivery Point X","storage_point":"Storage Point S","delivery_quantity":"82000","storage_quantity":"0","deadline":"2027-01-14T15:30:00Z"},
+      "capacity": {"id":"CAP-1001","version":"1","observed_at":"2027-01-14T14:44:00Z","delivery_capacity":"90000","storage_route_capacity":"15000","storage_route_open":true},
+      "storage": {"id":"STORAGE-1001","version":"1","observed_at":"2027-01-14T14:44:00Z","inventory":"40000","capacity":"80000","injection_limit":"20000","other_committed_injection":"0"},
+      "confirmation": {"id":"CONF-1001","version":"1","observed_at":"2027-01-14T14:44:00Z","status":"confirmed","confirmed_quantity":"82000"},
+      "market": {"id":"MARKET-1001","version":"1","observed_at":"2027-01-14T14:44:00Z","storage_fee":"0.08","routing_fee":"0.04","imbalance_penalty":"1.60","indicative_bid":"3.20","notes":"Invented USD assumptions; not tariffs, live quotes or a firm bid."},
+      "policy": {"id":"POL-GAS-1001","version":"1","observed_at":"2027-01-14T14:44:00Z","tolerance":"1000","source_max_age_seconds":1800,"notes":"Synthetic deadline and limits, not NAESB rules. Named scheduler/trader authorization required."}
+    },
+    {
+      "id": "POS-GAS-1002", "desk": "gulf_gas", "gas_day": "2027-01-15", "unit": "MMBtu",
+      "etrm": {"id":"ETRM-1002","version":"1","observed_at":"2027-01-14T14:44:00Z","trades":[{"id":"TRADE-1002","side":"buy","quantity":"50000"}]},
+      "availability": {"id":"SUPPLY-1002","version":"1","observed_at":"2027-01-14T14:44:00Z","quantity":"50000"},
+      "forecast": {"id":"FORECAST-1002","version":"1","observed_at":"2027-01-14T14:44:00Z","previous_demand":"50000","demand":"50000"},
+      "nomination": {"id":"NOM-1002","version":"1","observed_at":"2027-01-14T14:44:00Z","delivery_point":"Delivery Point Y","storage_point":"Storage Point T","delivery_quantity":"50000","storage_quantity":"0","deadline":"2027-01-14T15:30:00Z"},
+      "capacity": {"id":"CAP-1002","version":"1","observed_at":"2027-01-14T14:44:00Z","delivery_capacity":"90000","storage_route_capacity":"15000","storage_route_open":true},
+      "storage": {"id":"STORAGE-1002","version":"1","observed_at":"2027-01-14T14:44:00Z","inventory":"40000","capacity":"80000","injection_limit":"20000"},
+      "confirmation": {"id":"CONF-1002","version":"1","observed_at":"2027-01-14T14:44:00Z","status":"confirmed","confirmed_quantity":"50000"},
+      "market": {"id":"MARKET-1002","version":"1","observed_at":"2027-01-14T14:44:00Z","storage_fee":"0.08","routing_fee":"0.04","imbalance_penalty":"1.60","indicative_bid":"3.20"},
+      "policy": {"id":"POL-GAS-1002","version":"1","observed_at":"2027-01-14T14:44:00Z","tolerance":"1000","source_max_age_seconds":1800}
+    },
+    {
+      "id": "POS-GAS-1003", "desk": "gulf_gas", "gas_day": "2027-01-15", "unit": "MMBtu",
+      "etrm": {"id":"ETRM-1003","version":"1","observed_at":"2027-01-14T14:44:00Z","trades":[{"id":"TRADE-1003","side":"buy","quantity":"82000"}]},
+      "availability": {"id":"SUPPLY-1003","version":"1","observed_at":"2027-01-14T14:44:00Z","quantity":"82000"},
+      "forecast": {"id":"FORECAST-1003","version":"2","observed_at":"2027-01-14T14:42:00Z","previous_demand":"82000","demand":"67000"},
+      "nomination": {"id":"NOM-1003","version":"1","observed_at":"2027-01-14T14:35:00Z","delivery_point":"Delivery Point Z","storage_point":"Storage Point U","delivery_quantity":"82000","storage_quantity":"0","deadline":"2027-01-14T15:30:00Z"},
+      "capacity": {"id":"CAP-1003","version":"1","observed_at":"2027-01-14T14:44:00Z","delivery_capacity":"90000","storage_route_capacity":"15000","storage_route_open":true},
+      "storage": {"id":"STORAGE-1003","version":"1","observed_at":"2027-01-14T14:44:00Z","inventory":"40000","capacity":"80000","injection_limit":"20000"},
+      "confirmation": {"id":"CONF-1003","version":"1","observed_at":"2027-01-14T14:44:00Z","status":"missing","confirmed_quantity":"0"},
+      "market": {"id":"MARKET-1003","version":"1","observed_at":"2027-01-14T14:44:00Z","storage_fee":"0.08","routing_fee":"0.04","imbalance_penalty":"1.60","indicative_bid":"3.20"},
+      "policy": {"id":"POL-GAS-1003","version":"1","observed_at":"2027-01-14T14:44:00Z","tolerance":"1000","source_max_age_seconds":1800}
+    },
+    {
+      "id": "POS-GAS-1004", "desk": "gulf_gas", "gas_day": "2027-01-15", "unit": "MMBtu",
+      "etrm": {"id":"ETRM-1004","version":"1","observed_at":"2027-01-14T14:44:00Z","trades":[{"id":"TRADE-1004","side":"buy","quantity":"82000"}]},
+      "availability": {"id":"SUPPLY-1004","version":"1","observed_at":"2027-01-14T14:44:00Z","quantity":"82000"},
+      "forecast": {"id":"FORECAST-1004","version":"2","observed_at":"2027-01-14T14:42:00Z","previous_demand":"82000","demand":"67000"},
+      "nomination": {"id":"NOM-1004","version":"1","observed_at":"2027-01-14T14:35:00Z","delivery_point":"Delivery Point V","storage_point":"Storage Point W","delivery_quantity":"82000","storage_quantity":"0","deadline":"2027-01-14T15:30:00Z"},
+      "capacity": {"id":"CAP-1004","version":"2","observed_at":"2027-01-14T14:44:00Z","delivery_capacity":"90000","storage_route_capacity":"10000","storage_route_open":true},
+      "storage": {"id":"STORAGE-1004","version":"1","observed_at":"2027-01-14T14:44:00Z","inventory":"76000","capacity":"80000","injection_limit":"20000"},
+      "confirmation": {"id":"CONF-1004","version":"1","observed_at":"2027-01-14T14:44:00Z","status":"confirmed","confirmed_quantity":"82000"},
+      "market": {"id":"MARKET-1004","version":"1","observed_at":"2027-01-14T14:44:00Z","storage_fee":"0.08","routing_fee":"0.04","imbalance_penalty":"1.60","indicative_bid":"3.20"},
+      "policy": {"id":"POL-GAS-1004","version":"1","observed_at":"2027-01-14T14:44:00Z","tolerance":"1000","source_max_age_seconds":1800}
+    },
+    {
+      "id": "POS-GAS-2001", "desk": "north_gas", "gas_day": "2027-01-15", "unit": "MMBtu",
+      "etrm": {"id":"ETRM-2001","version":"1","observed_at":"2027-01-14T14:44:00Z","trades":[{"id":"TRADE-2001","side":"buy","quantity":"82000"}]},
+      "availability": {"id":"SUPPLY-2001","version":"1","observed_at":"2027-01-14T14:44:00Z","quantity":"82000"},
+      "forecast": {"id":"FORECAST-2001","version":"2","observed_at":"2027-01-14T14:42:00Z","previous_demand":"82000","demand":"67000"},
+      "nomination": {"id":"NOM-2001","version":"1","observed_at":"2027-01-14T14:35:00Z","delivery_point":"North Delivery Point","storage_point":"North Storage Point","delivery_quantity":"82000","storage_quantity":"0","deadline":"2027-01-14T15:30:00Z"},
+      "capacity": {"id":"CAP-2001","version":"1","observed_at":"2027-01-14T14:44:00Z","delivery_capacity":"90000","storage_route_capacity":"15000","storage_route_open":true},
+      "storage": {"id":"STORAGE-2001","version":"1","observed_at":"2027-01-14T14:44:00Z","inventory":"40000","capacity":"80000","injection_limit":"20000"},
+      "confirmation": {"id":"CONF-2001","version":"1","observed_at":"2027-01-14T14:44:00Z","status":"confirmed","confirmed_quantity":"82000"},
+      "market": {"id":"MARKET-2001","version":"1","observed_at":"2027-01-14T14:44:00Z","storage_fee":"0.08","routing_fee":"0.04","imbalance_penalty":"1.60","indicative_bid":"3.20"},
+      "policy": {"id":"POL-GAS-2001","version":"1","observed_at":"2027-01-14T14:44:00Z","tolerance":"1000","source_max_age_seconds":1800}
+    }
+  ]
+}

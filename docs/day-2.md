@@ -1,35 +1,41 @@
 # Day 2: use Copilot to make a small, verified change
 
-Spend **270 working minutes** on agentic development practice. The last 90 minutes start the use-case build. Breaks and lunch don't count toward those allocations.
-
-Use your approved Copilot environment: IDE, CLI or app. The important loop is the same: inspect, agree a bounded plan, implement, run the checks and review what changed. No exercise requires an autonomous agent to push, merge or change repository settings.
+Spend **270 working minutes** on Copilot development practice and **90 minutes**
+starting the use-case build. Breaks/lunch don't count. Use an approved IDE, CLI
+or app: inspect, agree a bounded plan, implement, run checks and review.
+No exercise requires autonomous push, merge or repository-setting changes.
 
 ## Follow the schedule
 
 | Time | Activity | Output |
 |---|---|---|
-| 9:00-9:15 | Kickoff | Working checkout, Copilot access, pair roles and a clear data/tool boundary. |
-| 9:15-10:15 | Best practices | A small task, acceptance criteria, relevant context and a review plan. |
-| 10:15-10:45 | Task brief and repo guidance | Comparison brief plus the exact verification commands. |
-| 11:00-12:00 | Guided lab | A working per-case comparison in `report.py`. |
-| 1:00-2:30 | Paired lab | A policy gate, boundary checks and a reviewed diff. |
-| 2:45-3:00 | Review | Evidence that the change meets the brief and preserves existing behavior. |
-| 3:00-4:15 | Start the use case | One bounded application change, saved against the baseline. |
-| 4:15-4:30 | Checkpoint | Current version, tests, remaining dependencies and the first Day 3 task. |
+| 9:00-9:15 | Kickoff | Checkout, Copilot access, pair roles and data/tool boundary. |
+| 9:15-10:15 | Best practices | Bounded task, acceptance criteria, context and review plan. |
+| 10:15-10:45 | Task brief and repo guidance | Comparison brief and exact verification commands. |
+| 11:00-12:00 | Guided lab | Working per-case report comparison. |
+| 1:00-2:30 | Paired lab | Policy gate, boundary checks and reviewed diff. |
+| 2:45-3:00 | Review | Evidence of acceptance and preserved behavior. |
+| 3:00-4:15 | Start the use case | One bounded position cause/constraint extension against a baseline. |
+| 4:15-4:30 | Checkpoint | Current version, tests, dependencies and first Day 3 task. |
 
-Breaks are 10:45-11:00 and 2:30-2:45; lunch is 12:00-1:00.
+Breaks: 10:45-11:00 and 2:30-2:45. Lunch: 12:00-1:00.
+The first six working blocks total 270 minutes; the final two total 90.
 
 ## Give Copilot enough context
 
-Read `.github/copilot-instructions.md`. Then ask Copilot to inspect `report.py`, `test_report.py` and the relevant stage in `acceptance.py` before proposing changes.
+Read `.github\copilot-instructions.md`. Ask Copilot to inspect `report.py`,
+`test_report.py` and the relevant `acceptance.py` stage before proposing changes.
+Use the [comparison brief](task-briefs.md#guided-lab-comparison), ask which
+behavior/files/checks will change, and correct misunderstandings before editing.
 
-Use the [comparison brief](task-briefs.md#guided-lab-comparison) as the task. Ask for the behavior, files and checks it plans to change. Correct a misunderstanding before it edits.
-
-Keep the test runner and review under your control. Approve only the tools and paths needed for this task. Don't add customer documents, cloud credentials or the instructor solution to the working context.
+Keep the test runner and final review under your control. Approve only the paths
+and tools needed. Keep credentials, customer records and instructor solutions
+out of context. The report exercises remain deliberately unfinished; don't solve
+them by replacing fixtures or weakening acceptance.
 
 ## Guided lab, 60 minutes
 
-`report.py` already summarizes a run. It does **not** compare runs yet.
+`report.py` already summarizes a run; comparison is the feature you add.
 
 ```powershell
 python -m unittest -v
@@ -38,25 +44,28 @@ python report.py fixtures\candidate.json
 python acceptance.py --stage compare
 ```
 
-The summary commands both report three passing cases out of four and exit 1 because a case failed. The comparison checks start red. That is the exercise, not an installation failure.
+Both summary fixtures have three passing cases out of four and exit 1.
+Comparison acceptance starts red. This is the exercise, not a broken installation.
 
-Look at the case IDs. In our cargo-review context, `lookup` represents grounded cargo findings and `missing_source` represents a missing linked contract. These small fixtures are invented practice results, not model measurements. The candidate breaks `lookup` while fixing `missing_source`; the same passing total hides the regression.
+The unchanged total hides a per-case change: `lookup` regresses while
+`missing_source` is fixed. These are generic synthetic practice results, not
+measurements of the position agent or a live model. In the use case, analogous
+checks would concern grounded position evidence and a missing confirmation/feed.
+Don't rename or rewrite the fixtures to fit the new domain.
 
-Use this pacing:
+Pacing:
 
-1. First 10 minutes: inspect the inputs and agree what counts as regression, fixed, unchanged, missing and added.
-2. Next 10 minutes: review Copilot's plan and add focused tests for the missing behavior.
-3. Next 25 minutes: implement comparison and use failures to steer the change.
-4. Last 15 minutes: run acceptance, preserve the summary path and review the diff.
-
-The new command is:
+1. 10 minutes: inspect inputs and define regression/fixed/unchanged/missing/added.
+2. 10 minutes: review the plan and add focused tests.
+3. 25 minutes: implement comparison, using failures to steer changes.
+4. 15 minutes: run acceptance, preserve summary behavior and review the diff.
 
 ```powershell
 python report.py --compare fixtures\baseline.json fixtures\candidate.json
 python acceptance.py --stage compare
 ```
 
-It must return:
+Expected result:
 
 ```json
 {
@@ -68,15 +77,15 @@ It must return:
 }
 ```
 
-The comparison command exits 1 for a regression or missing baseline case, 0 otherwise, and 2 for malformed input or arguments. The result is JSON on stdout; input errors go to stderr without success-shaped output.
-
-Don't change fixtures or weaken acceptance to make the run green.
+Exit 1 for a regression or missing baseline ID, 0 otherwise, 2 for invalid
+input/arguments. JSON goes to stdout; errors go to stderr without success-shaped
+output. A baseline failure that remains failed isn't a new regression.
 
 ## Paired lab, 90 minutes
 
-Add a latency policy to the comparison using [the gate brief](task-briefs.md#paired-lab-policy-gate).
-
-The driver works with Copilot; the reviewer watches the acceptance criteria, data boundary and diff. Swap roles halfway through.
+Add the [policy gate](task-briefs.md#paired-lab-policy-gate). The driver works
+with Copilot; the reviewer watches acceptance, data boundaries and the diff.
+Swap halfway through.
 
 ```powershell
 python report.py --compare fixtures\baseline.json fixtures\good.json --policy policy.json
@@ -84,13 +93,17 @@ python report.py --compare fixtures\baseline.json fixtures\slow.json --policy po
 python acceptance.py --stage gate
 ```
 
-The gate passes only when no passing baseline case regresses, no baseline ID disappears, and every candidate case is at or below the inclusive latency limit.
+PASS requires no regression, no missing baseline ID and every candidate latency
+at or below the inclusive limit. Return all applicable sorted unique reasons:
+`REGRESSION`, `MISSING_CASE`, `LATENCY_LIMIT`, alongside comparison fields and
+`decision: "PASS"` or `"FAIL"`.
 
-Keep all applicable reasons: `REGRESSION`, `MISSING_CASE`, `LATENCY_LIMIT`. Return unique, sorted reason codes plus `decision: "PASS"` or `"FAIL"` and the comparison fields.
+Spend 15 minutes on the brief, 45 implementing, 20 on boundary/failure cases and
+10 reviewing. Test the exact threshold, one millisecond over, invalid policy
+types and an added ID that doesn't hide a missing one.
 
-Spend 15 minutes on the brief, 45 on implementation, 20 on boundary/failure cases and 10 on review. Test the exact threshold, one millisecond over it, invalid policy types and a new ID that does not replace a missing one.
-
-This is a deliberately limited gate. A baseline failure that remains failed is not a new regression. Passing this gate does not establish complete answer quality, safety or production readiness.
+This limited gate doesn't prove complete answer quality, safe trading or
+production readiness. Preserve `policy.json`, fixtures and `acceptance.py`.
 
 ## Review the result
 
@@ -102,20 +115,37 @@ python -m ruff check .
 python -m ruff format --check .
 ```
 
-Compare the task brief to the diff. Check the output shapes and exit codes, not just the agent's summary. Confirm that the application boundaries still pass and no unrelated dependency, network call or file was added.
+Check output shapes/exit codes and the diff, not just Copilot's summary. Confirm
+no unrelated dependency, network call or instructor answer was added and the
+application controls still pass.
 
-Keep any useful repository guidance, but don't turn task-specific instructions into broad permanent rules.
+## Start the use-case build, 90 minutes
 
-## Start the use-case build
-
-Use the loading-terminal slice from Day 1, or your own approved bounded use case. Save the control baseline before editing:
+Use Day 1's bounded new cause/constraint or validated synthetic firm-quote
+comparison, following [the use-case brief](task-briefs.md#use-case-change).
 
 ```powershell
 python -m workshop_lab evaluate --state-dir artifacts\day2 --out artifacts\day2\baseline.json
 ```
 
-Inspect the `load_terminal` fields on `CARGO-1005` and `DEAL-1005`. Start a deterministic `TERMINAL_MISMATCH` finding and focused tests. Reuse the existing LLM tool, evidence, draft, review and case-recording path. Update the declared check scope/version and agent instructions to match what you implement.
+Start focused tests and a deterministic rule with explicit source versions,
+freshness, MMBtu units and exact Decimal values. Reuse
+`gather -> reconcile_position -> recommend -> prepare_action`, native
+`read_position`/`reconcile_position`, structured `Plan.alternative_id`, immutable
+payloads and the existing approval/gateway path.
 
-Don't rebuild the framework, ask the model to invent a terminal substitution, or add production integrations. The endpoint-backed agent remains the application; the deterministic evaluator is a control check, not its replacement.
+Keep the core story intact: long 15,000 from 82,000 supply versus 67,000 demand;
+delivery 67,000 plus storage nomination 15,000; 1,800 invented nomination/storage
+cost versus 24,000 potential penalty. Submission doesn't move physical inventory
+or eliminate commodity long. Missing/stale/contradictory evidence, insufficient
+storage/capacity and a passed deadline block executable proposals.
 
-At 4:15, show the actual change and checks. Save the version, results and remaining dependencies. Day 3 must finish the required slice; Day 4 is not the recovery plan.
+Don't rebuild the framework, ask the model to calculate quantities, add a
+reviewer-to-owner record step or implement sell-excess market execution.
+Named trader **or** scheduler approval authorizes and submits in one action;
+an authorized requester may approve their own proposal. Monitor remains
+read/prepare only, with real model calls only for changed actionable evidence.
+
+At 4:15, show the actual change/checks and save remaining work. Day 3 is required;
+Day 4 isn't the recovery plan. If no genuine endpoint call is available, record
+that dependency explicitly rather than presenting control tests as live inference.

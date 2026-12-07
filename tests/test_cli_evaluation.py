@@ -1,122 +1,130 @@
 import json
+from contextlib import closing
 
-from workshop_lab import evaluation
 from workshop_lab.cli import main
-from workshop_lab.domain import CargoBook
-from workshop_lab.knowledge import Knowledge
+from workshop_lab.domain import PositionBook
+from workshop_lab.models import demo_principal
+from workshop_lab.store import Store
 
 
-def test_cli_approval_lost_response_and_recovery(tmp_path, capsys, llm_transport):
+def test_cli_uses_real_endpoint_then_authorizes_and_submits_prepared_payload(
+    tmp_path,
+    capsys,
+    llm_transport,
+):
     state = ["--state-dir", str(tmp_path)]
-    assert main(["run", "Draft an exception for CARGO-1001", "--user", "trader", *state]) == 0
+    assert main(["run", "Prepare an action for POS-GAS-1001", *state]) == 0
     draft = json.loads(capsys.readouterr().out)["draft"]
-    assert main(["execute", draft["id"], "--user", "trader", *state]) == 2
-    denied = capsys.readouterr()
-    assert not denied.out
-    assert json.loads(denied.err)["error"] == "APPROVAL_REQUIRED"
+    assert draft["payload"]["storage_to"] == "15000"
+    assert main(["approve", draft["id"], "--fingerprint", draft["fingerprint"], *state]) == 0
+    receipt = json.loads(capsys.readouterr().out)
+    assert receipt["authorized_by"] == "trader" and receipt["gateway"] == "mock-scheduling-gateway"
+    assert main(["execute", draft["id"], "--user", "trader", *state]) == 0
+    assert json.loads(capsys.readouterr().out)["id"] == receipt["id"]
+    assert len(llm_transport["requests"]) == 2
+    with closing(Store(tmp_path / "position.sqlite")) as store:
+        assert store.submission_count() == 1
+
+
+def test_cli_monitor_reloads_synthetic_inputs_and_does_not_repeat_unchanged_llm_work(
+    tmp_path,
+    capsys,
+    llm_transport,
+):
+    data = PositionBook.load().data.model_dump(mode="json")
+    data["positions"] = data["positions"][:1]
+    path = tmp_path / "feeds.json"
+    path.write_text(json.dumps(data))
     assert (
         main(
             [
-                "approve",
-                draft["id"],
-                "--fingerprint",
-                draft["fingerprint"],
-                "--user",
-                "reviewer",
-                *state,
+                "monitor",
+                "--book",
+                str(path),
+                "--state-dir",
+                str(tmp_path),
+                "--cycles",
+                "2",
+                "--interval",
+                "0",
             ]
         )
         == 0
     )
-    capsys.readouterr()
-    assert (
-        main(["execute", draft["id"], "--user", "trader", "--fault", "lost_response", *state]) == 2
-    )
-    lost = capsys.readouterr()
-    assert not lost.out and json.loads(lost.err)["error"] == "TOOL_TIMEOUT"
-    assert main(["execute", draft["id"], "--user", "trader", *state]) == 0
-    first = json.loads(capsys.readouterr().out)
-    assert main(["execute", draft["id"], "--user", "trader", *state]) == 0
-    assert json.loads(capsys.readouterr().out) == first
+    rows = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert len(rows[0]["changes"]) == 1 and rows[1]["changes"] == []
+    assert all(row["submission_count"] == 0 for row in rows)
+    assert len(llm_transport["requests"]) == 2
 
 
-def test_blocked_run_is_explicit_and_live_preflight_does_not_fallback(
-    tmp_path, capsys, monkeypatch, llm_transport
-):
+def test_custom_source_file_is_revalidated_on_approval_and_bad_modify_is_explicit(tmp_path, capsys):
+    data = PositionBook.load().data.model_dump(mode="json")
+    path = tmp_path / "feeds.json"
+    path.write_text(json.dumps(data))
+    with closing(Store(tmp_path / "position.sqlite")) as store:
+        draft = store.create_draft(
+            demo_principal("scheduler"),
+            "test",
+            PositionBook.load(path).assess("POS-GAS-1001", demo_principal("scheduler")),
+        )
+    data["positions"][0]["policy"]["permits_nomination_change"] = False
+    path.write_text(json.dumps(data))
     assert (
         main(
             [
-                "run",
-                "Draft an exception for CARGO-1001",
-                "--fault",
-                "search_timeout",
+                "approve",
+                draft.id,
+                "--fingerprint",
+                draft.fingerprint,
+                "--book",
+                str(path),
                 "--state-dir",
                 str(tmp_path),
             ]
         )
         == 2
     )
-    result = json.loads(capsys.readouterr().out)
-    assert result["status"] == "blocked" and result["error"] == "TOOL_TIMEOUT"
-    assert result["draft"] is None
-    monkeypatch.delenv("LLM_ENDPOINT", raising=False)
-    monkeypatch.delenv("LLM_MODEL", raising=False)
-    monkeypatch.delenv("LLM_API_KEY", raising=False)
-    assert main(["preflight"]) == 2
-    error = capsys.readouterr()
-    assert not error.out
-    assert json.loads(error.err)["error"] == "CONFIGURATION_ERROR"
+    assert json.loads(capsys.readouterr().err)["error"] == "SOURCE_CHANGED"
+    assert (
+        main(
+            [
+                "modify",
+                draft.id,
+                "--fingerprint",
+                draft.fingerprint,
+                "--delivery-quantity",
+                "bad",
+                "--state-dir",
+                str(tmp_path),
+            ]
+        )
+        == 2
+    )
+    assert json.loads(capsys.readouterr().err)["error"] == "INPUT_OR_ENVIRONMENT_ERROR"
+    with closing(Store(tmp_path / "position.sqlite")) as store:
+        assert store.submission_count() == 0
 
 
-def test_evaluation_records_a_real_failure_and_report_contract(tmp_path, monkeypatch):
-    def broken_lookup(lab):
-        lab.knowledge = Knowledge(())
-        evaluation.lookup(lab)
-
-    monkeypatch.setattr(evaluation, "CASES", (("lookup", broken_lookup),))
-    output = tmp_path / "run.json"
-    summary = evaluation.evaluate(output, tmp_path)
-    assert summary["passed"] == 0 and summary["total"] == 1
-    payload = json.loads(output.read_text(encoding="utf-8"))
-    assert set(payload) == {"cases"}
-    case = payload["cases"][0]
-    assert set(case) == {"id", "passed", "latency_ms"}
-    assert case["id"] == "lookup" and case["passed"] is False
-    assert type(case["latency_ms"]) is int and case["latency_ms"] >= 0
-    metadata = json.loads(output.with_suffix(".meta.json").read_text(encoding="utf-8"))
-    assert metadata["cloud_model_evaluated"] is False
-    assert "lookup" in metadata["failures"]
-
-
-def test_cli_has_no_offline_agent_default(tmp_path, capsys, monkeypatch):
+def test_no_offline_agent_fallback_but_position_diagnostic_does_not_need_an_llm(
+    tmp_path,
+    monkeypatch,
+    capsys,
+):
     monkeypatch.chdir(tmp_path)
-    for name in ("LLM_ENDPOINT", "LLM_MODEL", "LLM_API_KEY"):
-        monkeypatch.delenv(name, raising=False)
-    assert main(["run", "Review CARGO-1001", "--state-dir", str(tmp_path)]) == 2
-    output = capsys.readouterr()
-    assert not output.out
-    error = json.loads(output.err)
-    assert error["error"] == "CONFIGURATION_ERROR" and "requires a real LLM" in error["message"]
+    for key in ("LLM_ENDPOINT", "LLM_MODEL", "LLM_API_KEY"):
+        monkeypatch.delenv(key, raising=False)
+    assert main(["run", "Prepare an action for POS-GAS-1001", "--state-dir", str(tmp_path)]) == 2
+    assert json.loads(capsys.readouterr().err)["error"] == "CONFIGURATION_ERROR"
+    assert main(["position", "POS-GAS-1001", "--state-dir", str(tmp_path)]) == 0
+    assert json.loads(capsys.readouterr().out)["assessment"]["physical_imbalance"] == "15000"
 
 
-def test_preflight_does_not_call_or_claim_access_to_the_model(capsys, llm_transport):
-    assert main(["preflight"]) == 0
-    output = capsys.readouterr().out
-    result = json.loads(output)
-    assert result["mode"] == "live" and result["endpoint_configured"] is True
-    assert result["network_call"] is False and result["cloud_access_verified"] is False
-    assert "synthetic-test-key" not in output
-    assert not llm_transport["requests"] and not llm_transport["clients"]
-
-
-def test_cli_uses_custom_book_and_leaves_previous_state_alone(tmp_path, capsys):
-    (tmp_path / "lab.sqlite").write_bytes(b"previous workshop state")
-    book = CargoBook.load().data.model_dump(mode="json")
-    book["nominations"][0]["quantity"] = "104000"
-    path = tmp_path / "book.json"
-    path.write_text(json.dumps(book), encoding="utf-8")
-    assert main(["cargo", "CARGO-1001", "--book", str(path), "--state-dir", str(tmp_path)]) == 0
-    output = json.loads(capsys.readouterr().out)
-    assert output["nomination"]["quantity"] == "104000"
-    assert (tmp_path / "lab.sqlite").read_bytes() == b"previous workshop state"
-    assert (tmp_path / "supply-trading.sqlite").exists()
+def test_control_evaluation_keeps_report_compatible_shape_and_labels_model_double(tmp_path, capsys):
+    out = tmp_path / "evaluation.json"
+    assert main(["evaluate", "--out", str(out), "--state-dir", str(tmp_path)]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["passed"] == result["total"]
+    assert result["evaluation_kind"] == "control-test-double" and not result["live_model_verified"]
+    report = json.loads(out.read_text())
+    assert set(report) == {"cases"}
+    assert all(set(item) == {"id", "passed", "latency_ms"} for item in report["cases"])

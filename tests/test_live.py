@@ -47,13 +47,14 @@ def test_real_sdk_uses_endpoint_native_tools_and_structured_output(lab, llm_tran
     )
     result = asyncio.run(
         runtime.run(
-            Request(demo_principal("trader"), "live-test", "Draft an exception for CARGO-1001")
+            Request(demo_principal("scheduler"), "live-test", "Prepare an action for POS-GAS-1001")
         )
     )
-    assert result.status == "awaiting_approval" and result.draft is not None
+    assert result.status == "awaiting_authorization" and result.draft is not None
     assert {item.code for item in result.draft.assessment.findings} == {
-        "LOADING_WINDOW_MISMATCH",
-        "QUANTITY_ABOVE_TOLERANCE",
+        "LONG_PHYSICAL_POSITION",
+        "DELIVERY_NOMINATION_MISMATCH",
+        "DEMAND_FORECAST_CHANGED",
     }
     requests = llm_transport["requests"]
     assert len(requests) == 2
@@ -66,10 +67,10 @@ def test_real_sdk_uses_endpoint_native_tools_and_structured_output(lab, llm_tran
     assert requests[0][1]["model"] == "test-model"
     assert requests[0][1]["response_format"]["type"] == "json_schema"
     messages = [item for item in requests[1][1]["messages"] if item["role"] == "tool"]
-    assert len(messages) == 3
-    assert any("QUANTITY_ABOVE_TOLERANCE" in item["content"] for item in messages)
+    assert len(messages) == 2
+    assert any("LONG_PHYSICAL_POSITION" in item["content"] for item in messages)
     assert all(client.is_closed for client in llm_transport["clients"])
-    assert lab.store.case_count() == 0
+    assert lab.store.submission_count() == 0
 
 
 @pytest.mark.parametrize("behavior", ["error", "redirect"])
@@ -78,12 +79,14 @@ def test_sdk_failures_are_explicit_without_retries_or_fallback(lab, llm_transpor
     runtime = Lab(lab.store, lab.telemetry)
     with pytest.raises(ConfigurationError, match="No offline fallback"):
         asyncio.run(
-            runtime.run(Request(demo_principal("trader"), "live-test", "Review CARGO-1001"))
+            runtime.run(
+                Request(demo_principal("scheduler"), "live-test", "Investigate POS-GAS-1001")
+            )
         )
     assert len(llm_transport["requests"]) == 1
-    assert not lab.store.history(demo_principal("trader"), "live-test")
+    assert not lab.store.history(demo_principal("scheduler"), "live-test")
     assert all(client.is_closed for client in llm_transport["clients"])
-    assert lab.store.case_count() == 0
+    assert lab.store.submission_count() == 0
 
 
 def test_a_model_answer_without_reconciliation_is_rejected(lab, llm_transport):
@@ -91,20 +94,22 @@ def test_a_model_answer_without_reconciliation_is_rejected(lab, llm_transport):
     with pytest.raises(InvalidPlan, match="required read-only"):
         asyncio.run(
             Lab(lab.store, lab.telemetry).run(
-                Request(demo_principal("trader"), "live-test", "Review CARGO-1001")
+                Request(demo_principal("scheduler"), "live-test", "Investigate POS-GAS-1001")
             )
         )
-    assert lab.store.case_count() == 0
+    assert lab.store.submission_count() == 0
 
 
 def test_model_cannot_suppress_an_actual_finding(lab, llm_transport):
     llm_transport["plan"] = llm_transport["plan"].model_copy(
-        update={"finding_codes": ["LOADING_WINDOW_MISMATCH"]}
+        update={"finding_codes": ["LONG_PHYSICAL_POSITION"]}
     )
     with pytest.raises(InvalidPlan, match="deterministic checks"):
         asyncio.run(
             Lab(lab.store, lab.telemetry).run(
-                Request(demo_principal("trader"), "live-test", "Draft an exception for CARGO-1001")
+                Request(
+                    demo_principal("scheduler"), "live-test", "Prepare an action for POS-GAS-1001"
+                )
             )
         )
-    assert lab.store.case_count() == 0
+    assert lab.store.submission_count() == 0

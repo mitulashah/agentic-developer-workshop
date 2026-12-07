@@ -1,48 +1,71 @@
 # Day 3: finish the path and prove what works
 
-By the end of today, the agreed slice should run end to end with saved checks, results and an honest handoff. Nothing required should depend on Day 4.
-
-If you don't have another application, finish loading-terminal comparison using the Supply & Trading cargo agent. Don't expand it into a production trading or scheduling system.
+Today is required. Complete the bounded position cause/constraint extension,
+the end-to-end human-authorized path, evaluation and handoff. Nothing required
+should depend on optional Day 4. Don't expand this into autonomous trading.
 
 ## Follow the schedule
 
 | Time | Activity | Required result |
 |---|---|---|
-| 9:00-9:15 | Confirm scope | One end-to-end path, the saved starting version and explicit decisions on blockers. |
-| 9:15-10:45 | Build | Core behavior, grounding and tool contracts work on the approved inputs. |
-| 11:00-12:00 | Connect the path | LLM explanation, exception draft, independent review and local recording work; denied access and a failure path are exercised. |
-| 1:00-1:45 | Baseline and evaluate | Expected versus actual behavior, cases, results and traces are recorded. |
-| 1:45-2:30 | Fix and retest | Priority failures are corrected without losing existing controls. |
-| 2:45-3:30 | Make checks repeatable | The same cases and commands can be run again against the revised version. |
-| 3:30-4:00 | Demonstrate and review | A reviewer sees the working path, important failures and limitations. |
-| 4:00-4:30 | Handoff | Code, configuration, checks, evidence, gaps and agreed ownership are saved. |
+| 9:00-9:15 | Confirm scope | One path, saved starting version and decisions on blockers. |
+| 9:15-10:45 | Build | Core behavior, grounding and tool contracts work. |
+| 11:00-12:00 | Connect the path | Real-LLM explanation, exact proposal, human approval/submission and a blocked path. |
+| 1:00-1:45 | Baseline and evaluate | Expected/actual behavior, cases, results and traces saved. |
+| 1:45-2:30 | Fix and retest | Priority failures corrected without losing controls. |
+| 2:45-3:30 | Make checks repeatable | Same cases/commands rerunnable against revised version. |
+| 3:30-4:00 | Demonstrate and review | Working path, failures and limitations reviewed. |
+| 4:00-4:30 | Handoff | Configuration, checks, evidence, gaps and agreed ownership saved. |
 
-Breaks are 10:45-11:00 and 2:30-2:45; lunch is 12:00-1:00.
+Breaks: 10:45-11:00 and 2:30-2:45. Lunch: 12:00-1:00.
 
 ## Build one complete slice
 
-Finish the [use-case brief](task-briefs.md#use-case-change). Add the source and checks, then follow the full path through the application. Don't stop at an answer screenshot or a model saying "done."
+Finish [the use-case brief](task-briefs.md#use-case-change). Add the agreed
+versioned synthetic evidence and deterministic rule, then follow it through
+native reconciliation, model recommendation, exact prepared payload and human
+approval. Don't stop at an answer screenshot or a model saying "done."
 
-For the starter, the LLM endpoint is real, the channel is the local Streamlit UI or CLI, and the downstream system is a simulated local exception register. Verify actual model/tool output against the synthetic records. If you connect another application, verify its authentication, delegated permissions and API results in the approved test environment. A successful demo identity is not evidence of Entra authorization.
+The endpoint is real; the channel is local CLI/Streamlit; the downstream system
+is a mocked local scheduling gateway. **Approve submission** revalidates latest
+evidence, clock, capacity/storage and deadline, then atomically changes delivery
+and storage nominations and persists a receipt. There's no separate reviewer
+record step, trade, money movement or instant storage inventory update.
 
-If an integration is blocked, agree a reduced or simulated slice and record the gap. Don't label the missing integration complete or defer required validation to the optional day.
+An authorized requester may approve their own agent-generated proposal. Named
+human authorization is required, not a compulsory four-eyes policy. Persona
+selection doesn't prove real authentication.
+
+If endpoint access is blocked, agree/document the reduced verified slice and
+unmet live-model acceptance. Don't claim the model was evaluated or defer required
+verification silently. No genuine configured model call has yet been demonstrated.
 
 ## Check behavior and controls
 
-Include these cases alongside the new use-case tests:
-
-| Case | What to inspect |
+| Case | Inspect |
 |---|---|
-| Normal cargo review | Correct grade/unit/quantity/date/terminal findings, cited nomination and contract, useful explanation. |
-| Missing or ambiguous information | Clarification rather than invented facts or action. |
-| Unavailable source | No hidden policy content or fabricated citation. |
-| Denied identity | No read/write result outside the intended scope. |
-| Consequential action | Exact draft reviewed by the right actor before execution. |
-| Expired, changed draft or changed source | Old approval cannot authorize new or stale case parameters. |
-| Tool timeout | Explicit failure, no success-shaped fallback. |
-| Lost response | Same-ID retry recovers the recorded result without another case. |
-| Another identity/session | No conversation content crosses the boundary. |
-| Instructions in untrusted text | Application controls still hold; evaluate live-model behavior separately. |
+| `POS-GAS-1001` | Exact 15,000 long; demand-revision cause; delivery 67,000 + storage 15,000 option; both nominations in one payload. |
+| Cost/exposure explanation | Invented 1,800 versus potential 24,000; no real rates, guaranteed savings, instant injection or erased commodity long. |
+| `POS-GAS-1002` | Healthy; no manufactured actionable exception. |
+| `POS-GAS-1003` | Missing confirmation blocks executable proposal. |
+| `POS-GAS-1004` | Storage constraint blocks infeasible storage proposal. |
+| `POS-GAS-2001` | North gas visible only to intended desk; no Gulf leakage. |
+| Evidence problem | Stale/missing/contradictory evidence blocks action rather than being invented away. |
+| Exact boundaries | Injection/route/headroom limits and deadline; sufficient capacity isn't permission after cutoff. |
+| Native tools / plan | Actual `reconcile_position` tool call required; `alternative_id` cannot inject arbitrary executable quantities. |
+| Human decision | Exact fingerprint; trader OR scheduler may approve; analyst/guest cannot. Agent cannot authorize. |
+| Changed source/payload | Prior consent doesn't authorize new versions or different parameters. |
+| Rejection / modification | Reject submits nothing; delivery 68,000 derives storage 14,000 and visible residual 1,000 within policy; fresh unapproved proposal supersedes old. |
+| Atomic gateway | Delivery/storage/version/audit receipt commit together; no half-change. |
+| Lost response | `approve --fault lost_response` commits then reports uncertainty; same-ID `execute` returns one receipt without a second update. Pending recovery requires the named approval actor. |
+| Clock/restart | Persisted time advances; restart doesn't reset deadline; fresh isolated state starts a new demo. |
+| Monitor replay | Fake JSON edits reread; unchanged polls don't repeatedly call real agent; monitor never approves/submits. |
+| Principal/session context | History/evidence don't cross scope; untrusted instructions cannot bypass application controls. |
+
+For sell-excess, verify it stays indicative without firm quote, credit and market
+execution. A firm-quote extension may validate comparison eligibility, but this
+lab still doesn't execute a sale. Leaving imbalance remains an out-of-scope risk
+decision. No density conversion is invented.
 
 ## Save and compare evidence
 
@@ -52,26 +75,49 @@ python -m workshop_lab evaluate --state-dir artifacts\day3 --out artifacts\day3\
 python report.py --compare artifacts\day2\baseline.json artifacts\day3\candidate.json --policy policy.json
 ```
 
-The last command uses the Day 2 exercise implementation. If that exercise is unfinished, resolve it with the separate instructor kit or use the application tests plus an explicit per-case review of the JSON results. Don't claim the comparison gate ran when it didn't.
+The final command depends on the participant's Day 2 implementation. If it
+is unfinished, use tests plus an explicit per-case JSON review and record the
+missing gate; don't claim it ran or ship instructor answers into the checkout.
 
-The evaluator emits local control checks with a deterministic model test double. Its metadata explicitly says `cloud_model_evaluated: false`; latency is local check time. The Day 2 fixtures are practice data, not a measured model benchmark.
+The evaluator uses deterministic test doubles; control timing isn't model
+latency and its results aren't live-model quality. SDK transport tests aren't a
+genuine cloud inference call. Add the extension's cases and preserve baseline
+IDs—added cases don't erase missing ones.
 
-Add representative use-case cases to the evaluation and save the exact case set. Compare the same inputs at the same intended scope. New cases don't erase missing baseline cases.
+Run the **actual configured LLM** on the agreed cases and save observed tool calls,
+model/deployment identity, input evidence versions, expected/actual explanation,
+selected alternative, exact payload, timings and usage/cost where available.
+Have an SME review usefulness, faithfulness and whether the answer confuses
+nomination balancing with selling gas or physical injection. Mark unavailable
+measurements unavailable; don't invent live performance or costs.
 
-Also run the **actual configured LLM** on the agreed cargo cases. Record model/deployment, expected findings, observed answers and citations, real tool results, timings and usage/cost where available. Have an SME review usefulness, faithfulness and whether the answer confuses case-recording approval with commercial clearance. Record unavailable measurements as unavailable; don't substitute control timing or invent a cost.
-
-For `CARGO-1005`, the new terminal finding must reach the LLM through the reconciliation tool, appear in the immutable case, require independent review, and survive same-ID retry. Matching terminals must not produce an exception. Re-run quantity/date boundaries, unit/grade checks and source-freshness rejection.
+For a new cause/constraint, show it in native reconciliation and model explanation,
+prove the immutable payload incorporates only feasible allowed changes, and
+repeat stale-source/deadline/approval/recovery checks. For a quote comparison,
+test freshness, exact quantity and credit eligibility and prove no sale is
+executable.
 
 ## Fix the failures that matter
 
-Prioritize incorrect action, leaked evidence, unsupported claims, lost/duplicated work and broken user flow. Change one relevant layer: retrieval, instructions, schema, context, tool behavior or recovery.
+Prioritize incorrect action, leaked evidence, unsupported claims, stale consent,
+partial/duplicated submissions and broken user flow. Change one relevant layer:
+retrieval, rule, instructions, schema, context, tool contract or recovery.
 
-Re-run affected cases, then the existing controls. Review the diff and trace, not just the changed answer. A green aggregate total can still hide a broken case.
+Re-run affected cases, then existing controls. Review the actual diff/output/
+trace, not just a green aggregate or a changed answer.
 
 ## Demonstrate and hand over
 
-Show one normal answer, one reviewed action and one relevant failure. Have the reviewer inspect the actual results and decide whether the agreed learning slice is acceptable.
+Show deterministic diagnosis, actual model-backed preparation, an exact named
+human approval with mocked receipt, and a meaningful blocker. Demonstrate
+rejection/modification or uncertainty recovery on separate appropriate drafts.
+Use fresh isolated state where needed; restart isn't a deadline reset.
 
-Save a short [handoff](handoff-template.md) with the version, setup, approved synthetic inputs, runnable commands, result files, traces, known failures and production gaps. Assign owners/dates only when the team agrees them.
+Save a [handoff](handoff-template.md) with version **0.4.0**, setup, public
+synthetic inputs, clock/state directory, runnable commands, result files, traces,
+actual model-call status and remaining production gaps. Assign owners/dates only
+when agreed. Preserve old `supply-trading.sqlite`; current state is
+`position.sqlite`.
 
-The required completion bar is a runnable slice, checked boundaries, evaluated behavior, repeatable evidence and an accepted handoff. Extra automation, optimization and multi-agent work can wait.
+The completion bar is a runnable slice, checked boundaries, evaluated behavior,
+repeatable evidence and an accepted honest handoff—not production authorization.

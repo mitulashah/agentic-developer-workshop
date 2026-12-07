@@ -1,25 +1,42 @@
-# Day 4 is optional
+# Day 4 is wholly optional
 
-Don't use this day to rescue required implementation, permissions checks, evaluation or handoff. Those belong in Day 3.
+Don't use this day to rescue required implementation, permissions checks,
+evaluation or handoff. Those belong in Day 3.
 
-If the required slice is complete, choose one extension that answers a real question. Keep the current baseline and compare the result before keeping the change.
+If required work is complete, choose one extension that answers a concrete
+question. Keep the baseline and compare before retaining the change.
 
-| Extension | Try | Evidence to keep |
+| Extension | Try | Evidence |
 |---|---|---|
-| Deeper evaluation | Add ambiguous, adversarial and multi-turn cases. Optionally integrate Microsoft's Azure AI Evaluation SDK for an approved live model. | Reviewed expected behavior, raw outputs, evaluator definitions and disagreements. |
-| Better tracing | Add actual tool/model usage attributes or route approved telemetry to an OpenTelemetry collector. Keep sensitive content collection off. | Correlated traces, access/retention settings and proof that private content is not collected. |
-| Repeatable automation | Extend CI's control/SDK checks with your completed gate or a scheduled approved LLM evaluation. | A real run, failure behavior and an owner for reviewing results. |
-| Retrieval or context changes | Try a better matcher, source selection or context budget on a fixed case set. | Paired before/after results, latency and answer-quality trade-offs. |
-| Orchestration | Introduce a second agent or workflow branch only if the single-agent path has a measured limitation. | Clear responsibilities, bounded calls and the same approval/identity controls. |
-| Real integration planning | Map the synthetic identity/store to an approved channel and system of record. | Authorization design, test plan, owners and gaps; not a claim that the lab is production-ready. |
+| Deeper evaluation | Ambiguous, adversarial and multi-turn position cases; an approved live-model evaluator if useful. | Reviewed expected behavior, raw outputs, evaluator definitions and disagreements. |
+| Better tracing | Actual model/tool usage or an approved OpenTelemetry collector, with sensitive content collection off. | Correlated traces, access/retention decisions and collected-field review. |
+| Repeatable checks | Completed report gate or a bounded scheduled approved LLM evaluation. | Real run, explicit failure behavior and result-review owner. |
+| Retrieval/context | Different evidence selection or context budget on a fixed case set. | Paired results, latency and explanation-quality trade-offs. |
+| Bounded operational extension | One additional cause/constraint or synthetic firm-quote eligibility comparison. | Exact values, version/freshness checks, infeasible cases and no sale connector. |
+| Orchestration | A branch/second agent only for a measured limitation of the single-agent path. | Clear responsibility, bounded calls and unchanged human-action controls. |
+| Integration planning | Map the fake feeds/gateway/personas to approved identity and operational systems. | Authorization, concurrency/idempotency design, test plan and explicit gaps—not a production claim. |
 
-There are no hidden Day 4 dependencies. The LLM-backed cargo path, implemented terminal rule, basic model-quality review, controls and handoff belong in Days 1-3. Deeper evaluation, automation and extra integrations are optional.
+Real-LLM preparation, deterministic position checks, the bounded required
+extension, human-authorized mocked submission, recovery, evaluation and handoff
+belong in Days 1-3. There are no hidden Day 4 dependencies.
 
-Use current Microsoft documentation before adopting another capability:
+Any optional change must retain native read-only tools, mandatory reconciliation,
+`Plan.alternative_id`, Python-derived exact immutable payloads and named-human
+fingerprint-bound approval. Approval revalidates and submits in one action.
+Monitor can't authorize. Don't add compulsory four-eyes or autonomous trading
+under the label "orchestration."
+
+Nominations aren't physical injection, net commodity long isn't eliminated by
+reducing delivery, and indicative economics aren't firm quotes. No real Endur,
+pipeline, Teams, trade execution or money movement is part of this lab.
+
+Consult current public documentation before adopting a new capability:
 
 - [Agent Framework workflows](https://learn.microsoft.com/agent-framework/workflows/)
 - [Azure AI Evaluation SDK](https://learn.microsoft.com/python/api/overview/azure/ai-evaluation-readme?view=azure-python)
 - [Agent Framework observability](https://learn.microsoft.com/agent-framework/agents/observability)
 - [Azure Identity for Python](https://learn.microsoft.com/python/api/overview/azure/identity-readme)
 
-Any live model, cloud resource or real downstream API needs its own approved access, data boundary and cost decision. Don't add credentials or production data to this public repository.
+Cloud resources, live evaluations and real APIs need separate approved access,
+data/cost boundaries and verification. Don't add credentials or production data
+to this public repository, and don't claim an unobserved genuine model call.

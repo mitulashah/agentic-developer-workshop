@@ -51,10 +51,10 @@ class Principal:
 
 
 DEMO_IDENTITIES = {
-    "trader": Principal("trader", frozenset({"requester", "crude"})),
-    "scheduler": Principal("scheduler", frozenset({"requester", "crude"})),
-    "reviewer": Principal("reviewer", frozenset({"requester", "approver", "crude"})),
-    "products": Principal("products", frozenset({"requester", "products"})),
+    "scheduler": Principal("scheduler", frozenset({"requester", "authorizer", "gulf_gas"})),
+    "trader": Principal("trader", frozenset({"requester", "authorizer", "gulf_gas"})),
+    "analyst": Principal("analyst", frozenset({"requester", "gulf_gas"})),
+    "other_desk": Principal("other_desk", frozenset({"requester", "authorizer", "north_gas"})),
     "guest": Principal("guest", frozenset()),
 }
 
@@ -70,13 +70,14 @@ class Plan(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     action: Literal["answer", "draft", "clarify"]
-    answer: str = Field(min_length=1, max_length=1500)
-    citations: list[str] = Field(max_length=5)
-    finding_codes: list[str] = Field(max_length=10)
+    answer: str = Field(min_length=1, max_length=3000)
+    citations: list[str] = Field(max_length=20)
+    finding_codes: list[str] = Field(max_length=20)
+    alternative_id: str | None = Field(default=None, max_length=80)
 
     @field_validator("citations", "finding_codes")
     @classmethod
-    def unique_citations(cls, values: list[str]) -> list[str]:
+    def unique_values(cls, values: list[str]) -> list[str]:
         if len(values) != len(set(values)):
             raise ValueError("Source IDs and finding codes must be unique.")
         return values
@@ -101,24 +102,81 @@ class Finding:
     sources: tuple[str, ...]
 
 
-CHECK_VERSION = "cargo-review-v1"
-CHECKED_DIMENSIONS = ("grade", "unit", "quantity", "loading_window")
+CHECK_VERSION = "physical-position-v1"
+
+
+@dataclass(frozen=True)
+class PositionInputs:
+    net_supply: str
+    available_supply: str
+    demand: str
+    delivery_quantity: str
+    storage_quantity: str
+    inventory: str
+    storage_capacity: str
+    other_storage_commitments: str
+    injection_limit: str
+    storage_route_capacity: str
+    delivery_capacity: str
+    tolerance: str
+    storage_fee: str
+    routing_fee: str
+    imbalance_penalty: str
+    indicative_bid: str
+    nomination_version: str
+    nomination_id: str
+    policy_id: str
+    delivery_point: str
+    storage_point: str
+    gas_day: str
+    unit: str
+
+
+@dataclass(frozen=True)
+class NominationChange:
+    position_id: str
+    gas_day: str
+    delivery_point: str
+    storage_point: str
+    unit: str
+    expected_version: str
+    delivery_from: str
+    delivery_to: str
+    storage_from: str
+    storage_to: str
+    residual_physical_imbalance: str
+    remaining_commodity_long: str
+    estimated_cost_usd: str
+
+
+@dataclass(frozen=True)
+class Alternative:
+    id: str
+    label: str
+    eligible: bool
+    explanation: str
+    estimated_cost_usd: str | None
+    expected_physical_imbalance: str
+    blockers: tuple[str, ...]
+    payload: NominationChange | None = None
 
 
 @dataclass(frozen=True)
 class Assessment:
-    cargo_id: str
+    position_id: str
     desk: str
-    nomination_id: str
-    contract_id: str
-    quantity_unit: str
-    allowed_quantity_range: tuple[str, str] | None
-    loading_window: tuple[str, str]
+    inputs: PositionInputs
+    physical_imbalance: str
+    commodity_long: str
+    root_causes: tuple[str, ...]
     findings: tuple[Finding, ...]
+    blockers: tuple[str, ...]
+    alternatives: tuple[Alternative, ...]
     sources: tuple[str, ...]
     source_hash: str
+    deadline: str
+    assessed_at: str
     check_version: str = CHECK_VERSION
-    checked_dimensions: tuple[str, ...] = CHECKED_DIMENSIONS
 
 
 @dataclass(frozen=True)
@@ -135,7 +193,7 @@ class Request:
         if not self.question.strip() or len(self.question) > 1000:
             raise ValueError("Question must contain 1-1000 characters.")
         if self.mode not in {"control", "live"}:
-            raise ValueError("Choose offline or live mode explicitly.")
+            raise ValueError("Unknown planner mode.")
         if self.fault not in {"none", "search_timeout", "reconcile_timeout"}:
             raise ValueError("Unknown failure injection.")
 
@@ -149,20 +207,26 @@ class Draft:
     summary: str
     policy_id: str
     assessment: Assessment
+    payload: NominationChange
     fingerprint: str
     status: str
     expires_at: float
     approver: str | None
+    decision_reason: str | None
 
 
 @dataclass(frozen=True)
-class ExceptionCase:
+class Submission:
     id: str
     draft_id: str
     owner: str
     desk: str
-    summary: str
-    assessment: Assessment
+    authorized_by: str
+    fingerprint: str
+    submitted_at: str
+    gateway: str
+    nomination_version: str
+    payload: NominationChange
 
 
 @dataclass(frozen=True)

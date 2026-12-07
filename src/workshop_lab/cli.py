@@ -4,6 +4,7 @@ import importlib.metadata
 import json
 import sqlite3
 import sys
+import time
 from contextlib import closing
 from dataclasses import asdict
 from pathlib import Path
@@ -11,7 +12,7 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from . import __version__
-from .domain import CargoBook
+from .domain import PositionBook, parse_delivery_quantity
 from .engine import Lab
 from .knowledge import Knowledge, public_document
 from .live import LivePlanner, LiveSettings
@@ -22,15 +23,18 @@ from .telemetry import Telemetry
 
 def parser() -> argparse.ArgumentParser:
     root = argparse.ArgumentParser(
-        description="Synthetic oil-and-gas Supply & Trading cargo review."
+        description="Synthetic Supply & Trading Position Exception Agent."
     )
     commands = root.add_subparsers(dest="command", required=True)
     for name in (
         "run",
-        "cargo",
+        "position",
+        "monitor",
         "search",
         "show",
         "approve",
+        "reject",
+        "modify",
         "execute",
         "history",
         "evaluate",
@@ -43,27 +47,38 @@ def parser() -> argparse.ArgumentParser:
             command.add_argument(
                 "--user",
                 choices=sorted(DEMO_IDENTITIES),
-                default="reviewer" if name == "approve" else "trader",
-                help="Synthetic identity selection, NOT real authentication.",
+                default="trader" if name in {"approve", "reject"} else "scheduler",
+                help="Demo persona, NOT authenticated identity.",
             )
-        if name in {"run", "history"}:
-            command.add_argument("--session", default="demo")
+        if name in {"run", "history", "monitor"}:
+            command.add_argument("--session", default="demo" if name != "monitor" else "monitor")
         if name in {"run", "search"}:
             command.add_argument("question")
-        if name in {"run", "cargo", "execute", "search"}:
-            command.add_argument("--book", type=Path, help="Approved synthetic trading-book JSON.")
-        if name == "cargo":
-            command.add_argument("cargo_id")
+        if name in {"run", "position", "monitor", "search", "approve", "modify", "execute", "ui"}:
+            command.add_argument(
+                "--book", type=Path, help="Synthetic source-feed JSON; never production data."
+            )
+        if name == "position":
+            command.add_argument("position_id")
         if name == "run":
             command.add_argument(
-                "--fault", choices=("none", "search_timeout", "reconcile_timeout"), default="none"
+                "--fault",
+                choices=("none", "search_timeout", "reconcile_timeout"),
+                default="none",
             )
-        if name in {"show", "approve", "execute"}:
+        if name in {"show", "approve", "reject", "modify", "execute"}:
             command.add_argument("draft_id")
-        if name == "approve":
+        if name in {"approve", "reject", "modify"}:
             command.add_argument("--fingerprint", required=True)
-        if name == "execute":
+        if name == "reject":
+            command.add_argument("--reason", required=True)
+        if name == "modify":
+            command.add_argument("--delivery-quantity", required=True)
+        if name in {"execute", "approve"}:
             command.add_argument("--fault", choices=("none", "lost_response"), default="none")
+        if name == "monitor":
+            command.add_argument("--interval", type=float, default=10)
+            command.add_argument("--cycles", type=int)
         if name == "evaluate":
             command.add_argument("--out", type=Path, default=Path("artifacts") / "evaluation.json")
         if name == "ui":
@@ -73,19 +88,19 @@ def parser() -> argparse.ArgumentParser:
 
 def preflight() -> dict[str, str | bool]:
     LiveSettings.from_environment()
-    result: dict[str, str | bool] = {
+    return {
         "python": sys.version.split()[0],
         "lab_version": __version__,
-        "scenario": "oil-and-gas-supply-trading",
+        "scenario": "supply-trading-position-exceptions",
         "agent_framework_core": importlib.metadata.version("agent-framework-core"),
-        "mode": "live",
         "agent_framework_openai": importlib.metadata.version("agent-framework-openai"),
         "endpoint_configured": True,
-        "cloud_access_verified": False,
+        "mode": "live",
         "network_call": False,
-        "identity": "synthetic demo identities, not Entra end-user authentication",
+        "cloud_access_verified": False,
+        "operational_systems": "synthetic local feeds only",
+        "identity": "demo personas, not authenticated users",
     }
-    return result
 
 
 def perform(args: argparse.Namespace) -> tuple[dict[str, object] | list[object], int]:
@@ -96,42 +111,75 @@ def perform(args: argparse.Namespace) -> tuple[dict[str, object] | list[object],
 
         result = evaluate(args.out, args.state_dir)
         return result, 0 if result["passed"] == result["total"] else 1
-
     principal = demo_principal(args.user)
     with (
         closing(Telemetry(args.state_dir / "traces.jsonl")) as telemetry,
-        closing(Store(args.state_dir / "supply-trading.sqlite")) as store,
+        closing(Store(args.state_dir / "position.sqlite")) as store,
     ):
         if args.command == "show":
             return asdict(store.show_draft(args.draft_id, principal)), 0
-        if args.command == "approve":
-            with telemetry.tracer.start_as_current_span(
-                "application.approve", record_exception=False
-            ):
-                return asdict(store.approve(args.draft_id, args.fingerprint, principal)), 0
+        if args.command == "reject":
+            return asdict(store.reject(args.draft_id, args.fingerprint, principal, args.reason)), 0
         if args.command == "history":
             return list(store.history(principal, args.session)), 0
-        knowledge = Knowledge(book=CargoBook.load(getattr(args, "book", None)))
-        if args.command == "cargo":
-            nomination = knowledge.book.nomination(args.cargo_id, principal)
-            contract = knowledge.book.contract(nomination.contract_id, principal)
+        knowledge = Knowledge(PositionBook.load(getattr(args, "book", None)))
+        lab = Lab(store, telemetry, knowledge)
+        if args.command == "position":
             return {
-                "nomination": nomination.model_dump(mode="json"),
-                "contract": contract.model_dump(mode="json"),
-                "assessment": asdict(knowledge.book.assess(args.cargo_id, principal)),
+                "simulation": store.demo_now(knowledge.book.data.simulated_start).isoformat(),
+                "sources": lab.snapshot(args.position_id, principal).model_dump(mode="json"),
+                "assessment": asdict(lab.assess(args.position_id, principal)),
             }, 0
-        if args.command == "run":
-            planner = LivePlanner(LiveSettings.from_environment())
-            request = Request(principal, args.session, args.question, fault=args.fault)
-            result = asyncio.run(Lab(store, telemetry, knowledge, planner=planner).run(request))
+        if args.command in {"run", "monitor"}:
+            lab.planner = LivePlanner(LiveSettings.from_environment())
+            if args.command == "monitor":
+                changes = asyncio.run(lab.poll(principal, args.session))
+                return {
+                    "simulation": store.demo_now(knowledge.book.data.simulated_start).isoformat(),
+                    "changes": [asdict(item) for item in changes],
+                    "submission_count": store.submission_count(),
+                }, 0
+            result = asyncio.run(
+                lab.run(
+                    Request(
+                        principal,
+                        args.session,
+                        args.question,
+                        fault=args.fault,
+                    )
+                )
+            )
             return asdict(result), 2 if result.error is not None else 0
         if args.command == "search":
-            documents = knowledge.search(args.question, principal)
-            return {"sources": [public_document(document) for document in documents]}, 0
+            return {
+                "sources": [
+                    public_document(item) for item in knowledge.search(args.question, principal)
+                ]
+            }, 0
+        if args.command == "approve":
+            return asdict(
+                lab.authorize_and_submit(
+                    args.draft_id,
+                    args.fingerprint,
+                    principal,
+                    simulate_lost_response=args.fault == "lost_response",
+                )
+            ), 0
+        if args.command == "modify":
+            return asdict(
+                lab.modify(
+                    args.draft_id,
+                    args.fingerprint,
+                    principal,
+                    parse_delivery_quantity(args.delivery_quantity),
+                )
+            ), 0
         if args.command == "execute":
             return asdict(
-                Lab(store, telemetry, knowledge).execute(
-                    args.draft_id, principal, simulate_lost_response=args.fault == "lost_response"
+                lab.execute(
+                    args.draft_id,
+                    principal,
+                    simulate_lost_response=args.fault == "lost_response",
                 )
             ), 0
         raise ValueError("Unknown command.")
@@ -151,8 +199,27 @@ def main(argv: list[str] | None = None) -> int:
                 ) from error
             from .ui import launch
 
-            return launch(args.state_dir, args.port)
+            return launch(args.state_dir, args.port, args.book)
+        if args.command == "monitor":
+            if args.interval < 0 or not (args.interval < float("inf")):
+                raise ValueError("The monitoring interval must be finite and nonnegative.")
+            if args.cycles is not None and args.cycles < 1:
+                raise ValueError("Use a positive cycle count.")
+            if args.interval == 0 and args.cycles is None:
+                raise ValueError("Unbounded monitoring requires a positive polling interval.")
+            cycle = 0
+            while args.cycles is None or cycle < args.cycles:
+                output, code = perform(args)
+                print(json.dumps(output, sort_keys=True), flush=True)
+                if code:
+                    return code
+                cycle += 1
+                if args.cycles is None or cycle < args.cycles:
+                    time.sleep(args.interval)
+            return 0
         output, code = perform(args)
+    except KeyboardInterrupt:
+        return 0
     except (
         LabError,
         ValueError,
