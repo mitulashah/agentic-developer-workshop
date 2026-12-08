@@ -29,6 +29,7 @@ def parser() -> argparse.ArgumentParser:
     commands.add_parser(
         "research", help="Read-only research agent, sources, PDFs, UI and evaluations."
     )
+    commands.add_parser("contracts", help="Contract comparison app, extractors and evaluations.")
     for name in (
         "run",
         "position",
@@ -194,6 +195,10 @@ def main(argv: list[str] | None = None) -> int:
         from .research.cli import main as research_main
 
         return research_main(arguments[1:])
+    if arguments and arguments[0] == "contracts":
+        from .contracts.cli import main as contracts_main
+
+        return contracts_main(arguments[1:])
     args = parser().parse_args(argv)
     try:
         if args.command == "ui":

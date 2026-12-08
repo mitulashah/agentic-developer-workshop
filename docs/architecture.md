@@ -92,6 +92,17 @@ separate from metadata-only OTel spans and must have its own retention review.
 The callback handles the latest user question; it does not claim stateless SDK
 response storage.
 
+## Contract comparison app (optional Labs 5 and 6)
+
+`workshop_lab.contracts` is a separate application, not a research source.
+An extractor (`local`, `document-intelligence` or `content-understanding`,
+selected by `CONTRACTS_EXTRACTOR`) turns each document into numbered sections
+with page numbers. Rules in `compare.py` align sections by term and assign
+equivalent, different, missing or needs review with citations to both
+documents. An optional Foundry prompt agent re-reviews only wording-level
+findings; its output is schema-checked and cannot change different or missing
+findings. Configured Azure options never fall back to local extraction.
+
 ## Continuous improvement, not autonomous self-modification
 
 Completed runs persist under `runs/<trace_id>.json` in the research state

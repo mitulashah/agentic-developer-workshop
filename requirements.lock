@@ -9,6 +9,8 @@ altair==6.3.0
 annotated-types==0.8.0
 anyio==4.16.0
 attrs==26.1.0
+azure-ai-contentunderstanding==1.1.0
+azure-ai-documentintelligence==1.0.2
 azure-ai-inference==1.0.0b9
 azure-ai-agentserver-core==2.4.0b1
 azure-ai-agentserver-responses==2.5.0b1

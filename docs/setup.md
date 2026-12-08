@@ -186,3 +186,13 @@ inference and must surface failures. UI readiness is not model readiness.
 record **not run**, not PASS. Follow [UI](ui.md) and [Lab 4](lab-4-optional.md)
 for interface/hosting details. Research artifacts stay under
 `artifacts\research`; never reset or reuse compatibility SQLite state.
+
+## Optional: contract comparison
+
+```powershell
+python -m pip install -c requirements.lock -e '.[contracts]'
+python -m workshop_lab contracts evaluate
+```
+
+**Expected:** 4 of 4 cases pass with local extraction. Azure settings for
+[Lab 6](lab-6-optional.md) are listed, commented out, in `.env.example`.
