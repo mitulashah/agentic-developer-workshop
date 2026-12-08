@@ -4,8 +4,9 @@ Live configuration (all credentials remain server-side):
 * WEATHER: RESEARCH_WEATHER_LATITUDE/LONGITUDE; fixed Open-Meteo forecast API.
 * FINANCIALS: RESEARCH_FINANCIALS_CIK and RESEARCH_FINANCIALS_USER_AGENT
   (organization and contact email); fixed SEC companyfacts API.
-* SNOWFLAKE: RESEARCH_SNOWFLAKE_ACCOUNT/USER/PASSWORD/WAREHOUSE/DATABASE/
-  SCHEMA/ROLE; optional snowflake.connector. Only RESEARCH_ANALYTICS is queried.
+* SNOWFLAKE: RESEARCH_SNOWFLAKE_ACCOUNT/USER/WAREHOUSE/DATABASE/SCHEMA/ROLE
+  plus key-pair PRIVATE_KEY_FILE (optional PRIVATE_KEY_FILE_PWD) or PASSWORD;
+  optional snowflake.connector. Only RESEARCH_ANALYTICS is queried.
 * RIGHTANGLE: RESEARCH_RIGHTANGLE_ENDPOINT/TOKEN; customer-approved fixed
   read-only HTTPS GET adapter returning {"records": [evidence-like records]}.
   Approval and enterprise connectivity are the operator's responsibility.
@@ -187,13 +188,18 @@ class SourceRegistry:
                 "Configured customer-approved read-only HTTPS adapter; "
                 "enterprise approval/connectivity not verified."
             )
-        required = ("ACCOUNT", "USER", "PASSWORD", "WAREHOUSE", "DATABASE", "SCHEMA", "ROLE")
-        if not all(self._setting(source, key) for key in required):
+        required = ("ACCOUNT", "USER", "WAREHOUSE", "DATABASE", "SCHEMA", "ROLE")
+        key_file = self._setting(source, "PRIVATE_KEY_FILE")
+        if not all(self._setting(source, key) for key in required) or not (
+            key_file or self._setting(source, "PASSWORD")
+        ):
             return (
                 False,
-                "Live Snowflake requires explicit account, credentials, warehouse, "
-                "database, schema and role.",
+                "Live Snowflake requires explicit account, user, PRIVATE_KEY_FILE or "
+                "PASSWORD, warehouse, database, schema and role.",
             )
+        if key_file and not Path(key_file).is_file():
+            return False, "Snowflake PRIVATE_KEY_FILE does not exist."
         for key in ("DATABASE", "SCHEMA", "ROLE", "WAREHOUSE"):
             if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", self._setting(source, key)):
                 return (
@@ -407,19 +413,20 @@ class SourceRegistry:
     def _live_snowflake(self, query: str, terms: list[str], limit: int) -> list[Evidence]:
         import snowflake.connector
 
+        settings = {
+            key.lower(): self._setting("snowflake", key)
+            for key in ("ACCOUNT", "USER", "WAREHOUSE", "DATABASE", "SCHEMA", "ROLE")
+        }
+        key_file = self._setting("snowflake", "PRIVATE_KEY_FILE")
+        if key_file:
+            settings["private_key_file"] = key_file
+            passphrase = self._setting("snowflake", "PRIVATE_KEY_FILE_PWD")
+            if passphrase:
+                settings["private_key_file_pwd"] = passphrase
+        else:
+            settings["password"] = self._setting("snowflake", "PASSWORD")
         connection = snowflake.connector.connect(
-            **{
-                key.lower(): self._setting("snowflake", key)
-                for key in (
-                    "ACCOUNT",
-                    "USER",
-                    "PASSWORD",
-                    "WAREHOUSE",
-                    "DATABASE",
-                    "SCHEMA",
-                    "ROLE",
-                )
-            },
+            **settings,
             login_timeout=20,
             network_timeout=20,
             session_parameters={"STATEMENT_TIMEOUT_IN_SECONDS": 20},

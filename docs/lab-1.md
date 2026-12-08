@@ -2,7 +2,8 @@
 
 In this lab you check which sources are ready, search each source, add a public
 PDF, ask a cross-source question and save a local evaluation baseline. Complete
-[setup](setup.md) before you start. Use only public or synthetic data.
+[setup](setup.md) before you start. Use only public or synthetic data in steps 1
+to 6. Step 7 shows how to connect your own systems when you're ready.
 
 ## 1. Check the sources
 
@@ -122,3 +123,173 @@ failure case before you edit any code:
   negative cases.
 
 **Troubleshooting:** if the change grows too large, pick a smaller case.
+
+## 7. Graduate to live sources
+
+**Objective:** replace sample data with your own systems, one source at a time.
+**Prerequisites:** steps 1 to 6 complete, and access approved by the owner of
+each system you connect. Do Labs 2 and 3 with sample data first; their expected
+results assume it.
+
+Each source has its own switch. Set `RESEARCH_<SOURCE>_MODE=live` in `.env` and
+add that source's settings; values already set in your terminal take precedence
+over `.env`. A live source that is misconfigured or unreachable returns an
+error, never sample data. `research evaluate` always uses sample data, so your
+Lab 1 baseline stays comparable.
+
+| Source | Live option |
+|---|---|
+| `research` | Always your own ingested PDFs; there is no live mode to configure. |
+| `weather` | Built in: public Open-Meteo forecast for one fixed location. |
+| `financials` | Built in: public SEC company facts for one company. |
+| `snowflake` | Built in: you provide a read-only user and one view. |
+| `rightangle` | You provide a read-only HTTPS service in front of RightAngle. |
+| `ercot` | Not available. Connecting ERCOT requires a new adapter in `src/workshop_lab/research/sources.py`. |
+
+Only Snowflake has a built-in SQL connector. Any other database needs its own
+adapter in `src/workshop_lab/research/sources.py`, or it can sit behind the same kind of
+HTTPS service as RightAngle.
+
+### Weather and financials
+
+```powershell
+$env:RESEARCH_WEATHER_MODE = 'live'
+$env:RESEARCH_WEATHER_LATITUDE = '29.76'
+$env:RESEARCH_WEATHER_LONGITUDE = '-95.37'
+python -m workshop_lab research search weather "temperature" --limit 1
+Remove-Item Env:\RESEARCH_WEATHER_MODE, Env:\RESEARCH_WEATHER_LATITUDE, Env:\RESEARCH_WEATHER_LONGITUDE
+```
+
+**Expected:** one current Houston observation with ID `weather:live:...` and an
+`api.open-meteo.com` citation.
+
+For financials, set `RESEARCH_FINANCIALS_MODE=live`, a numeric
+`RESEARCH_FINANCIALS_CIK` and `RESEARCH_FINANCIALS_USER_AGENT` with your
+organization name and contact email, as SEC requires. Searches match fact names
+such as `revenues`.
+
+### Snowflake
+
+1. Install the connector:
+
+   ```powershell
+   python -m pip install -e '.[snowflake]'
+   ```
+
+2. Ask your Snowflake administrator for a service user with
+   [key-pair authentication](https://docs.snowflake.com/en/user-guide/key-pair-auth)
+   and a role with `USAGE` on the warehouse, database and schema, and `SELECT`
+   on one view. Snowflake no longer allows password-only sign-in for service
+   users, so use the password setting only if your account still permits it.
+3. Create the view the agent reads. It must be named `RESEARCH_ANALYTICS` in
+   the configured database and schema and return these columns:
+
+   | Column | Content |
+   |---|---|
+   | `id` | Unique, stable record ID. |
+   | `observed_at` | `TIMESTAMP_TZ`; when the value was observed, not when it was loaded. |
+   | `text` | The searchable description, including book, location, commodity, period and quantity. |
+   | `units` | Units for the quantities in `text`, such as `MMBtu`. |
+
+   ```sql
+   CREATE OR REPLACE SECURE VIEW RESEARCH_ANALYTICS AS
+   SELECT <record_id>::STRING        AS id,
+          <observed_timestamp>::TIMESTAMP_TZ AS observed_at,
+          <description>::STRING      AS text,
+          <unit_of_measure>::STRING  AS units
+   FROM <your_table>;
+   GRANT SELECT ON VIEW RESEARCH_ANALYTICS TO ROLE <read_only_role>;
+   ```
+
+   The agent runs one fixed query: rows whose `text` contains any search word,
+   newest first.
+4. Add the settings to `.env`:
+
+   ```text
+   RESEARCH_SNOWFLAKE_MODE=live
+   RESEARCH_SNOWFLAKE_ACCOUNT=<orgname-accountname>
+   RESEARCH_SNOWFLAKE_USER=<service-user>
+   RESEARCH_SNOWFLAKE_PRIVATE_KEY_FILE=<path-to-rsa_key.p8>
+   RESEARCH_SNOWFLAKE_PRIVATE_KEY_FILE_PWD=<passphrase, if the key is encrypted>
+   RESEARCH_SNOWFLAKE_WAREHOUSE=<warehouse>
+   RESEARCH_SNOWFLAKE_DATABASE=<database>
+   RESEARCH_SNOWFLAKE_SCHEMA=<schema>
+   RESEARCH_SNOWFLAKE_ROLE=<read_only_role>
+   ```
+
+   Use the account identifier without `.snowflakecomputing.com`. Warehouse,
+   database, schema and role must be plain names (letters, digits and
+   underscores). Keep the key file outside the repository.
+5. Verify:
+
+   ```powershell
+   python -m workshop_lab research status
+   python -m workshop_lab research search snowflake "gas" --limit 3
+   ```
+
+**Expected:** `status` shows `snowflake` with mode `live` and `available: true`;
+it checks settings only. The search returns your rows with IDs
+`snowflake:live:<id>` and citations `snowflake://RESEARCH_ANALYTICS#<id>`.
+**Troubleshooting:** `Snowflake fetch failed (<error type>)` means the connection or
+query failed; check the user's sign-in history and query history in Snowflake.
+`Source observation timestamp must include a timezone` means `observed_at` is
+not `TIMESTAMP_TZ`.
+
+### RightAngle
+
+The lab has no direct RightAngle client. Your team provides a read-only HTTPS
+service, approved by the RightAngle owner, that queries RightAngle and returns
+records in this format. The agent calls it as:
+
+```text
+GET <RESEARCH_RIGHTANGLE_ENDPOINT>?query=<search words>&limit=<1-20>
+Authorization: Bearer <RESEARCH_RIGHTANGLE_TOKEN>
+```
+
+The service must respond with JSON, no redirects, within 20 seconds and under
+20 MiB:
+
+```json
+{
+  "records": [
+    {
+      "id": "ra-gas-20270114",
+      "observed_at": "2027-01-14T14:00:00+00:00",
+      "text": "Gulf gas position: purchased supply 82,000 MMBtu; delivery demand 67,000 MMBtu.",
+      "units": "MMBtu",
+      "record": {"book": "Gulf gas", "purchased": "82000", "delivery": "67000"}
+    }
+  ]
+}
+```
+
+Return at most `limit` records. `id`, `observed_at` (with a timezone) and
+`text` (up to 10,000 characters) are required; `units` and `record` are
+optional. `query` contains lowercase search words; match them however suits
+your data.
+
+Add to `.env`:
+
+```text
+RESEARCH_RIGHTANGLE_MODE=live
+RESEARCH_RIGHTANGLE_ENDPOINT=https://<your-service>/<path>
+RESEARCH_RIGHTANGLE_TOKEN=<token>
+```
+
+The endpoint must use `https` and cannot include a query string, fragment or
+user name.
+
+```powershell
+python -m workshop_lab research status
+python -m workshop_lab research search rightangle "gas" --limit 3
+```
+
+**Expected:** `rightangle` shows mode `live` and `available: true`; results have
+IDs `rightangle:live:<id>` and citations `<endpoint>#<id>`.
+**Troubleshooting:** `RightAngle read-only adapter fetch failed (HTTPError)`
+means the service rejected the call; check the token and the service logs.
+`fetch failed (KeyError)` means a record is missing a required field, and
+`invalid record` means `text` is over 10,000 characters.
+
+When you finish, set each mode back to `simulated` before repeating lab steps.
+The Azure deployment in Lab 4 uses sample data for every source.
