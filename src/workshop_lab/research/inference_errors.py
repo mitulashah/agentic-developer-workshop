@@ -91,13 +91,28 @@ def _key_hint(settings: LiveSettings) -> str:
     )
 
 
-def _status_hint(status: int, settings: LiveSettings) -> str:
+def _mentions_api_mismatch(response: httpx.Response | None) -> bool:
+    try:
+        text = response.text.lower() if response is not None else ""
+    except Exception:
+        return False
+    return "reasoning_effort" in text or "/v1/responses" in text
+
+
+def _status_hint(
+    status: int, settings: LiveSettings, response: httpx.Response | None = None
+) -> str:
     if status in (401, 403):
         return _key_hint(settings)
     if 300 <= status < 400:
         return "Redirects are not followed; set LLM_ENDPOINT to the final /v1/ URL."
     if status == 404:
         return "Check that LLM_ENDPOINT ends in /v1/ and LLM_MODEL names a deployed model."
+    if status == 400 and _mentions_api_mismatch(response):
+        return (
+            "This model can't use tools with its reasoning settings on Chat Completions. "
+            "Set LLM_API=responses, or LLM_REASONING_EFFORT=none if the model supports it."
+        )
     if status == 429:
         return "The endpoint is rate limited or out of quota; wait and retry or raise the quota."
     if status >= 500:
@@ -168,7 +183,8 @@ def classify_inference_error(error: BaseException, settings: LiveSettings) -> Mo
         snippet = _body_snippet(response, secrets)
         body = f' Response: "{snippet}".' if snippet else ""
         return ModelInferenceError(
-            f"{label}: {host} returned HTTP {status}.{body} {_status_hint(status, settings)}"
+            f"{label}: {host} returned HTTP {status}.{body} "
+            + _status_hint(status, settings, response)
             + suffix,
             kind=kind,
             host=host,

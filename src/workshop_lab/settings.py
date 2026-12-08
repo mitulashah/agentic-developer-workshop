@@ -10,6 +10,8 @@ from urllib.parse import urlsplit
 from dotenv import load_dotenv
 
 AUTH_MODES = ("key", "entra")
+API_MODES = ("chat", "responses")
+REASONING_EFFORTS = ("none", "minimal", "low", "medium", "high", "xhigh")
 ENTRA_SCOPE = "https://ai.azure.com/.default"
 _HEADER_NAME = re.compile(r"^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,64}$")
 _RESERVED_HEADERS = {
@@ -36,6 +38,10 @@ class LiveSettings:
     # Empty means the default "Authorization: Bearer <key>"; gateways such as Azure API
     # Management may instead expect the key in a header like Ocp-Apim-Subscription-Key.
     api_key_header: str = ""
+    # "chat" uses /v1/chat/completions; "responses" uses /v1/responses. No fallback.
+    api: str = "chat"
+    # Empty leaves the model's default reasoning effort.
+    reasoning_effort: str = ""
 
     def __post_init__(self) -> None:
         try:
@@ -66,6 +72,12 @@ class LiveSettings:
             raise ConfigurationError("LLM_MODEL must name a model or deployment.")
         if self.auth not in AUTH_MODES:
             raise ConfigurationError("LLM_AUTH must be key or entra.")
+        if self.api not in API_MODES:
+            raise ConfigurationError("LLM_API must be chat or responses.")
+        if self.reasoning_effort and self.reasoning_effort not in REASONING_EFFORTS:
+            raise ConfigurationError(
+                "LLM_REASONING_EFFORT must be one of " + ", ".join(REASONING_EFFORTS) + "."
+            )
         header = self.api_key_header.strip()
         if header and (not _HEADER_NAME.match(header) or header.lower() in _RESERVED_HEADERS):
             raise ConfigurationError(
@@ -100,13 +112,15 @@ class LiveSettings:
         api_key = os.environ.get("LLM_API_KEY", "")
         auth = os.environ.get("LLM_AUTH", "").strip().lower() or "key"
         api_key_header = os.environ.get("LLM_API_KEY_HEADER", "")
+        api = os.environ.get("LLM_API", "").strip().lower() or "chat"
+        reasoning_effort = os.environ.get("LLM_REASONING_EFFORT", "").strip().lower()
         if not endpoint or not model or (auth == "key" and not api_key):
             raise ConfigurationError(
                 "Set LLM_ENDPOINT, LLM_MODEL and either LLM_API_KEY or LLM_AUTH=entra "
                 "in .env or the process environment. "
                 "The workshop agent requires a real LLM; there is no offline fallback."
             )
-        return cls(endpoint, model, api_key, auth, api_key_header)
+        return cls(endpoint, model, api_key, auth, api_key_header, api, reasoning_effort)
 
 
 def entra_token_provider(credential=None, scope: str = ENTRA_SCOPE) -> Callable[[], Awaitable[str]]:

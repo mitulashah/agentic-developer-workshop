@@ -10,6 +10,8 @@
     "llmEndpoint": { "value": "${LLM_ENDPOINT_OVERRIDE}" },
     "llmApiKey": { "value": "${LLM_API_KEY}" },
     "llmApiKeyHeader": { "value": "${LLM_API_KEY_HEADER}" },
+    "llmApi": { "value": "${LLM_API}" },
+    "llmReasoningEffort": { "value": "${LLM_REASONING_EFFORT}" },
     "deployResearch": { "value": "${DEPLOY_RESEARCH=true}" },
     "deployContracts": { "value": "${DEPLOY_CONTRACTS=true}" },
     "deployFinance": { "value": "${DEPLOY_FINANCE=true}" },

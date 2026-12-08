@@ -58,7 +58,7 @@ and a failed sign-in stops the call; the agent never switches between key and
 Entra ID on its own.
 
 `LLM_ENDPOINT` can also be a gateway in front of the model, such as Azure API
-Management, if it exposes the same `/v1/` Chat Completions API. Use `https`
+Management, if it exposes the same `/v1/` API. Use `https`
 (`http` works only for `localhost`). By default the key is sent as
 `Authorization: Bearer <key>`. If your gateway expects the key in another
 header, name it:
@@ -72,6 +72,18 @@ LLM_API_KEY_HEADER=Ocp-Apim-Subscription-Key
 With `LLM_AUTH=entra`, the gateway receives your Entra token, so use only a
 gateway you trust and configure it to accept the
 `https://ai.azure.com/.default` token.
+
+By default the agent calls `/v1/chat/completions`. Some reasoning models, such
+as `gpt-6.1-sol`, reject tool calls there; switch to the Responses API
+(`/v1/responses`) at the same endpoint and auth. You can also set the reasoning
+effort; supported values depend on the model:
+
+```dotenv
+LLM_API=responses
+LLM_REASONING_EFFORT=low
+```
+
+The agent uses only the API you choose and never switches on failure.
 
 ```powershell
 python -m workshop_lab research preflight
@@ -96,6 +108,7 @@ answer is produced or saved.
 | --- | --- | --- |
 | `Authentication failed: ... HTTP 401/403` | The endpoint or gateway rejected the key or token. | Check `LLM_API_KEY`, or set `LLM_API_KEY_HEADER` if the gateway expects another header. With Entra, assign **Azure AI User** on the model resource. |
 | `Authentication failed: Entra ID sign-in` | `DefaultAzureCredential` could not get a token. | Run `az login` (add `--tenant` if needed) or check the managed identity. |
+| `HTTP error: ... HTTP 400` mentioning `reasoning_effort` or `/v1/responses` | The model doesn't support tools with reasoning on Chat Completions. | Set `LLM_API=responses`, or `LLM_REASONING_EFFORT=none` if the model supports it. |
 | `HTTP error: ... HTTP <code>` | The endpoint returned an error; a short response excerpt is shown. | 404: check the `/v1/` URL and `LLM_MODEL`. 429: wait or raise quota. 5xx: retry later or check the gateway. Redirects are not followed. |
 | `Network error: DNS lookup failure` | The host name could not be resolved. | Check the `LLM_ENDPOINT` host and your DNS, VPN or private endpoint. |
 | `Network error: TLS failure` | The certificate was rejected. | Check the endpoint certificate or proxy; set `SSL_CERT_FILE` for a corporate CA. |

@@ -291,7 +291,10 @@ store. Without a previous response ID, the hosted call starts a new conversation
 SDK response storage is separate from research telemetry.
 
 Research model calls use the pinned v1 Chat Completions adapter and `/v1/`
-base URL, even though the outer hosting protocol is Responses. `LLM_*`
+base URL by default, even though the outer hosting protocol is Responses.
+`LLM_API=responses` explicitly selects the v1 Responses adapter at the same
+base URL and auth, with no fallback between APIs; `LLM_REASONING_EFFORT` is
+passed to the model call. `LLM_*`
 configuration stays server-side. Choose an API key or `LLM_AUTH=entra`, never
 both. The endpoint can be the model or a gateway in front of it, such as API
 Management; it must use `https` (except `localhost`), and redirects are not

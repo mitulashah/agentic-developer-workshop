@@ -172,9 +172,10 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "preflight":
             configured = True
             detail = "Configuration validated; no network request made."
-            auth = None
+            auth = api = None
             try:
-                auth = LiveSettings.from_environment().auth
+                live = LiveSettings.from_environment()
+                auth, api = live.auth, live.api
             except ConfigurationError as error:
                 configured = False
                 detail = str(error)
@@ -183,6 +184,7 @@ def main(argv: list[str] | None = None) -> int:
                 "read_only": True,
                 "model_configured": configured,
                 "model_auth": auth,
+                "model_api": api,
                 "model_detail": detail,
                 "live_model_verified": False,
                 "azure_deployment_verified": False,
