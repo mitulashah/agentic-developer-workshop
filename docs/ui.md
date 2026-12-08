@@ -102,3 +102,12 @@ The contract comparison app from [Lab 5](lab-5-optional.md) is a separate
 Streamlit app: `python -m workshop_lab contracts ui` serves it on
 `http://127.0.0.1:8502`. It has **Compare** and **Evaluations** tabs and does
 not share state with the research UI.
+
+## 6. Finance analysis app (optional)
+
+The finance analysis app from [Lab 7](lab-7-optional.md) is another separate
+Streamlit app: `python -m workshop_lab finance ui` serves it on
+`http://127.0.0.1:8503`. It has **Analyze**, **Knowledge base** and
+**Evaluations** tabs. **Analyze** shows data issues, findings and a figures
+table with formulas and source cells; **Trace a figure** follows one figure
+back to its inputs.
