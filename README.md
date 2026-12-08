@@ -34,7 +34,7 @@ The optional labs are independent of each other: Lab 4 on its own, Labs 5 then
 | 1 | Check sources, add a research PDF, ask questions the agent answers from all its sources, save a baseline. | [Lab 1](docs/lab-1.md) |
 | 2 | Practice Copilot-assisted changes, then start a research improvement. | [Lab 2](docs/lab-2.md) |
 | 3 | Finish the improvement, evaluate it, inspect telemetry and run the improvement loop. | [Lab 3](docs/lab-3.md) |
-| 4, optional | Host the research agent with the Foundry hosting SDK and deploy it to Azure. | [Lab 4](docs/lab-4-optional.md) |
+| 4, optional | Host and deploy the research agent, then add conversation history, memory and Foundry IQ document retrieval. | [Lab 4](docs/lab-4-optional.md) |
 | 5, optional | Compare two contracts clause by clause with a Foundry prompt agent that summarizes the differences. | [Lab 5](docs/lab-5-optional.md) |
 | 6, optional | Use Azure extraction, evaluate the agent, then deploy the app. | [Lab 6](docs/lab-6-optional.md) |
 | 7, optional | Analyze Excel finance workbooks with a Foundry prompt agent and trace every figure to its cells. | [Lab 7](docs/lab-7-optional.md) |

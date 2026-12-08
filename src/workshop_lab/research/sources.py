@@ -35,13 +35,19 @@ from urllib.parse import urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from . import ercot
-from .documents import DocumentIndex, search_terms, validated_limit
+from .documents import (
+    DocumentIndex,
+    document_settings,
+    provider_label,
+    search_terms,
+    validated_limit,
+)
 from .models import Evidence, ResearchError, SourceStatus
 
 SOURCES = ("research", "snowflake", "rightangle", "weather", "financials", "ercot")
 MAX_RESPONSE_BYTES = 20 * 1024 * 1024
 _PROVIDERS = {
-    "research": "local uploaded document (lexical extraction)",
+    "research": "uploaded documents",
     "snowflake": "Snowflake",
     "rightangle": "RightAngle read-only adapter",
     "weather": "Open-Meteo",
@@ -78,14 +84,15 @@ class SourceRegistry:
     def __init__(self, state_dir: Path):
         state_dir = Path(state_dir)
         state_dir.mkdir(parents=True, exist_ok=True)
-        self.documents = DocumentIndex(state_dir)
         self.path = state_dir / "research.sqlite"
         # Snapshot configuration independently for each registry.
         self.config = {
             key: value
             for key, value in os.environ.items()
-            if key.startswith("RESEARCH_") or key == "FOUNDRY_PROJECT_ENDPOINT"
+            if key.startswith("RESEARCH_")
+            or key in {"FOUNDRY_PROJECT_ENDPOINT", "AZURE_SEARCH_API_KEY"}
         }
+        self.documents = DocumentIndex(state_dir, self.config)
         self._ercot_token: tuple[str, float] | None = None
         self._ercot_fallback = ""
         self._modes = {
@@ -136,8 +143,23 @@ class SourceRegistry:
         if mode not in {"simulated", "live"} and not (source == "ercot" and mode == "mock"):
             return False, "Invalid mode; choose simulated or live."
         if source == "research":
-            detail = (
-                "Actual uploaded local document text; lexical retrieval, no OCR or embeddings. "
+            try:
+                extractor, index = document_settings(self.config)
+            except ResearchError as error:
+                return False, str(error)
+            if index == "foundry-iq" and not self.config.get("RESEARCH_SEARCH_ENDPOINT"):
+                return False, "RESEARCH_INDEX=foundry-iq requires RESEARCH_SEARCH_ENDPOINT."
+            if index == "foundry-iq":
+                detail = (
+                    f"Uploaded document text ({extractor} extraction) retrieved through the "
+                    "Foundry IQ knowledge base on Azure AI Search; no local fallback. "
+                )
+            else:
+                detail = (
+                    f"Uploaded document text ({extractor} extraction); local lexical "
+                    "retrieval, no OCR or embeddings. "
+                )
+            detail += (
                 "Observation is extraction time, not publication time; publication/currentness "
                 "unknown."
             )
@@ -287,7 +309,7 @@ class SourceRegistry:
             statuses.append(
                 SourceStatus(
                     source=source,
-                    provider=_PROVIDERS[source],
+                    provider=self._provider(source),
                     mode=(
                         self._ercot_status_mode()
                         if source == "ercot"
@@ -300,6 +322,14 @@ class SourceRegistry:
                 )
             )
         return statuses
+
+    def _provider(self, source: str) -> str:
+        if source == "research":
+            try:
+                return provider_label(*document_settings(self.config))
+            except ResearchError:
+                return _PROVIDERS[source]
+        return _PROVIDERS[source]
 
     def search(self, source: str, query: str, limit: int = 5) -> list[Evidence]:
         if source not in SOURCES:

@@ -64,7 +64,7 @@ def test_modes_config_failures_and_research_index(tmp_path, monkeypatch):
     local_evidence = registry.search("research", "storage")[0]
     assert local_evidence.source == "research"
     assert local_evidence.mode == "simulated"
-    assert "actual local document" in local_evidence.record["content_origin"]
+    assert "actual document extraction" in local_evidence.record["content_origin"]
     assert local_evidence.record["publication_date"] == "unknown"
     assert "not fabricated" in statuses["research"].detail
 

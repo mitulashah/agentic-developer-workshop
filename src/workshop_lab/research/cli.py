@@ -35,6 +35,9 @@ def parser() -> argparse.ArgumentParser:
         "improvement-status",
         "improvement-export",
         "create-ercot-web-agent",
+        "threads",
+        "memory",
+        "search-setup",
     ):
         command = commands.add_parser(name)
         command.add_argument("--state-dir", type=Path, default=Path("artifacts") / "research")
@@ -49,6 +52,12 @@ def parser() -> argparse.ArgumentParser:
             command.add_argument("path", type=Path)
         if name == "ask":
             command.add_argument("question")
+            command.add_argument("--thread")
+            command.add_argument("--no-memory", action="store_true")
+        if name == "memory":
+            command.add_argument("action", choices=("add", "list", "forget"))
+            command.add_argument("value", nargs="?")
+            command.add_argument("--all", action="store_true")
         if name == "evaluate":
             command.add_argument("--live", action="store_true")
             command.add_argument("--out", type=Path)
@@ -120,11 +129,39 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "ingest":
             result = SourceRegistry(args.state_dir).documents.ingest(args.path)
         elif args.command == "ask":
-            from .agent import run_research
+            from .conversation import ask_in_thread
 
-            result = asyncio.run(run_research(args.question, args.state_dir)).model_dump(
-                mode="json"
+            answer = asyncio.run(
+                ask_in_thread(
+                    args.question,
+                    args.state_dir,
+                    args.thread,
+                    use_memory=not args.no_memory,
+                )
             )
+            result = answer.model_dump(mode="json")
+            if args.thread:
+                result["thread_id"] = args.thread
+        elif args.command == "threads":
+            from .conversation import ThreadStore
+
+            result = ThreadStore(args.state_dir).list()
+        elif args.command == "memory":
+            from .conversation import get_memory_store
+
+            store = get_memory_store(args.state_dir)
+            if args.action == "add":
+                result = store.add(args.value or "")
+            elif args.action == "list":
+                result = {"backend": store.backend, "memories": store.list()}
+            else:
+                if bool(args.value) == args.all:
+                    raise ResearchError("memory forget needs a memory ID or --all.")
+                result = {"backend": store.backend, "forgotten": store.forget(args.value)}
+        elif args.command == "search-setup":
+            from .azure_search import ResearchSearch
+
+            result = ResearchSearch.from_environment().setup()
         elif args.command == "evaluate":
             from .evaluation import evaluate
 

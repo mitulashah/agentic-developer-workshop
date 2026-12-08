@@ -320,8 +320,8 @@ def test_real_sdk_responses_protocol_with_research_function_double(state, monkey
 
     calls = []
 
-    async def research_double(question, state_dir):
-        calls.append((question, state_dir))
+    async def research_double(question, state_dir, *, history=(), memories=()):
+        calls.append((question, state_dir, [turn.question for turn in history]))
         return _result(question)
 
     monkeypatch.setattr(agent, "run_research", research_double)
@@ -349,9 +349,24 @@ def test_real_sdk_responses_protocol_with_research_function_double(state, monkey
             assert streamed.status_code == 200, streamed.text
             assert "response.output_text.delta" in streamed.text
             assert "response.completed" in streamed.text
+            follow_up = await client.post(
+                "/responses",
+                json={
+                    "input": "and the follow-up?",
+                    "stream": False,
+                    "store": True,
+                    "previous_response_id": payload["id"],
+                },
+            )
+            assert follow_up.status_code == 200, follow_up.text
+            assert follow_up.json()["status"] == "completed"
 
     asyncio.run(invoke())
-    assert calls == [("synthetic question", state), ("stream smoke", state)]
+    assert calls == [
+        ("synthetic question", state, []),
+        ("stream smoke", state, []),
+        ("and the follow-up?", state, ["synthetic question"]),
+    ]
 
 
 def test_real_sdk_runs_validated_core_with_simulated_model_http(state, monkeypatch):
@@ -439,7 +454,7 @@ def test_real_sdk_runs_validated_core_with_simulated_model_http(state, monkeypat
 def test_hosted_adapter_preserves_core_failure_and_rejects_non_user_input(state, monkeypatch):
     from workshop_lab.research import agent
 
-    async def failed_research(question, state_dir):
+    async def failed_research(question, state_dir, **kwargs):
         raise ResearchError("Synthetic inference failure; no fallback.")
 
     monkeypatch.setattr(agent, "run_research", failed_research)
@@ -478,7 +493,9 @@ def test_hosted_client_uses_agent_bound_real_sdk_shape_with_transport_double(sta
 
         def create(self, **kwargs):
             calls["request"] = kwargs
-            return SimpleNamespace(output_text=_result(kwargs["input"]).model_dump_json())
+            return SimpleNamespace(
+                id="resp_1", output_text=_result(kwargs["input"]).model_dump_json()
+            )
 
     monkeypatch.setattr(projects, "AIProjectClient", ClientDouble)
     monkeypatch.setattr(identity, "DefaultAzureCredential", ClientDouble)
@@ -490,6 +507,11 @@ def test_hosted_client_uses_agent_bound_real_sdk_shape_with_transport_double(sta
     assert result["model_verified"] is False
     assert calls["agent_name"] == "research"
     assert calls["request"] == {"input": "synthetic question", "stream": False, "store": True}
+    assert result["response_id"] == "resp_1"
+    ask_hosted("follow-up", previous_response_id=result["response_id"])
+    assert calls["request"]["previous_response_id"] == "resp_1"
+    with pytest.raises(ResearchError, match="response ID"):
+        ask_hosted("follow-up", previous_response_id="bad id/..")
 
 
 def test_hosted_client_rejects_missing_configuration(state, monkeypatch):

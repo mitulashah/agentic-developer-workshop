@@ -109,10 +109,20 @@ def registry_for(state_dir: Path):
     return SourceRegistry(state_dir)
 
 
-def ask_research(question: str, state_dir: Path) -> ResearchResult:
+def ask_research(
+    question: str, state_dir: Path, history: list[ResearchResult] | None = None
+) -> ResearchResult:
     from workshop_lab.research.agent import run_research
+    from workshop_lab.research.conversation import Turn, get_memory_store
 
-    return asyncio.run(run_research(question=question, state_dir=state_dir))
+    return asyncio.run(
+        run_research(
+            question=question,
+            state_dir=state_dir,
+            history=[Turn.from_result(item) for item in history or []],
+            memories=get_memory_store(state_dir).recall(question),
+        )
+    )
 
 
 def run_evaluation(state_dir: Path, live: bool = False) -> dict:
@@ -242,6 +252,9 @@ def research_view(state_dir: Path) -> None:
     if missing:
         st.info("Chat unavailable: missing " + ", ".join(missing) + ".")
     history = st.session_state.setdefault("research_history", [])
+    if history and st.button("New conversation"):
+        history.clear()
+        st.rerun()
     for result in history:
         with st.chat_message("user"):
             st.write(redact(result.question))
@@ -254,7 +267,7 @@ def research_view(state_dir: Path) -> None:
         with st.chat_message("assistant"):
             try:
                 with st.status("Researching…", expanded=True) as status:
-                    result = ask_research(question, state_dir)
+                    result = ask_research(question, state_dir, list(history))
                     status.update(label="Research complete", state="complete", expanded=False)
                 history.append(result)
                 render_result(result, state_dir)
@@ -308,6 +321,7 @@ def sources_view(state_dir: Path) -> None:
                 "file": uploaded.name,
                 "pages": receipt.get("pages", 0),
                 "chunks": receipt.get("chunks", 0),
+                "retrieval": receipt.get("retrieval", "lexical"),
             }
         except Exception as error:
             st.session_state.pop("ingestion_receipt", None)
@@ -317,6 +331,8 @@ def sources_view(state_dir: Path) -> None:
         message = (
             f"{receipt['file']} indexed · {receipt['pages']} pages · {receipt['chunks']} chunks"
         )
+        if receipt.get("retrieval") == "foundry-iq":
+            message += " · Foundry IQ"
         if receipt["chunks"]:
             st.success(redact(message))
         else:
