@@ -1,4 +1,4 @@
-# Trading Analytics & Research lab
+# OGE Agentic Developer Workshop
 
 Build a research agent for a fictional energy trading desk. The agent answers
 questions across research PDFs, Snowflake, RightAngle, weather, company
