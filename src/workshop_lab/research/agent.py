@@ -14,7 +14,7 @@ from agent_framework.openai import OpenAIChatCompletionClient
 from openai import AsyncOpenAI, OpenAIError
 from pydantic import ValidationError
 
-from workshop_lab.settings import ConfigurationError, LiveSettings
+from workshop_lab.settings import ConfigurationError, LiveSettings, entra_token_provider
 
 from .models import (
     Evidence,
@@ -127,7 +127,7 @@ def build_research_agent(
     client = OpenAIChatCompletionClient(
         model=settings.model,
         base_url=settings.endpoint,
-        api_key=settings.api_key,
+        api_key=settings.api_key or None,
         async_client=transport,
         function_invocation_configuration={
             "max_iterations": 8,
@@ -215,6 +215,27 @@ def source_statuses(session: ResearchSession) -> list[SourceStatus]:
     ]
 
 
+_TOKEN_PROVIDER = None
+
+
+def model_api_key(settings: LiveSettings):
+    """API key string, or a cached Entra ID token provider; never both."""
+    if settings.auth == "key":
+        return settings.api_key
+    global _TOKEN_PROVIDER
+    if _TOKEN_PROVIDER is None:
+        _TOKEN_PROVIDER = entra_token_provider()
+    return _TOKEN_PROVIDER
+
+
+def _authentication_errors() -> tuple[type[BaseException], ...]:
+    try:
+        from azure.core.exceptions import ClientAuthenticationError
+    except ImportError:
+        return ()
+    return (ClientAuthenticationError,)
+
+
 async def run_research(
     question: str,
     state_dir: Path,
@@ -232,6 +253,7 @@ async def run_research(
         raise ResearchError("A research question must contain 1-8000 characters.")
     try:
         settings = LiveSettings.from_environment()
+        api_key = model_api_key(settings)
     except ConfigurationError as error:
         raise ResearchError(str(error)) from error
     config = get_active_config(state_dir)
@@ -249,9 +271,13 @@ async def run_research(
     )
     with get_tracer().start_as_current_span("research.run") as span:
         try:
+            if callable(api_key):
+                # Fail before any agent work if Entra ID sign-in is unavailable; never
+                # fall back to a key or anonymous call.
+                await api_key()
             async with AsyncOpenAI(
                 base_url=settings.endpoint,
-                api_key=settings.api_key,
+                api_key=api_key,
                 timeout=30,
                 max_retries=0,
                 http_client=httpx.AsyncClient(follow_redirects=False, timeout=30),
@@ -277,6 +303,12 @@ async def run_research(
                     ),
                     timeout=120,
                 )
+        except _authentication_errors() as error:
+            span.set_attribute("research.inference.failed", True)
+            raise ResearchError(
+                f"Entra ID sign-in for the model failed ({type(error).__name__}); "
+                "run az login or check the managed identity and its Foundry role."
+            ) from error
         except (TimeoutError, ChatClientException, OpenAIError, httpx.HTTPError) as error:
             span.set_attribute("research.inference.failed", True)
             raise ResearchError(

@@ -99,6 +99,16 @@ def button(app, label):
     return next(item for item in app.button if item.label == label)
 
 
+def test_entra_mode_needs_no_api_key(monkeypatch):
+    monkeypatch.setenv("LLM_ENDPOINT", "https://demo.openai.azure.com/openai/v1/")
+    monkeypatch.setenv("LLM_MODEL", "test-model")
+    monkeypatch.delenv("LLM_API_KEY", raising=False)
+    monkeypatch.delenv("LLM_AUTH", raising=False)
+    assert ui.missing_model_settings() == ["LLM_API_KEY"]
+    monkeypatch.setenv("LLM_AUTH", "entra")
+    assert ui.missing_model_settings() == []
+
+
 def test_missing_model_only_disables_chat_and_live_eval(app, monkeypatch):
     evaluate = Mock(return_value={"passed": True, "model_verified": False})
     monkeypatch.setattr(ui, "run_evaluation", evaluate)

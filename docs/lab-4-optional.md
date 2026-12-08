@@ -65,7 +65,8 @@ python -m workshop_lab research evaluate --live --out artifacts\research\lab4-li
 **Objective:** run the research agent as a Foundry hosted agent and the
 research UI as a Container App.
 **Prerequisites:** the [Azure deployment preparation](setup.md#optional-azure-deployment)
-with the Lab 4 switches and `LLM_API_KEY` set.
+with the Lab 4 switches. The hosted agent and the research UI use Entra ID for
+the model unless `LLM_API_KEY` is set.
 
 ```powershell
 azd deploy research-agent
@@ -98,6 +99,9 @@ latency.
 **Troubleshooting:**
 
 - `azd ai agent monitor research-agent` shows the hosted agent's logs.
+- An "Entra ID sign-in" error or a 401/403 from the model means the agent or
+  app identity lacks a model-user role on the Foundry account. Grant the
+  **Azure AI User** role, or set `LLM_API_KEY` with `azd env set` and deploy again.
 - A UI that shows a placeholder page hasn't been deployed yet; run
   `azd deploy research-ui`.
 - The first UI request after a period of inactivity is slow because the app

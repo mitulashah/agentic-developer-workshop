@@ -57,6 +57,7 @@ services:
       LLM_ENDPOINT: ${LLM_ENDPOINT}
       LLM_MODEL: ${LLM_MODEL}
       LLM_API_KEY: ${LLM_API_KEY}
+      LLM_AUTH: ${LLM_AUTH}
       RESEARCH_HOST: 0.0.0.0
       PORT: "8088"
       RESEARCH_STATE_DIR: /files/research

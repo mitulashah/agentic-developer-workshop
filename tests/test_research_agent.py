@@ -117,15 +117,21 @@ def test_conflicting_comparable_values_are_flagged():
     assert any("Conflicting observations" in note for note in answer.limitations)
 
 
-def test_real_sdk_protocol_uses_tools_and_typed_answer_without_live_claim(monkeypatch, tmp_path):
+@pytest.mark.parametrize("auth", ["key", "entra"])
+def test_real_sdk_protocol_uses_tools_and_typed_answer_without_live_claim(
+    auth, monkeypatch, tmp_path
+):
     import workshop_lab.research.agent as module
 
     requests = []
+    tokens = []
     real_client = httpx.AsyncClient
 
     def respond(request):
         payload = json.loads(request.content)
         requests.append(payload)
+        expected = "test-key" if auth == "key" else f"entra-token-{len(tokens)}"
+        assert request.headers["authorization"] == f"Bearer {expected}"
         assert str(request.url).endswith("/v1/chat/completions")
         assert payload["response_format"]["type"] == "json_schema"
         if not any(message["role"] == "tool" for message in payload["messages"]):
@@ -175,16 +181,62 @@ def test_real_sdk_protocol_uses_tools_and_typed_answer_without_live_claim(monkey
 
     monkeypatch.setattr(module.httpx, "AsyncClient", LocalClient)
     monkeypatch.setattr(module, "SourceRegistry", RegistryDouble)
-    monkeypatch.setenv("LLM_ENDPOINT", "https://llm.example/v1/")
     monkeypatch.setenv("LLM_MODEL", "test-model")
-    monkeypatch.setenv("LLM_API_KEY", "test-key")
+    if auth == "key":
+        monkeypatch.setenv("LLM_ENDPOINT", "https://llm.example/v1/")
+        monkeypatch.setenv("LLM_API_KEY", "test-key")
+        monkeypatch.delenv("LLM_AUTH", raising=False)
+    else:
+
+        async def token():
+            tokens.append(None)
+            return f"entra-token-{len(tokens)}"
+
+        monkeypatch.setenv("LLM_ENDPOINT", "https://demo.openai.azure.com/openai/v1/")
+        monkeypatch.setenv("LLM_AUTH", "entra")
+        monkeypatch.delenv("LLM_API_KEY", raising=False)
+        monkeypatch.setattr(module, "_TOKEN_PROVIDER", token)
     monkeypatch.chdir(tmp_path)
     result = asyncio.run(module.run_research("Research the weather.", tmp_path))
     assert len(requests) == 2
+    # The token is fetched once up front and then per request, so refreshed tokens are used.
+    assert len(tokens) == (0 if auth == "key" else 3)
     assert result.answer.evidence_ids == ["weather-test"]
     assert result.activity[0].tool == "search_source"
     assert len(result.trace_id) == 32 and int(result.trace_id, 16) > 0
     assert (tmp_path / "latest-run.json").exists()
+
+
+def test_entra_sign_in_failure_is_reported_without_fallback(monkeypatch, tmp_path):
+    from azure.core.exceptions import ClientAuthenticationError
+
+    import workshop_lab.research.agent as module
+
+    calls = []
+
+    class NoNetwork(httpx.AsyncClient):
+        def __init__(self, **kwargs):
+            def refuse(request):
+                calls.append(request)
+                raise AssertionError("no model call without a token")
+
+            super().__init__(transport=httpx.MockTransport(refuse), **kwargs)
+
+    async def token():
+        raise ClientAuthenticationError("no credential")
+
+    monkeypatch.setattr(module.httpx, "AsyncClient", NoNetwork)
+    monkeypatch.setattr(module, "SourceRegistry", RegistryDouble)
+    monkeypatch.setattr(module, "_TOKEN_PROVIDER", token)
+    monkeypatch.setenv("LLM_ENDPOINT", "https://demo.openai.azure.com/openai/v1/")
+    monkeypatch.setenv("LLM_MODEL", "test-model")
+    monkeypatch.setenv("LLM_AUTH", "entra")
+    monkeypatch.delenv("LLM_API_KEY", raising=False)
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(ResearchError, match="Entra ID sign-in"):
+        asyncio.run(module.run_research("Research the weather.", tmp_path))
+    assert calls == []
+    assert not (tmp_path / "latest-run.json").exists()
 
 
 def test_missing_model_configuration_does_not_fake_an_answer(monkeypatch, tmp_path):

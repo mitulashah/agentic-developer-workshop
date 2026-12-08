@@ -33,6 +33,17 @@ LLM_MODEL=your-deployment-name
 LLM_API_KEY=replace-with-your-key
 ```
 
+To sign in with Entra ID instead of a key (Azure OpenAI or Foundry endpoints
+only), remove `LLM_API_KEY`, set `LLM_AUTH=entra` and sign in with `az login`.
+Your account needs the **Azure AI User** (Foundry User) or **Cognitive Services
+OpenAI User** role on the resource.
+
+```dotenv
+LLM_ENDPOINT=https://your-resource.openai.azure.com/openai/v1/
+LLM_MODEL=your-deployment-name
+LLM_AUTH=entra
+```
+
 ```powershell
 python -m workshop_lab research preflight
 ```
@@ -43,7 +54,8 @@ incur charges.
 **Troubleshooting:** the endpoint must end in `/openai/v1/`. Do not use a Foundry
 project URL or add `chat/completions`. Check the deployment name, tool and
 structured output support, permissions and quota. Keep API keys in `.env`; never
-commit them.
+commit them. With `LLM_AUTH=entra`, an "Entra ID sign-in" error means `az login`
+is needed or the role assignment is missing (it can take a few minutes to apply).
 
 ## 3. Smoke test
 
@@ -140,20 +152,22 @@ registry, Log Analytics, Application Insights, a managed identity and one
 Container App per enabled lab. `azd env get-values` then includes
 `FOUNDRY_PROJECT_ENDPOINT`, `LLM_ENDPOINT` and a `*_UI_URL` for each enabled lab.
 
-### Set the research model key
+### Research model authentication
 
-For Lab 4, copy the key from the Foundry account (**Keys and Endpoint** in the
-Azure portal), then:
+By default the research UI calls the model with Entra ID: provisioning sets
+`LLM_AUTH=entra` and gives the apps managed identity the **Azure AI User** role on
+the Foundry account. To use a key instead, copy it from the Foundry account
+(**Keys and Endpoint** in the Azure portal), then:
 
 ```powershell
 azd env set LLM_API_KEY '<key>'
 azd provision apps
 ```
 
-Without a key, the research UI still shows sources, documents and evaluations,
-but agent actions are disabled. If the account has local authentication
-disabled, set `LLM_ENDPOINT_OVERRIDE` and `LLM_API_KEY` to another v1 endpoint
-that serves a `gpt-4.1-mini` deployment, then provision again.
+To use another v1 endpoint that serves a `gpt-4.1-mini` deployment, set
+`LLM_ENDPOINT_OVERRIDE` and either `LLM_API_KEY`, or grant the apps managed
+identity (`APPS_IDENTITY_CLIENT_ID`) a model-user role on that resource yourself,
+then provision again.
 
 ### Troubleshooting
 
