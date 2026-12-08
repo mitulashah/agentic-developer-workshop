@@ -1,10 +1,7 @@
 # Lab 8, optional: Power BI, Foundry IQ and a Foundry prompt agent
 
 This lab connects the finance app from Lab 7 to Microsoft services through
-configuration. Skip any part you don't have access to. The Excel source and the
-**Rules** narrative from Lab 7 keep working without Azure or Power BI.
-
-Three independent swaps are available:
+configuration. Skip any part you don't have access to.
 
 | Swap | Setting | Service |
 |---|---|---|
@@ -12,8 +9,7 @@ Three independent swaps are available:
 | Context | `KB_MCP_ENDPOINT` | A Foundry IQ knowledge base MCP endpoint (`knowledge_base_retrieve` tool) |
 | Narrative | `--reviewer foundry` or **Narrative: Foundry agent** | A Microsoft Foundry prompt agent named `finance-analyst` |
 
-Missing settings, failed sign-in or service errors stop the command with an
-error. Use only the fictional samples or data you are allowed to send to these
+Use only the fictional samples or data you are allowed to send to these
 services. Model, search and capacity use may incur charges.
 
 ## 1. Load the ledger from Power BI
@@ -61,8 +57,6 @@ python -m workshop_lab finance analyze summary --period 2026-Q2 --source power-b
   ledger columns. Column names such as `Finance[Amount]` are accepted.
 - HTTP 401 or 403 means the sign-in, tenant setting or model permission is
   missing.
-- To use the earlier Power BI MCP server instead, set `FABRIC_IQ_MCP_URL` to
-  `https://api.fabric.microsoft.com/v1/mcp/powerbi` and check its tool names.
 
 ## 2. Retrieve context from a Foundry IQ knowledge base
 
@@ -153,9 +147,7 @@ the agent's instructions need tightening.
 **Objective:** run the finance analysis app as a Container App with the
 `finance-analyst` prompt agent.
 **Prerequisites:** the [Azure deployment preparation](setup.md#optional-azure-deployment)
-with `DEPLOY_FINANCE=true`; the finance extra installed locally. To deploy only
-this lab, set `DEPLOY_RESEARCH` and `DEPLOY_CONTRACTS` to `false` before
-provisioning.
+with the Lab 8 switches; the finance extra installed locally.
 
 The deployed app reads the sample workbooks (`FINANCE_SOURCE=excel`). Its
 managed identity has **Azure AI User** on the Foundry account. Deploy the app,
@@ -169,7 +161,7 @@ azd env get-value FINANCE_UI_URL
 ```
 
 **Expected:** the hook prints the name and version of the `finance-analyst`
-agent (and `contract-comparison` unless `DEPLOY_CONTRACTS=false`). In the app at
+agent. In the app at
 `FINANCE_UI_URL`, the sample workbooks load, and **Narrative: Foundry agent**
 returns a narrative whose numbers match the figures it cites.
 
@@ -185,25 +177,6 @@ python -m workshop_lab finance evaluate --reviewer foundry --out artifacts\finan
 propagated yet; wait a few minutes. A UI that shows a placeholder page hasn't
 been deployed yet; run `azd deploy finance-ui`. When you're done with every
 deployed lab, run `azd down --purge`.
-
-## Settings
-
-| Setting | Default | Used by |
-|---|---|---|
-| `FINANCE_SOURCE` | `excel` | Ledger source: `excel` or `power-bi` |
-| `FINANCE_WORKBOOK` | packaged sample | Excel source |
-| `FINANCE_SHEET` | `Ledger` | Excel source |
-| `FABRIC_IQ_MCP_URL` | `https://fabriciq.svc.cloud.microsoft/v1/mcp/fabriciq` | Power BI source |
-| `POWERBI_SEMANTIC_MODEL_ID` | none | Power BI source |
-| `FINANCE_DAX_QUERY` | `SELECTCOLUMNS` over `'Finance'` | Power BI source |
-| `FINANCE_MCP_TOOL` | `ExecuteQuery` | Power BI source |
-| `FINANCE_MCP_ARGS` | none | Power BI source input overrides (JSON) |
-| `KB_MCP_ENDPOINT` | none | Foundry IQ context and agent tool |
-| `AZURE_SEARCH_API_KEY` | none | Foundry IQ context (development only) |
-| `FOUNDRY_PROJECT_ENDPOINT` | none | Prompt agent |
-| `FINANCE_AGENT_MODEL` | none | Prompt agent |
-| `FINANCE_AGENT_NAME` | `finance-analyst` | Prompt agent |
-| `FINANCE_KB_CONNECTION` | none | Prompt agent knowledge base tool |
 
 ## References
 

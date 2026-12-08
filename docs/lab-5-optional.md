@@ -6,16 +6,8 @@ Azure access in this lab. Lab 6 swaps in Azure extraction and a Microsoft
 Foundry prompt agent through configuration.
 
 The app reads two contracts, splits each into numbered sections, aligns sections
-by term (payment, termination, governing law and so on) and labels every term:
-
-| Status | Meaning |
-|---|---|
-| Equivalent | Same text, or wording differences with identical amounts, durations, dates and places. |
-| Different | An amount, duration, date, quantity, jurisdiction or index differs. |
-| Missing | The term appears in only one document. |
-| Needs review | Wording differs in ways rules cannot settle, such as an added or removed "not", "neither" or "except". |
-
-Every finding cites the section number and page in each document with the
+by term (payment, termination, governing law and so on) and labels every term
+**equivalent**, **different**, **missing** or **needs review**. Every finding cites the section number and page in each document with the
 quoted text. The sample contracts in `fixtures\contracts` are fictional.
 Results are a review aid, not legal advice.
 
@@ -31,8 +23,7 @@ python -m workshop_lab contracts compare fixtures\contracts\gas-supply-seller.md
 
 `workshop-contracts compare ...` is the same command.
 
-**Expected:** JSON with `reviewer: "rules"`, both documents (name, sha256,
-provider `local`, page count, sections) and 13 findings:
+**Expected:** a JSON report with 13 findings:
 
 - Different: payment terms (20 vs 25 days), termination (30 vs 60 days) and
   governing law (Texas vs New York).
@@ -89,8 +80,7 @@ python -m workshop_lab contracts compare artifacts\contracts\samples\gas-supply-
 ```
 
 **Expected:** the same statuses as step 1, with citations such as
-`gas-supply-buyer.pdf §6 p.2`. The generated PDFs are text PDFs written from the
-Markdown samples; they are not committed.
+`gas-supply-buyer.pdf §6 p.2`.
 
 **Troubleshooting:** `PDF extraction needs pypdf` means the `contracts` extra is
 not installed.
@@ -105,15 +95,7 @@ python -m workshop_lab contracts evaluate
 ```
 
 **Expected:** exit code 0 and a report at `artifacts\contracts\evaluation.json`
-with 4 of 4 cases passing. The cases live in `fixtures\contracts-evals.json`:
-
-| Case | Checks |
-|---|---|
-| `seller-vs-buyer` | Status for every term, extracted values for the different terms, citations with pages. |
-| `buyer-vs-seller` | The same pair with documents swapped. |
-| `seller-vs-renumbered` | Every term equivalent and no unexpected terms. |
-| `seller-vs-buyer-pdf` | The pair rendered to PDF and extracted again. |
-
+with 4 of 4 cases passing. The cases live in `fixtures\contracts-evals.json`.
 The app's **Evaluations** tab runs the same cases.
 
 **Exercise:** write a third sample contract that changes one value the rules

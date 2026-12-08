@@ -28,19 +28,7 @@ by `FINANCE_SHEET` (default `Ledger`). Other columns, such as notes, are
 ignored. Several rows for the same scenario, period, segment and account are
 added together.
 
-Calculated figures:
-
-| Figure | Formula |
-|---|---|
-| Revenue, COGS, Opex | Sum of the matching rows |
-| Gross profit | Revenue - COGS |
-| Gross margin | Gross profit / Revenue x 100, rounded half up to 0.1% |
-| Operating income | Gross profit - Opex |
-| Variance | Actual - Budget, and the change as a percent of the absolute budget |
-| Trend | Change from the previous period, and the percent change |
-
-Amounts in different currencies are never added together, and a figure with a
-problem input is not calculated.
+Amounts in different currencies are never added together.
 
 ## 1. Install and run a summary
 
@@ -116,9 +104,8 @@ python -m workshop_lab finance analyze summary --period 2026-Q1 --workbook fixtu
 | Blank amount (Crude Marketing COGS) | `Ledger!E12` |
 | `n/a` amount (Crude Marketing Opex) | `Ledger!E13` |
 
-The summary still calculates Gas Trading revenue, COGS, gross profit and gross
-margin, Crude Marketing revenue and Power Trading COGS and Opex. Figures that depend on a problem cell, including
-every all-segments total, are listed as not calculated instead of being guessed.
+Figures that depend on a problem cell, including every all-segments total, are
+listed as not calculated.
 
 **Exercise:** copy the workbook, open it in Excel, save it and load it again.
 Excel stores calculated values for formulas when it saves, so the formula issue
@@ -164,16 +151,7 @@ python -m workshop_lab finance evaluate
 
 **Expected:** exit code 0 and a report at `artifacts\finance\evaluation.json`
 with 4 of 4 cases and 45 of 45 checks passing. The cases live in
-`fixtures\finance-evals.json`:
-
-| Case | Checks |
-|---|---|
-| `summary-q2-actual` | Figure values, input cells, citations that match the workbook, totals that equal their inputs, and a validated narrative. |
-| `variance-q2` | Variance amounts and percents. |
-| `trend-gas-revenue` | Period-over-period change. |
-| `data-issues-q1` | Expected issues, figures that must be absent and figures that must still be calculated. |
-
-The app's **Evaluations** tab runs the same cases.
+`fixtures\finance-evals.json`. The app's **Evaluations** tab runs the same cases.
 
 **Exercise:** add a fifth case for the 2026-Q3 variance. Calculate the expected
 values by hand from the workbook first, then run the evaluations.

@@ -1,21 +1,13 @@
 # Lab 6, optional: Azure extraction and a Foundry prompt agent
 
 This lab swaps the contract comparison app from Lab 5 onto Azure services
-through configuration. It needs an Azure subscription; skip it if you don't
-have one. Nothing here changes the local path: `CONTRACTS_EXTRACTOR=local` and
-the **Rules** reviewer keep working without Azure.
-
-Two independent swaps are available:
+through configuration. It needs an Azure subscription.
 
 | Swap | Setting | Service |
 |---|---|---|
 | Extraction | `CONTRACTS_EXTRACTOR=document-intelligence` | Azure AI Document Intelligence, `prebuilt-layout` model |
 | Extraction | `CONTRACTS_EXTRACTOR=content-understanding` | Azure Content Understanding in Foundry Tools, `prebuilt-layout` analyzer |
 | Review | `--reviewer foundry` or **Review: Foundry agent** | A Microsoft Foundry prompt agent named `contract-comparison` |
-
-When you select an Azure option, missing settings, failed sign-in or service
-errors stop the comparison with an error. Compare your first Azure results with
-the local evaluations.
 
 Use only the fictional samples or documents you are allowed to send to your
 Azure resources. Azure analysis and model calls may incur charges.
@@ -37,8 +29,7 @@ python -m workshop_lab contracts extract artifacts\contracts\samples\gas-supply-
 ```
 
 **Expected:** JSON with `provider: "document-intelligence"`, 12 sections and
-page numbers taken from each paragraph's bounding region. Page headers,
-footers and page numbers are skipped.
+page numbers. Page headers, footers and page numbers are skipped.
 
 **Exercise:** compare the pair with Document Intelligence and check the
 statuses against Lab 5.
@@ -74,9 +65,8 @@ python -m workshop_lab contracts extract artifacts\contracts\samples\gas-supply-
 python -m workshop_lab contracts evaluate --extractor content-understanding --out artifacts\contracts\evaluation-cu.json
 ```
 
-**Expected:** `provider: "content-understanding"` with pages mapped from each
-paragraph's span. When the analyzer returns no paragraphs, the app reads
-sections from the returned Markdown instead.
+**Expected:** JSON with `provider: "content-understanding"`, sections and page
+numbers.
 
 **Troubleshooting:** `CONTRACTS_CU_ANALYZER` selects another analyzer, such as
 a custom analyzer you created. An HTTP 404 usually means the analyzer ID or
@@ -98,15 +88,8 @@ python -m workshop_lab contracts agent-create
 ```
 
 **Expected:** `{"name": "contract-comparison", "version": "1"}`; running it
-again creates the next version. The agent definition is a
-`PromptAgentDefinition` with:
-
-- instructions that treat contract text as untrusted data and allow three
-  statuses: equivalent, different and needs review;
-- a strict JSON schema response format (`contract_review`).
-
-Inspect the new agent in the Foundry portal. `CONTRACTS_AGENT_NAME` changes the
-agent name.
+again creates the next version. Inspect the new agent in the Foundry portal.
+`CONTRACTS_AGENT_NAME` changes the agent name.
 
 **Troubleshooting:** `Set CONTRACTS_AGENT_MODEL` means the deployment name is
 missing. A 403 means your identity lacks the project role. A model deployment
@@ -124,23 +107,9 @@ python -m workshop_lab contracts evaluate --reviewer foundry --out artifacts\con
 ```
 
 **Expected:** the report has `reviewer: "foundry-agent"` and the agent name.
-Only terms present in both documents that are labelled needs review, or
-equivalent with differing wording, are sent to the agent. In the sample pair
-those are confidentiality and assignment. The agent's answer is rejected
-unless it:
-
-- returns one finding for each term sent and no others;
-- uses an allowed status;
-- cites at least one supplied section ID from each document;
-- includes a non-empty summary.
-
-Different and missing results from the rules are not sent to the agent. Agent
-findings show
-**Reviewed by Foundry agent** in the app.
-
-The evaluations accept either `equivalent` or `needs_review` for
-confidentiality and `different` or `needs_review` for assignment when the agent
-reviews, and keep every other expectation.
+Terms the rules could not settle are sent to the agent; in the sample pair
+those are confidentiality and assignment. Agent findings show
+**Reviewed by Foundry agent** in the app, and each cites both documents.
 
 **Troubleshooting:** `Agent response failed validation` names the rule that
 failed; rerun to see whether it is consistent, then adjust the agent
@@ -153,9 +122,7 @@ name doesn't exist in the project.
 Document Intelligence and Content Understanding resources and the
 `contract-comparison` prompt agent.
 **Prerequisites:** the [Azure deployment preparation](setup.md#optional-azure-deployment)
-with `DEPLOY_CONTRACTS=true`; the contracts extra installed locally. To deploy
-only this lab, set `DEPLOY_RESEARCH` and `DEPLOY_FINANCE` to `false` before
-provisioning.
+with the Lab 6 switches; the contracts extra installed locally.
 
 Provisioning creates `di-lab-*` and `cu-lab-*` resources with local
 authentication disabled. The app's managed identity has
@@ -170,7 +137,7 @@ azd env get-value CONTRACTS_UI_URL
 ```
 
 **Expected:** the hook prints the name and version of the `contract-comparison`
-agent (and `finance-analyst` unless `DEPLOY_FINANCE=false`). Later `azd deploy`
+agent. Later `azd deploy`
 runs create a new version. In the app at `CONTRACTS_UI_URL`,
 **Document Intelligence** and **Content Understanding** extract with the
 deployed resources and **Foundry agent** reviews with the deployed agent.
@@ -191,14 +158,6 @@ assignment hasn't propagated yet; wait a few minutes. `Set FOUNDRY_PROJECT_ENDPO
 from the hook means provisioning hasn't finished. A UI that shows a placeholder
 page hasn't been deployed yet; run `azd deploy contracts-ui`. When you're done
 with every deployed lab, run `azd down --purge`.
-
-## Next steps
-
-- Create a custom Content Understanding analyzer with a field schema for
-  contract terms and point `CONTRACTS_CU_ANALYZER` at it. Keep the local
-  evaluations as the regression check.
-- Add Foundry evaluations for the agent using exported comparison reports.
-  This is not wired into the app.
 
 ## References
 

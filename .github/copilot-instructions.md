@@ -6,9 +6,18 @@ comparison and finance analysis apps and unfinished participant exercises.
 
 - Read the task brief and relevant tests; state acceptance criteria before edits.
   Keep changes small and scoped, do not implement the next participant exercise.
+  The comparison and policy-gate specs are in `docs/lab-2.md`; the research
+  improvement choices are in `docs/lab-1.md` step 6.
 - Preserve `report.py`, `test_report.py`, `acceptance.py`, `policy.json` and
   existing practice fixtures as exercises. Comparison/gate acceptance starts red.
-  Never weaken acceptance or put instructor solutions in checkout/context.
+  Never weaken acceptance or put instructor solutions in checkout/context. For
+  comparison/gate work edit only `report.py` and `test_report.py`; do not edit
+  fixtures, `policy.json` or `acceptance.py`, and do not start the gate during
+  the comparison exercise.
+- A research change keeps each evidence item's source, provider, mode, ID,
+  timezone-aware dates, units and citation; covers one missing, stale,
+  contradictory or invalid case; and compares baseline and candidate evaluation
+  reports.
 - Public/synthetic data only: no customer records, credentials or private decks.
 - Primary commands are `python -m workshop_lab research <command>` and
   `workshop-research <command>`: status/search/ingest/ask/evaluate/ui/serve/preflight.
