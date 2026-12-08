@@ -86,6 +86,22 @@ structured output support, permissions and quota. Keep API keys in `.env`; never
 commit them. With `LLM_AUTH=entra`, an "Entra ID sign-in" error means `az login`
 is needed or the role assignment is missing (it can take a few minutes to apply).
 
+### Model call errors
+
+When a model call fails, `ask`, the UI and live evaluations report the error
+type, the endpoint host and a fix. Keys and tokens are never shown, and no
+answer is produced or saved.
+
+| Error starts with | Meaning | Fix |
+| --- | --- | --- |
+| `Authentication failed: ... HTTP 401/403` | The endpoint or gateway rejected the key or token. | Check `LLM_API_KEY`, or set `LLM_API_KEY_HEADER` if the gateway expects another header. With Entra, assign **Azure AI User** on the model resource. |
+| `Authentication failed: Entra ID sign-in` | `DefaultAzureCredential` could not get a token. | Run `az login` (add `--tenant` if needed) or check the managed identity. |
+| `HTTP error: ... HTTP <code>` | The endpoint returned an error; a short response excerpt is shown. | 404: check the `/v1/` URL and `LLM_MODEL`. 429: wait or raise quota. 5xx: retry later or check the gateway. Redirects are not followed. |
+| `Network error: DNS lookup failure` | The host name could not be resolved. | Check the `LLM_ENDPOINT` host and your DNS, VPN or private endpoint. |
+| `Network error: TLS failure` | The certificate was rejected. | Check the endpoint certificate or proxy; set `SSL_CERT_FILE` for a corporate CA. |
+| `Network error: connection failure` or `timeout` | The endpoint is unreachable or didn't respond. | Check firewall, proxy and network access, then retry. |
+| `Unknown model inference failure` | Any other failure; the exception types are listed. | Run `python -m workshop_lab research preflight` and check the settings above. |
+
 ## 3. Smoke test
 
 ```powershell

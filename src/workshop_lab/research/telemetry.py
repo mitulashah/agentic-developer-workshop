@@ -58,6 +58,10 @@ def _redact(span: ReadableSpan) -> ReadableSpan:
             "research.source",
             {"research", "snowflake", "rightangle", "weather", "financials", "ercot"},
         ),
+        (
+            "research.inference.error_kind",
+            {"authentication", "http", "network", "unknown"},
+        ),
     ):
         value = (span.attributes or {}).get(key)
         if isinstance(value, str) and value in choices:

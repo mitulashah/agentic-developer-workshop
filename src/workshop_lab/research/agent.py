@@ -16,6 +16,7 @@ from pydantic import ValidationError
 
 from workshop_lab.settings import ConfigurationError, LiveSettings, entra_token_provider
 
+from .inference_errors import classify_inference_error
 from .models import (
     Evidence,
     ResearchAnswer,
@@ -342,17 +343,18 @@ async def run_research(
                     ),
                     timeout=120,
                 )
-        except _authentication_errors() as error:
+        except (
+            *_authentication_errors(),
+            TimeoutError,
+            ChatClientException,
+            OpenAIError,
+            httpx.HTTPError,
+        ) as error:
+            # Classify from the chained SDK exceptions; never substitute an offline answer.
+            failure = classify_inference_error(error, settings)
             span.set_attribute("research.inference.failed", True)
-            raise ResearchError(
-                f"Entra ID sign-in for the model failed ({type(error).__name__}); "
-                "run az login or check the managed identity and its Foundry role."
-            ) from error
-        except (TimeoutError, ChatClientException, OpenAIError, httpx.HTTPError) as error:
-            span.set_attribute("research.inference.failed", True)
-            raise ResearchError(
-                f"Real model inference failed ({type(error).__name__}); no offline fallback."
-            ) from error
+            span.set_attribute("research.inference.error_kind", failure.kind)
+            raise failure from error
         except ValidationError as error:
             raise ResearchError("The model response did not match ResearchAnswer.") from error
         if not isinstance(response.value, ResearchAnswer):
