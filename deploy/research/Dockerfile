@@ -3,8 +3,7 @@ FROM python:3.12-slim
 WORKDIR /app
 COPY pyproject.toml README.md LICENSE /app/
 COPY src /app/src
-COPY fixtures/research /app/fixtures/research
-COPY fixtures/research-evals.json /app/fixtures/research-evals.json
+COPY fixtures /app/fixtures
 
 RUN pip install --no-cache-dir -e ".[research,telemetry]" \
     "agent-framework-foundry-hosting==1.0.0b261112" \

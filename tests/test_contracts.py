@@ -292,6 +292,14 @@ def test_cli_compare_and_evaluate(tmp_path, capsys):
     assert (tmp_path / "pdfs" / "gas-supply-seller.pdf").read_bytes().startswith(b"%PDF-")
 
 
+def test_ui_sends_samples_to_azure_extractors_as_pdf():
+    assert ui.sample_document("gas-supply-seller.md", "local")[1] == "gas-supply-seller.md"
+    for extractor in ("document-intelligence", "content-understanding"):
+        data, name = ui.sample_document("gas-supply-seller.md", extractor)
+        assert name == "gas-supply-seller.pdf"
+        assert data.startswith(b"%PDF-")
+
+
 def test_ui_compares_sample_pair_and_shows_citations():
     app = AppTest.from_file(str(Path(ui.__file__)), default_timeout=20).run()
     assert not app.exception

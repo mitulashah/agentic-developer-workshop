@@ -12,6 +12,9 @@
     "deployResearch": { "value": "${DEPLOY_RESEARCH=true}" },
     "deployContracts": { "value": "${DEPLOY_CONTRACTS=true}" },
     "deployFinance": { "value": "${DEPLOY_FINANCE=true}" },
+    "researchUiExists": { "value": "${SERVICE_RESEARCH_UI_RESOURCE_EXISTS=false}" },
+    "contractsUiExists": { "value": "${SERVICE_CONTRACTS_UI_RESOURCE_EXISTS=false}" },
+    "financeUiExists": { "value": "${SERVICE_FINANCE_UI_RESOURCE_EXISTS=false}" },
     "principalId": { "value": "${AZURE_PRINCIPAL_ID}" },
     "principalType": { "value": "${AZURE_PRINCIPAL_TYPE=User}" }
   }

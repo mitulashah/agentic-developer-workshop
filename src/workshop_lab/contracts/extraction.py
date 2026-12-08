@@ -222,6 +222,7 @@ class DocumentIntelligenceExtractor:
 
     def _get_client(self):
         if self._client is None:
+            endpoint = _required("DOCUMENTINTELLIGENCE_ENDPOINT")
             try:
                 from azure.ai.documentintelligence import DocumentIntelligenceClient
             except ImportError as error:
@@ -229,7 +230,7 @@ class DocumentIntelligenceExtractor:
                     'Install the contracts extra: pip install -e ".[contracts]"'
                 ) from error
             self._client = DocumentIntelligenceClient(
-                endpoint=_required("DOCUMENTINTELLIGENCE_ENDPOINT"),
+                endpoint=endpoint,
                 credential=_credential("DOCUMENTINTELLIGENCE_KEY"),
             )
         return self._client
@@ -274,6 +275,7 @@ class ContentUnderstandingExtractor:
 
     def _get_client(self):
         if self._client is None:
+            endpoint = _required("CONTENTUNDERSTANDING_ENDPOINT")
             try:
                 from azure.ai.contentunderstanding import ContentUnderstandingClient
             except ImportError as error:
@@ -281,7 +283,7 @@ class ContentUnderstandingExtractor:
                     'Install the contracts extra: pip install -e ".[contracts]"'
                 ) from error
             self._client = ContentUnderstandingClient(
-                endpoint=_required("CONTENTUNDERSTANDING_ENDPOINT"),
+                endpoint=endpoint,
                 credential=_credential("CONTENTUNDERSTANDING_KEY"),
             )
         return self._client

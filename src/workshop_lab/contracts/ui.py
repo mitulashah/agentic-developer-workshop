@@ -10,6 +10,7 @@ from workshop_lab.contracts.compare import compare_documents
 from workshop_lab.contracts.evaluation import samples_dir
 from workshop_lab.contracts.extraction import get_extractor
 from workshop_lab.contracts.models import STATUSES, ComparisonReport, ContractError
+from workshop_lab.contracts.samples import markdown_to_pdf
 
 EXTRACTOR_LABELS = {
     "local": "Local",
@@ -83,12 +84,16 @@ def _inputs(extractor: str) -> tuple[tuple[bytes, str] | None, tuple[bytes, str]
             (b.getvalue(), b.name) if b else None,
         )
     pair = st.selectbox("Sample pair", list(SAMPLE_PAIRS), key="contracts_pair")
-    directory = samples_dir()
     a_name, b_name = SAMPLE_PAIRS[pair]
-    return (
-        ((directory / a_name).read_bytes(), a_name),
-        ((directory / b_name).read_bytes(), b_name),
-    )
+    return sample_document(a_name, extractor), sample_document(b_name, extractor)
+
+
+def sample_document(name: str, extractor: str) -> tuple[bytes, str]:
+    path = samples_dir() / name
+    data = path.read_bytes()
+    if extractor == "local":
+        return data, name
+    return markdown_to_pdf(data.decode("utf-8")), f"{path.stem}.pdf"
 
 
 def input_signature(

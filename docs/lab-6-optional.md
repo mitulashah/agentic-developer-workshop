@@ -146,9 +146,11 @@ deployed resources and **Foundry agent** reviews with the deployed agent.
 **Document Intelligence** extraction. The statuses should match Lab 5.
 
 To run the CLI from your machine against the deployed resources, with
-`AZURE_PRINCIPAL_ID` set during preparation:
+`AZURE_PRINCIPAL_ID` set during preparation. The deployed resource accepts only
+Entra ID sign-in, so clear any key from step 1:
 
 ```powershell
+Remove-Item Env:\DOCUMENTINTELLIGENCE_KEY -ErrorAction SilentlyContinue
 $env:DOCUMENTINTELLIGENCE_ENDPOINT = (azd env get-value DOCUMENTINTELLIGENCE_ENDPOINT)
 python -m workshop_lab contracts evaluate --extractor document-intelligence --out artifacts\contracts\evaluation-azure.json
 ```
