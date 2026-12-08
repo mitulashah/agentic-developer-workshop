@@ -54,7 +54,7 @@ python -m workshop_lab research search ercot "demand" --limit 3
 
 **Expected:** nonempty results identify source/provider/mode and cited observations.
 The `research` library starts empty until ingestion; its empty result is expected.
-No model credentials are needed for search. Queries select bounded connector
+No model credentials are needed for search. Queries select fixed connector
 templates or lexical research results, not arbitrary SQL or ETRM actions.
 **Exercise:** record one observation date, retrieval date, citation and unit per
 source. Flag stale or unmatched periods rather than presenting them as current.

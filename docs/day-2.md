@@ -1,4 +1,4 @@
-# Day 2: Copilot practice, then a bounded research improvement
+# Day 2: Copilot practice, then a small research improvement
 
 Day 2 is required: **270 working minutes** of Copilot development practice and
 **90 minutes** beginning the research build. Breaks/lunch do not count.
@@ -8,12 +8,12 @@ the [task briefs](task-briefs.md). You retain acceptance and review ownership.
 | Time | Activity | Observable output |
 |---|---|---|
 | 9:00–9:15 | Kickoff | Checkout, pair roles, scope and data boundary. |
-| 9:15–10:15 | Best practices | Bounded task, acceptance cases, context and review plan. |
+| 9:15–10:15 | Best practices | Small, well-scoped task, acceptance cases, context and review plan. |
 | 10:15–10:45 | Brief and repository guidance | Comparison plan and exact verification commands. |
 | 11:00–12:00 | Guided comparison lab | Reviewed per-case comparison implementation. |
 | 1:00–2:30 | Paired policy-gate lab | All gate reasons and boundary cases checked. |
 | 2:45–3:00 | Review | Preserved summary behavior and reviewed diff. |
-| 3:00–4:15 | Research build | One bounded improvement against Day 1 baseline. |
+| 3:00–4:15 | Research build | One small improvement against Day 1 baseline. |
 | 4:15–4:30 | Checkpoint | Tests, dependencies and first Day 3 action recorded. |
 
 Breaks: 10:45–11:00 and 2:30–2:45. Lunch: 12:00–1:00.
@@ -97,7 +97,7 @@ No instructor implementation belongs in the starter checkout.
 
 ## 4. Start the research improvement
 
-**Objective:** apply the same bounded, test-first method to the primary agent.
+**Objective:** apply the same small-scope, test-first method to the primary agent.
 **Prerequisites:** Day 1 baseline and agreed [research brief](task-briefs.md#research-change).
 
 ```powershell
@@ -108,7 +108,7 @@ python -m pytest
 
 **Expected:** baseline controls remain visible independently of live model access.
 **Exercise:** implement one approved improvement: PDF page-citation correctness,
-freshness/period explanation, unit-comparability or a bounded read-only query.
+freshness/period explanation, unit-comparability or a fixed-template read-only query.
 Add a focused failure case and preserve source swapping, explicit live failure
 and legacy compatibility. Save a checkpoint using the [handoff](handoff-template.md).
 **Troubleshooting:** do not expand into arbitrary SQL, private data, trading

@@ -30,7 +30,7 @@ python -m workshop_lab research evaluate --out artifacts\research\baseline.json
 ```
 
 **Expected:** source status exposes simulated/live mode and availability; search
-returns bounded evidence with provenance; local evaluation writes a report.
+returns a limited set of evidence with provenance; local evaluation writes a report.
 The research document library is empty until you ingest a document.
 Neither search nor local evaluation proves real inference.
 **Troubleshooting:** if activation is blocked, use
@@ -66,7 +66,7 @@ sent to your configured model and incur charges.
 | Day | Required outcome | Guide |
 |---|---|---|
 | 1 | Install, inspect source contracts, ingest a public PDF, compare SQL/ETRM and public evidence, observe one configured model call when available. | [Day 1](docs/day-1.md) |
-| 2 | 270 minutes of Copilot comparison/gate practice, then 90 minutes starting one bounded research improvement. | [Day 2](docs/day-2.md) |
+| 2 | 270 minutes of Copilot comparison/gate practice, then 90 minutes starting one small, well-scoped research improvement. | [Day 2](docs/day-2.md) |
 | 3, required | Complete the improvement, evaluate locally, inspect telemetry and run the feedback-to-human-approved improvement loop. | [Day 3](docs/day-3.md) |
 | 4, optional | Explore real Foundry SDK hosting; consider future IQ/cloud evaluation without making them blockers. | [Day 4](docs/day-4-optional.md) |
 
@@ -111,7 +111,7 @@ receipts are local research state. Tuning cases stay separate from evaluation.
   not make an old observation fresh.
 - Preserve source, provider, mode, evidence ID, units and citation. PDF page
   citations describe extracted text; image-only PDFs have no OCR in this lab.
-- Bounded SQL templates are not arbitrary SQL execution. RightAngle is a
+- Fixed SQL templates are not arbitrary SQL execution. RightAngle is a
   read-only adapter boundary, not a bundled production ETRM connection.
 - Do not equate MMBtu, MW, MWh, temperatures and financial dollars, invent density
   conversions, or infer causal trading signals from coincident observations.

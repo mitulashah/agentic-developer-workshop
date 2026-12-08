@@ -1,4 +1,4 @@
-"""Bounded, persistent lexical retrieval of locally supplied research documents."""
+"""Size-limited, persistent lexical retrieval of locally supplied research documents."""
 
 from __future__ import annotations
 
@@ -30,7 +30,7 @@ def search_terms(query: str) -> list[str]:
     )[:12]
 
 
-def bounded_limit(limit: int) -> int:
+def validated_limit(limit: int) -> int:
     if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 20:
         raise ResearchError("Search limit must be an integer between 1 and 20.")
     return limit
@@ -151,7 +151,7 @@ class DocumentIndex:
 
     def search(self, query: str, limit: int = 5) -> list[Evidence]:
         terms = search_terms(query)
-        bounded_limit(limit)
+        validated_limit(limit)
         if not terms:
             return []
         # Fixed SQL and bound LIKE patterns: document text cannot become SQL.

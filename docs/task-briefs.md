@@ -1,4 +1,4 @@
-# Task briefs: bounded changes with observable acceptance
+# Task briefs: small changes with observable acceptance
 
 Read the brief and relevant tests before editing; state acceptance criteria and
 review scope with Copilot. Keep instructor answers out of the participant checkout.
@@ -80,7 +80,7 @@ Choose **one**:
 - Correct a PDF page-citation/extraction edge case without claiming OCR.
 - Make a stale observation or mismatched reporting period explicit.
 - Preserve units and identify a non-comparable cross-source quantity.
-- Add one bounded read-only source template with synthetic positive/negative cases.
+- Add one fixed read-only source template with synthetic positive/negative cases.
 
 **Scope:** relevant research adapter/typed evidence/agent explanation, focused
 tests and one local evaluation case. No arbitrary SQL, source mutations, trading
@@ -101,7 +101,7 @@ python -m workshop_lab research evaluate --out artifacts\research\change-candida
    remain inspectable; observations are not relabelled current on retrieval.
 2. The selected positive case and a missing/stale/contradictory or invalid case
    are covered; empty retrieval does not become an invented factual answer.
-3. Queries remain bounded/read-only, and requested live mode fails explicitly
+3. Queries remain fixed-template and read-only, and requested live mode fails explicitly
    rather than substituting simulated evidence.
 4. Actual agent source-tool activity and valid citations support the answer.
    Config/inference failure cannot become deterministic success.

@@ -151,7 +151,7 @@ def test_sec_public_url_filing_evidence_and_user_agent(tmp_path, monkeypatch):
     assert fetch.call_args.args[1]["User-Agent"] == "Public Workshop contact@example.org"
 
 
-def test_rightangle_fixed_authenticated_bounded_readonly_adapter(tmp_path, monkeypatch):
+def test_rightangle_fixed_authenticated_limited_readonly_adapter(tmp_path, monkeypatch):
     monkeypatch.setenv("RESEARCH_RIGHTANGLE_MODE", "live")
     monkeypatch.setenv(
         "RESEARCH_RIGHTANGLE_ENDPOINT", "https://approved.example.org/research/positions"
@@ -182,7 +182,7 @@ def test_rightangle_fixed_authenticated_bounded_readonly_adapter(tmp_path, monke
         [status.model_dump() for status in registry.statuses()]
     )
     fetch.return_value = {"records": [{}, {}]}
-    with pytest.raises(ResearchError, match="bounded"):
+    with pytest.raises(ResearchError, match="more records than requested"):
         registry.search("rightangle", "gas", 1)
     assert not next(item for item in registry.statuses() if item.source == "rightangle").available
 
@@ -250,7 +250,7 @@ def test_query_and_limit_validation(tmp_path):
         registry.search("weather", "x" * 1001)
 
 
-def test_transport_is_get_bounded_and_disallows_redirects(monkeypatch):
+def test_transport_is_get_size_limited_and_disallows_redirects(monkeypatch):
     response = Mock()
     response.read.return_value = b'{"public": true}'
     response.__enter__ = Mock(return_value=response)

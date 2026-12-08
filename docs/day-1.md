@@ -24,7 +24,7 @@ reinterpret transport doubles as live inference.
 
 ## 2. Inspect SQL and ETRM evidence
 
-**Objective:** compare bounded source queries without allowing SQL generation.
+**Objective:** compare fixed-template source queries without allowing SQL generation.
 **Prerequisites:** simulated Snowflake and RightAngle modes.
 
 ```powershell
@@ -32,7 +32,7 @@ python -m workshop_lab research search snowflake "gas" --limit 3
 python -m workshop_lab research search rightangle "gas" --limit 3
 ```
 
-**Expected:** bounded synthetic evidence with source IDs, citations, dates and
+**Expected:** a limited set of synthetic evidence with source IDs, citations, dates and
 units. **Exercise:** compare location, commodity, period and quantities; explicitly
 identify anything that cannot be joined safely. Explain why a template-based
 connector cannot accept arbitrary SQL or book-changing commands.
@@ -95,7 +95,7 @@ one unsupported conclusion. Do not ask the agent to execute a trade.
 observed successful configured call, record **real inference: not run** and
 continue the source/control lab; don't fabricate an answer.
 
-## 6. Agree a bounded Day 2–3 build
+## 6. Agree a small, scoped Day 2–3 build
 
 **Objective:** choose one verifiable research improvement, not a new trading
 workflow. **Prerequisites:** completed source inventory and local baseline.
@@ -107,7 +107,7 @@ git --no-pager diff --stat
 
 **Expected:** saved baseline and an understood checkout diff.
 **Exercise:** use the [research change brief](task-briefs.md#research-change) to
-pick a page-citation, freshness, unit-comparability or bounded-template improvement.
+pick a page-citation, freshness, unit-comparability or fixed-template improvement.
 Agree scope, focused tests and a negative case before editing.
 **Troubleshooting:** don't solve the participant comparison/gate exercises early,
 rewrite fixtures or add operational writes. Day 4 hosting is optional and cannot

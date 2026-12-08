@@ -16,7 +16,7 @@ python -m workshop_lab research ask "Explain the gas position using research, we
 CLI / Streamlit / hosting adapter
   -> Microsoft Agent Framework agent + read-only function tools
   -> source registry
-     -> lexical PDF research | bounded Snowflake | RightAngle adapter
+     -> lexical PDF research | fixed-template Snowflake | RightAngle adapter
      -> public weather | financial disclosures | ERCOT
   -> typed evidence + tool activity
   -> structured answer + citations + limitations
@@ -39,7 +39,7 @@ evidence IDs, elapsed time and errors. Timestamps must include a timezone.
 | Source key | Default | Boundary |
 |---|---|---|
 | `research` | Empty local library until ingestion | Lexical PDF/TXT/Markdown retrieval; page citations; optional `pypdf`; no OCR. |
-| `snowflake` | Synthetic positions | Read-only bounded templates; optional Snowflake connector extra, account permissions required for live mode. |
+| `snowflake` | Synthetic positions | Read-only fixed query templates; optional Snowflake connector extra, account permissions required for live mode. |
 | `rightangle` | Synthetic ETRM evidence | Swappable read-only adapter; no bundled production vendor connection or mutation. |
 | `weather` | Dated synthetic weather | Public provider when explicitly configured; location, observation time and unit matter. |
 | `financials` | Synthetic disclosure evidence | Public financial/SEC context; filing period differs from retrieval date. |

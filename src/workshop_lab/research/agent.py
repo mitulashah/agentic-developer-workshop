@@ -66,7 +66,9 @@ class ResearchSession:
         from .telemetry import get_tracer
 
         if not 1 <= limit <= 10 or not query.strip() or len(query) > 2000:
-            raise ResearchError("Search requires a nonempty bounded query and limit 1-10.")
+            raise ResearchError(
+                "Search requires a nonempty query of at most 2,000 characters and limit 1-10."
+            )
         start = time.perf_counter()
         error = None
         items: list[Evidence] = []

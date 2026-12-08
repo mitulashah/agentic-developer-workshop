@@ -214,7 +214,9 @@ def main(argv: list[str] | None = None) -> int:
             if args.cycles is not None and args.cycles < 1:
                 raise ValueError("Use a positive cycle count.")
             if args.interval == 0 and args.cycles is None:
-                raise ValueError("Unbounded monitoring requires a positive polling interval.")
+                raise ValueError(
+                    "Monitoring without a cycle limit requires a positive polling interval."
+                )
             cycle = 0
             while args.cycles is None or cycle < args.cycles:
                 output, code = perform(args)
