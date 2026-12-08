@@ -1,0 +1,89 @@
+{
+  "version": "contracts-evals-v1",
+  "cases": [
+    {
+      "id": "seller-vs-buyer",
+      "a": "gas-supply-seller.md",
+      "b": "gas-supply-buyer.md",
+      "expected": {
+        "parties": "equivalent",
+        "term": "equivalent",
+        "quantity": "equivalent",
+        "delivery_point": "equivalent",
+        "price": "equivalent",
+        "payment": "different",
+        "termination": "different",
+        "force_majeure": "missing",
+        "credit_support": "missing",
+        "limitation_of_liability": "equivalent",
+        "confidentiality": "needs_review",
+        "assignment": "needs_review",
+        "governing_law": "different"
+      },
+      "agent_accepts": {
+        "confidentiality": ["equivalent", "needs_review"],
+        "assignment": ["different", "needs_review"]
+      },
+      "values": {
+        "payment": [["20 days"], ["25 days"]],
+        "termination": [["30 days"], ["60 days"]],
+        "governing_law": [["State of Texas"], ["State of New York"]]
+      }
+    },
+    {
+      "id": "buyer-vs-seller",
+      "a": "gas-supply-buyer.md",
+      "b": "gas-supply-seller.md",
+      "expected": {
+        "payment": "different",
+        "termination": "different",
+        "force_majeure": "missing",
+        "credit_support": "missing",
+        "governing_law": "different",
+        "price": "equivalent"
+      },
+      "agent_accepts": {
+        "confidentiality": ["equivalent", "needs_review"],
+        "assignment": ["different", "needs_review"]
+      }
+    },
+    {
+      "id": "seller-vs-renumbered",
+      "a": "gas-supply-seller.md",
+      "b": "gas-supply-seller-renumbered.md",
+      "expected": {
+        "parties": "equivalent",
+        "term": "equivalent",
+        "quantity": "equivalent",
+        "delivery_point": "equivalent",
+        "price": "equivalent",
+        "payment": "equivalent",
+        "termination": "equivalent",
+        "force_majeure": "equivalent",
+        "limitation_of_liability": "equivalent",
+        "confidentiality": "equivalent",
+        "assignment": "equivalent",
+        "governing_law": "equivalent"
+      },
+      "exact_terms": true
+    },
+    {
+      "id": "seller-vs-buyer-pdf",
+      "a": "gas-supply-seller.md",
+      "b": "gas-supply-buyer.md",
+      "as_pdf": true,
+      "expected": {
+        "payment": "different",
+        "termination": "different",
+        "force_majeure": "missing",
+        "credit_support": "missing",
+        "governing_law": "different",
+        "assignment": "needs_review"
+      },
+      "agent_accepts": {
+        "confidentiality": ["equivalent", "needs_review"],
+        "assignment": ["different", "needs_review"]
+      }
+    }
+  ]
+}

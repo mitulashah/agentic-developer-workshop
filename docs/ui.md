@@ -95,3 +95,10 @@ not the research UI. Do not use it as a required step in this lab.
 is unrelated to read-only research answers.
 **Troubleshooting:** preserve legacy controls, state and model configuration;
 never point research at legacy SQLite files. No visual-polishing work is required.
+
+## 5. Contract comparison app (optional)
+
+The contract comparison app from [Lab 5](lab-5-optional.md) is a separate
+Streamlit app: `python -m workshop_lab contracts ui` serves it on
+`http://127.0.0.1:8502`. It has **Compare** and **Evaluations** tabs and does
+not share state with the research UI.

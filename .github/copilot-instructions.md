@@ -13,6 +13,11 @@ preserved legacy nomination application and unfinished participant exercises.
 - Primary commands are `python -m workshop_lab research <command>` and
   `workshop-research <command>`: status/search/ingest/ask/evaluate/ui/serve/preflight.
   Preserve unchanged legacy commands.
+- Optional contract comparison lives in `workshop_lab.contracts`
+  (`python -m workshop_lab contracts <command>`), separate from research. Keep
+  Azure extractors and the Foundry reviewer configuration-selected with no local
+  fallback; the agent may refine only wording-level findings and its output is
+  validated. Keep `python -m workshop_lab contracts evaluate` passing.
 - Research state defaults to `artifacts/research`; do not reuse or delete legacy
   `position.sqlite`, `supply-trading.sqlite` or `lab.sqlite`.
 - Use real Microsoft Agent Framework native read-only source tools and structured
