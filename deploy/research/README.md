@@ -56,31 +56,26 @@ packaging files. Pass secrets at runtime; never copy `.env` into the image.
 
 ## Deploy to Foundry
 
-Follow the [Foundry Agent Framework deployment guide](https://learn.microsoft.com/azure/foundry/how-to/develop/framework-hosted-agents?pivots=programming-language-python),
-which generates `azure.yaml` (not the deprecated `agent.manifest.yaml`):
+The repository's `azure.yaml` already defines this agent as the
+`research-agent` service (`azure.ai.agent`, `kind: hosted`, Responses
+protocol `2.0.0`), built from this Dockerfile with the repository root as
+context. Follow [Lab 9](../../docs/lab-9-optional.md), or deploy only this agent:
 
 ```powershell
-# Azure Developer CLI >=1.23.0; existing authorized Foundry project/registry required.
 azd auth login
 azd ext install azure.ai.agents
-azd ai agent init
-# Review the generated configuration before provisioning resources.
-azd up
-azd ai agent show
-azd ai agent monitor
+azd env new research
+azd env set DEPLOY_CONTRACTS false
+azd env set DEPLOY_FINANCE false
+azd provision
+azd env set LLM_API_KEY '<key>'
+azd deploy research-agent
+azd ai agent show research-agent
 ```
 
-In `azure.yaml`, configure:
-
-- The `azure.ai.agent` service with `kind: hosted` and Responses protocol
-  version `2.0.0`.
-- This repository's Dockerfile with the repository root as build context.
-- Server-side settings `LLM_ENDPOINT`, `LLM_MODEL` and `LLM_API_KEY`.
-- `RESEARCH_HOST=0.0.0.0`, `PORT=8088` and `RESEARCH_STATE_DIR=/files/research`.
-
-Choose your own project, region, registry and identity. Grant downstream
-permissions to the agent's identity. Wait until the new agent version is active
-before calling it. Use only public or synthetic documents.
+The service passes `LLM_ENDPOINT`, `LLM_MODEL` and `LLM_API_KEY` from the azd
+environment, with `RESEARCH_HOST=0.0.0.0`, `PORT=8088` and
+`RESEARCH_STATE_DIR=/files/research`. Use only public or synthetic documents.
 
 ## Call the deployed agent
 
