@@ -53,7 +53,7 @@ def _redact(span: ReadableSpan) -> ReadableSpan:
         if type(value) is int and value >= 0:
             attributes[key] = value
     for key, choices in (
-        ("research.mode", {"live", "simulated", "control"}),
+        ("research.mode", {"live", "simulated", "mock", "control"}),
         (
             "research.source",
             {"research", "snowflake", "rightangle", "weather", "financials", "ercot"},

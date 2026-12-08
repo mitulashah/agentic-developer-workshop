@@ -8,7 +8,7 @@ add a contract comparison app and a finance analysis app.
 The sample data is synthetic. Every source runs in simulated mode by default;
 Weather, financials and Snowflake can be switched to a live connection through
 configuration, and RightAngle through a read-only service you provide; see
-[Lab 1, step 5](docs/lab-1.md#5-graduate-to-live-sources). Live ERCOT is not available.
+[Lab 1, step 5](docs/lab-1.md#5-graduate-to-live-sources). ERCOT uses a local mock of its public API until you add credentials.
 
 ## Prerequisites
 

@@ -10,10 +10,15 @@ Live configuration (all credentials remain server-side):
 * RIGHTANGLE: RESEARCH_RIGHTANGLE_ENDPOINT/TOKEN; customer-approved fixed
   read-only HTTPS GET adapter returning {"records": [evidence-like records]}.
   Approval and enterprise connectivity are the operator's responsibility.
-* ERCOT live intentionally remains unavailable until a documented,
-  credential-aware integration is supplied. It never returns fake live data.
+* ERCOT: RESEARCH_ERCOT_USERNAME/PASSWORD/SUBSCRIPTION_KEY for the ERCOT
+  Public API (optional SETTLEMENT_POINT), and/or RESEARCH_ERCOT_WEB_AGENT plus
+  FOUNDRY_PROJECT_ENDPOINT for cited ercot.com narrative search. ERCOT also
+  supports mode "mock": a local mock of the Public API. Live ERCOT falls back to
+  the mock when API credentials are absent or the API fails; that evidence is
+  always labeled mode "mock". See ercot.py.
 
-Each RESEARCH_<SOURCE>_MODE defaults to simulated. Live errors never fall back.
+Each RESEARCH_<SOURCE>_MODE defaults to simulated. Live errors never fall back to
+simulated data; only ERCOT falls back, to its visibly labeled mock API.
 """
 
 from __future__ import annotations
@@ -23,11 +28,13 @@ import json
 import os
 import re
 import sqlite3
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
+from . import ercot
 from .documents import DocumentIndex, search_terms, validated_limit
 from .models import Evidence, ResearchError, SourceStatus
 
@@ -75,8 +82,12 @@ class SourceRegistry:
         self.path = state_dir / "research.sqlite"
         # Snapshot configuration independently for each registry.
         self.config = {
-            key: value for key, value in os.environ.items() if key.startswith("RESEARCH_")
+            key: value
+            for key, value in os.environ.items()
+            if key.startswith("RESEARCH_") or key == "FOUNDRY_PROJECT_ENDPOINT"
         }
+        self._ercot_token: tuple[str, float] | None = None
+        self._ercot_fallback = ""
         self._modes = {
             source: self.config.get(f"RESEARCH_{source.upper()}_MODE", "simulated").strip().lower()
             for source in SOURCES
@@ -122,7 +133,7 @@ class SourceRegistry:
 
     def _configuration(self, source: str) -> tuple[bool, str]:
         mode = self._modes[source]
-        if mode not in {"simulated", "live"}:
+        if mode not in {"simulated", "live"} and not (source == "ercot" and mode == "mock"):
             return False, "Invalid mode; choose simulated or live."
         if source == "research":
             detail = (
@@ -138,10 +149,7 @@ class SourceRegistry:
         if mode == "simulated":
             return True, "Public synthetic fixtures; not live market or enterprise data."
         if source == "ercot":
-            return False, (
-                "Live ERCOT is unavailable: no documented credential-aware endpoint "
-                "is implemented. Configure simulated explicitly for workshop data."
-            )
+            return self._ercot_configuration()
         if source == "weather":
             try:
                 lat = float(self._setting(source, "LATITUDE"))
@@ -214,6 +222,62 @@ class SourceRegistry:
             return False, "Live Snowflake requires optional snowflake-connector-python."
         return True, "Configured read-only allowlist SELECT; enterprise connectivity not verified."
 
+    def _ercot_api_settings(self) -> tuple[str, str, str, str] | None:
+        values = [
+            self._setting("ercot", key) for key in ("USERNAME", "PASSWORD", "SUBSCRIPTION_KEY")
+        ]
+        if not any(values):
+            return None
+        point = self._setting("ercot", "SETTLEMENT_POINT") or ercot.DEFAULT_SETTLEMENT_POINT
+        if not all(values) or any("\n" in v or "\r" in v for v in values):
+            raise ResearchError("Live ERCOT API requires USERNAME, PASSWORD and SUBSCRIPTION_KEY.")
+        if not re.fullmatch(r"[A-Z0-9_]{1,40}", point):
+            raise ResearchError("ERCOT SETTLEMENT_POINT must be a settlement point name.")
+        return values[0], values[1], values[2], point
+
+    def _ercot_web_settings(self) -> tuple[str, str] | None:
+        agent = self._setting("ercot", "WEB_AGENT")
+        if not agent:
+            return None
+        endpoint = self.config.get("FOUNDRY_PROJECT_ENDPOINT", "").strip()
+        if not endpoint.startswith("https://"):
+            raise ResearchError("ercot.com search requires an https FOUNDRY_PROJECT_ENDPOINT.")
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,62}", agent):
+            raise ResearchError("RESEARCH_ERCOT_WEB_AGENT must be a Foundry agent name.")
+        if importlib.util.find_spec("azure.ai.projects") is None:
+            raise ResearchError('ercot.com search requires pip install -e ".[ercot-web]".')
+        return agent, endpoint
+
+    def _ercot_configuration(self) -> tuple[bool, str]:
+        if self._modes["ercot"] == "mock":
+            return True, "Mock ERCOT Public API with synthetic responses; not real market data."
+        try:
+            api = self._ercot_api_settings()
+            web = self._ercot_web_settings()
+        except (ResearchError, ModuleNotFoundError, ValueError) as error:
+            detail = str(error) if isinstance(error, ResearchError) else "ercot-web extra missing."
+            return False, detail
+        if self._ercot_fallback:
+            detail = self._ercot_fallback
+        elif api:
+            detail = f"ERCOT Public API prices at {api[3]} and system demand"
+        else:
+            detail = "API credentials not set; using the mock ERCOT Public API (mode mock)"
+        if web:
+            detail += " plus ercot.com narrative search (no market figures)"
+        return True, detail + "; live connectivity not yet verified."
+
+    def _ercot_status_mode(self) -> str:
+        mode = self._modes["ercot"]
+        if mode != "live":
+            return mode if mode == "mock" else "simulated"
+        try:
+            api = self._ercot_api_settings()
+            web = self._ercot_web_settings()
+        except (ResearchError, ModuleNotFoundError, ValueError):
+            return "live"
+        return "mock" if (not api or self._ercot_fallback) and not web else "live"
+
     def statuses(self) -> list[SourceStatus]:
         statuses = []
         for source in SOURCES:
@@ -224,7 +288,13 @@ class SourceRegistry:
                 SourceStatus(
                     source=source,
                     provider=_PROVIDERS[source],
-                    mode=self._modes[source] if self._modes[source] == "live" else "simulated",
+                    mode=(
+                        self._ercot_status_mode()
+                        if source == "ercot"
+                        else self._modes[source]
+                        if self._modes[source] == "live"
+                        else "simulated"
+                    ),
                     available=available,
                     detail=detail,
                 )
@@ -264,12 +334,13 @@ class SourceRegistry:
             self._failures[source] = detail
             raise ResearchError(detail) from None
 
-    def _evidence(self, source: str, row: dict, citation: str) -> Evidence:
+    def _evidence(self, source: str, row: dict, citation: str, mode: str = "") -> Evidence:
+        mode = mode or self._modes[source]
         return Evidence(
-            id=f"{source}:{self._modes[source]}:{row['id']}",
+            id=f"{source}:{mode}:{row['id']}",
             source=source,
-            provider=_PROVIDERS[source],
-            mode=self._modes[source],
+            provider="ERCOT Public API mock" if mode == "mock" else _PROVIDERS[source],
+            mode=mode,
             observed_at=_aware(row["observed_at"]),
             citation=citation,
             text=row["text"],
@@ -409,6 +480,52 @@ class SourceRegistry:
             # Only fixed endpoint citations, never remote-supplied arbitrary URLs.
             results.append(self._evidence("rightangle", row, endpoint + "#" + str(row["id"])))
         return results
+
+    def _live_ercot(self, query: str, terms: list[str], limit: int) -> list[Evidence]:
+        results = []
+        live = self._modes["ercot"] == "live"
+        api = self._ercot_api_settings() if live else None
+        snapshot = None
+        if api:
+            username, password, key, point = api
+            try:
+                if self._ercot_token is None or self._ercot_token[1] < time.monotonic():
+                    # ID tokens last one hour and cannot be refreshed; renew a little early.
+                    self._ercot_token = (
+                        ercot.token(username, password),
+                        time.monotonic() + 3300,
+                    )
+                headers = {
+                    "Ocp-Apim-Subscription-Key": key,
+                    "Authorization": "Bearer " + self._ercot_token[0],
+                }
+                snapshot = ercot.market_snapshot(_fetch_json, headers, point)
+                self._ercot_fallback = ""
+            except Exception as error:
+                # Never expose credentials or URLs; the fallback is labeled mock.
+                self._ercot_fallback = (
+                    f"ERCOT Public API unavailable ({type(error).__name__}); "
+                    "using the mock ERCOT Public API (mode mock)"
+                )
+        if snapshot is not None:
+            for row, url in snapshot:
+                results.append(self._evidence("ercot", row, f"{url}#{row['id']}", "live"))
+        else:
+            mock = ercot.MockApi.load()
+            point = (
+                api[3]
+                if api
+                else (self._setting("ercot", "SETTLEMENT_POINT") or ercot.DEFAULT_SETTLEMENT_POINT)
+            )
+            for row, url in ercot.market_snapshot(mock.fetch, mock.headers, point, mock.today):
+                citation = "mock://" + url.removeprefix("https://") + "#" + row["id"]
+                row = {**row, "text": "Mock ERCOT Public API response: " + row["text"]}
+                results.append(self._evidence("ercot", row, citation, "mock"))
+        web = self._ercot_web_settings() if live else None
+        if web and len(results) < limit:
+            for row in ercot.search_notices(query, web[0], web[1], limit - len(results)):
+                results.append(self._evidence("ercot", row, row["record"]["url"], "live"))
+        return results[:limit]
 
     def _live_snowflake(self, query: str, terms: list[str], limit: int) -> list[Evidence]:
         import snowflake.connector

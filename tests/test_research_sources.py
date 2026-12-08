@@ -45,12 +45,13 @@ def test_independent_defaults_synthetic_sql_and_no_legacy_state(tmp_path):
 def test_modes_config_failures_and_research_index(tmp_path, monkeypatch):
     monkeypatch.setenv("RESEARCH_WEATHER_MODE", "live")
     monkeypatch.setenv("RESEARCH_ERCOT_MODE", "live")
+    monkeypatch.setenv("RESEARCH_ERCOT_USERNAME", "only-a-username")
     monkeypatch.setenv("RESEARCH_SNOWFLAKE_MODE", "wrong")
     registry = SourceRegistry(tmp_path)
     statuses = {status.source: status for status in registry.statuses()}
     assert not statuses["weather"].available
     assert not statuses["ercot"].available
-    assert "credential-aware" in statuses["ercot"].detail
+    assert "SUBSCRIPTION_KEY" in statuses["ercot"].detail
     assert not statuses["snowflake"].available
     assert statuses["rightangle"].available
     with pytest.raises(ResearchError, match="LATITUDE"):

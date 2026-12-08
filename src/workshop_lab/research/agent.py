@@ -39,7 +39,9 @@ Return a ResearchAnswer with a concise analysis, exact evidence_ids actually ret
 and limitations. Cite evidence IDs inline as [id] beside factual claims.
 Distinguish source observation time from retrieval time, units, live from simulated,
 and forecasts/indicative data from realized observations. Do not describe synthetic
-fixtures as current market data. Surface unavailable, stale and contradictory evidence.
+fixtures as current market data. ERCOT evidence whose units are "not applicable" is a
+narrative ercot.com web result: use it only for context, never as a price, load or other
+market figure. Surface unavailable, stale and contradictory evidence.
 Never invent prices, units, density conversions, facts, correlations or causal certainty.
 Never execute SQL or trades, authorize, submit nominations, move money or recommend
 an executable transaction. This is research support, not financial advice.
@@ -168,6 +170,10 @@ def finalize_answer(
         if item.mode == "simulated":
             limitations.append(
                 f"{item.id}: simulated/local lab provider, not verified live market evidence."
+            )
+        if item.mode == "mock":
+            limitations.append(
+                f"{item.id}: mock ERCOT Public API response, not live market evidence."
             )
         if item.source == "research":
             limitations.append(

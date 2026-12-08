@@ -34,6 +34,7 @@ def parser() -> argparse.ArgumentParser:
         "rollback",
         "improvement-status",
         "improvement-export",
+        "create-ercot-web-agent",
     ):
         command = commands.add_parser(name)
         command.add_argument("--state-dir", type=Path, default=Path("artifacts") / "research")
@@ -150,6 +151,16 @@ def main(argv: list[str] | None = None) -> int:
                     item.model_dump() for item in SourceRegistry(args.state_dir).statuses()
                 ],
             }
+        elif args.command == "create-ercot-web-agent":
+            from . import ercot
+
+            result = ercot.create_web_agent(
+                endpoint=os.getenv("FOUNDRY_PROJECT_ENDPOINT", "").strip(),
+                name=ercot.web_agent_name(os.getenv("RESEARCH_ERCOT_WEB_AGENT", "")),
+                model=os.getenv("RESEARCH_ERCOT_WEB_MODEL", "").strip(),
+                connection=os.getenv("RESEARCH_ERCOT_WEB_CONNECTION", "").strip(),
+                instance=os.getenv("RESEARCH_ERCOT_WEB_INSTANCE", "").strip(),
+            )
         elif args.command == "ui":
             if not 1 <= args.port <= 65535:
                 raise ResearchError("--port must be 1-65535.")

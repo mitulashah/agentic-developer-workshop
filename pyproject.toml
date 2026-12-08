@@ -17,6 +17,7 @@ dependencies = [
   "python-dotenv>=1,<2",
   "opentelemetry-sdk>=1.39,<2",
   "pydantic>=2.12,<3",
+  "tzdata>=2024.1",
 ]
 
 [project.optional-dependencies]
@@ -33,6 +34,10 @@ hosted = [
   "azure-ai-agentserver-core==2.4.0b1",
   "azure-ai-agentserver-responses==2.5.0b1",
   "azure-ai-projects==2.11.0",
+]
+ercot-web = [
+  "azure-ai-projects==2.11.0",
+  "azure-identity>=1.19,<2",
 ]
 contracts = [
   "pypdf>=5,<7",

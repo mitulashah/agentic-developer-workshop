@@ -110,7 +110,9 @@ results assume it.
 Each source has its own switch. Set `RESEARCH_<SOURCE>_MODE=live` in `.env` and
 add that source's settings; values already set in your terminal take precedence
 over `.env`. A live source that is misconfigured or unreachable returns an
-error, never sample data. `research evaluate` always uses sample data, so your
+error, never sample data. ERCOT is the exception: it uses a local mock of the
+ERCOT Public API until you add credentials, and labels that evidence `mock`.
+`research evaluate` always uses sample data, so your
 Lab 1 baseline stays comparable.
 
 | Source | Live option |
@@ -120,7 +122,7 @@ Lab 1 baseline stays comparable.
 | `financials` | Built in: public SEC company facts for one company. |
 | `snowflake` | Built in: you provide a read-only user and one view. |
 | `rightangle` | You provide a read-only HTTPS service in front of RightAngle. |
-| `ercot` | Not available. Connecting ERCOT requires a new adapter in `src/workshop_lab/research/sources.py`. |
+| `ercot` | Built in: ERCOT Public API prices and demand, with a local mock until you add credentials. Optional ercot.com search through Foundry. |
 
 Only Snowflake has a built-in SQL connector. Any other database needs its own
 adapter in `src/workshop_lab/research/sources.py`, or it can sit behind the same kind of
@@ -266,6 +268,86 @@ IDs `rightangle:live:<id>` and citations `<endpoint>#<id>`.
 means the service rejected the call; check the token and the service logs.
 `fetch failed (KeyError)` means a record is missing a required field, and
 `invalid record` means `text` is over 10,000 characters.
+
+### ERCOT
+
+Start with the mock API. It answers the same requests as the ERCOT Public API
+with sample responses, so you can try live mode without an account:
+
+```powershell
+$env:RESEARCH_ERCOT_MODE = 'live'
+python -m workshop_lab research status
+python -m workshop_lab research search ercot "Texas power demand" --limit 2
+```
+
+**Expected:** `ercot` shows mode `mock` and `available: true`. The search
+returns a Houston hub price in `USD/MWh` and system demand in `MW`, with IDs
+`ercot:mock:...`, citations starting `mock://api.ercot.com/` and text starting
+`Mock ERCOT Public API response:`. Answers that use this evidence list it as
+mock data.
+
+To use the real API:
+
+1. Register at [ERCOT API Explorer](https://apiexplorer.ercot.com/), subscribe
+   to the public API product and copy your primary subscription key.
+2. Add to `.env`:
+
+   ```text
+   RESEARCH_ERCOT_MODE=live
+   RESEARCH_ERCOT_USERNAME=<API Explorer email>
+   RESEARCH_ERCOT_PASSWORD=<API Explorer password>
+   RESEARCH_ERCOT_SUBSCRIPTION_KEY=<primary key>
+   RESEARCH_ERCOT_SETTLEMENT_POINT=HB_HOUSTON
+   ```
+
+   The settlement point is optional and defaults to `HB_HOUSTON`. The agent
+   reads two reports: settlement point prices (NP6-905-CD) and system-wide
+   demand (NP6-235-CD), latest values from yesterday onward.
+3. Run the same `status` and `search` commands.
+
+**Expected:** mode `live`, IDs `ercot:live:...` and citations starting
+`https://api.ercot.com/api/public-reports/`.
+**Troubleshooting:** if `status` still shows `mock` with `ERCOT Public API
+unavailable (<error type>)`, sign-in or the request failed and the mock
+answered instead; check the username, password and subscription key. Setting
+only some of the three values makes ERCOT unavailable until you set all three.
+
+#### Optional: ercot.com news and notices
+
+The agent can also search ercot.com for market notices and reports through a
+Foundry agent with Grounding with Bing Custom Search. Search results are cited
+as narrative text and are never used as figures. Bing searches are billed
+separately and send queries outside the Azure compliance boundary, so check
+with your administrator first.
+
+1. In the Azure portal, create a **Grounding with Bing Custom Search** resource,
+   add a configuration (instance) whose allowed domain is `ercot.com`, and
+   connect the resource to your Foundry project. See
+   [Grounding with Bing tools](https://learn.microsoft.com/azure/foundry/agents/how-to/tools/bing-tools).
+2. Install the extra, then create the agent:
+
+   ```powershell
+   python -m pip install -e '.[ercot-web]'
+   $env:FOUNDRY_PROJECT_ENDPOINT = 'https://<resource>.services.ai.azure.com/api/projects/<project>'
+   $env:RESEARCH_ERCOT_WEB_MODEL = '<model deployment>'
+   $env:RESEARCH_ERCOT_WEB_CONNECTION = '<Bing Custom Search connection name>'
+   $env:RESEARCH_ERCOT_WEB_INSTANCE = '<configuration name>'
+   python -m workshop_lab research create-ercot-web-agent
+   ```
+
+3. Set `RESEARCH_ERCOT_WEB_AGENT=ercot-web-search` (the agent name printed by
+   the previous command) and `RESEARCH_ERCOT_MODE=live`, then search:
+
+   ```powershell
+   python -m workshop_lab research search ercot "winter weather notice" --limit 5
+   ```
+
+**Expected:** after the price and demand results, ercot.com pages with
+citations starting `https://www.ercot.com/` (or another ercot.com address) and
+units `not applicable`.
+**Troubleshooting:** no ercot.com results usually means the Bing configuration
+does not allow `ercot.com`; sign in with `az login` if the agent call is
+refused.
 
 When you finish, set each mode back to `simulated` before repeating lab steps.
 The Azure deployment in Lab 4 uses sample data for every source.
