@@ -84,7 +84,7 @@ mandatory. Persona labels or loopback binding are not production authentication.
 Research defaults to `artifacts\research` and may write local indexes, reports
 and traces. It does not open legacy state as research state and does not mutate
 operational sources. OTel records allowlisted metadata, not prompts, document
-text, keys or raw exceptions. See [Day 3](day-3.md) for inspection and [Day 4](day-4-optional.md)
+text, keys or raw exceptions. See [Lab 3](lab-3.md) for inspection and [Lab 4](lab-4-optional.md)
 for hosting; cloud deployment is not implied by local SDK use.
 The custom Foundry bridge requires SDK response storage (`store=true`) and keeps
 SDK state under the research state's `host-sdk` directory by default. This is
@@ -106,7 +106,7 @@ human approval; rollback is also explicit. Neither operation edits source code o
 operational systems. Tuning cases are not held-out evaluation evidence. Exported
 versioned runs/traces, feedback, cases and comparisons form a future Foundry
 Optimizer seam, **not an implemented Optimizer integration**. See
-[Day 3](day-3.md#5-close-the-continuous-improvement-loop).
+[Lab 3](lab-3.md#5-close-the-continuous-improvement-loop).
 
 ## Compatibility, not a second research action
 

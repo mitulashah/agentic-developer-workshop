@@ -1,6 +1,6 @@
-# Day 1: build an evidence-first research baseline
+# Lab 1: build an evidence-first research baseline
 
-Day 1 is required. Finish with a source inventory, page-citation inspection,
+Lab 1 is required. Finish with a source inventory, page-citation inspection,
 cross-source question and reproducible local baseline. Follow [setup](setup.md)
 before starting; never introduce customer records or private decks.
 
@@ -12,7 +12,7 @@ before starting; never introduce customer records or private decks.
 ```powershell
 python -m workshop_lab research status --state-dir artifacts\research
 python -m workshop_lab research preflight
-python -m workshop_lab research evaluate --out artifacts\research\day1.json
+python -m workshop_lab research evaluate --out artifacts\research\lab1.json
 ```
 
 **Expected:** simulated source inventory and a local evaluation report.
@@ -95,13 +95,13 @@ one unsupported conclusion. Do not ask the agent to execute a trade.
 observed successful configured call, record **real inference: not run** and
 continue the source/control lab; don't fabricate an answer.
 
-## 6. Agree a small, scoped Day 2–3 build
+## 6. Agree a small, scoped Lab 2–3 build
 
 **Objective:** choose one verifiable research improvement, not a new trading
 workflow. **Prerequisites:** completed source inventory and local baseline.
 
 ```powershell
-python -m workshop_lab research evaluate --out artifacts\research\day1-baseline.json
+python -m workshop_lab research evaluate --out artifacts\research\lab1-baseline.json
 git --no-pager diff --stat
 ```
 
@@ -110,5 +110,5 @@ git --no-pager diff --stat
 pick a page-citation, freshness, unit-comparability or fixed-template improvement.
 Agree scope, focused tests and a negative case before editing.
 **Troubleshooting:** don't solve the participant comparison/gate exercises early,
-rewrite fixtures or add operational writes. Day 4 hosting is optional and cannot
-be a prerequisite for completing Days 1–3.
+rewrite fixtures or add operational writes. Lab 4 hosting is optional and cannot
+be a prerequisite for completing Labs 1–3.

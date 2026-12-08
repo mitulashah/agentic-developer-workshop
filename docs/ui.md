@@ -55,7 +55,7 @@ there is no OCR. Unsupported or unavailable source results must remain visible.
 
 **Objective:** keep feedback and promotion tied to explicit evidence and a human
 decision. **Prerequisites:** a persisted research run; model credentials only for
-real comparison. Follow the full [Day 3 loop](day-3.md#5-close-the-continuous-improvement-loop).
+real comparison. Follow the full [Lab 3 loop](lab-3.md#5-close-the-continuous-improvement-loop).
 
 ```powershell
 python -m workshop_lab research improvement-status

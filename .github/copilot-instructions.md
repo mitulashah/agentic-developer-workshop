@@ -53,7 +53,7 @@ preserved legacy nomination application and unfinished participant exercises.
   disables agent actions only; source inspection remains useful. No CSS work needed.
 - Real Foundry hosting uses the actual SDK path with checked dependency
   compatibility. Local serving is not Azure deployment. Future IQ/cloud evaluation
-  is optional and cannot block required Days 1–3.
+  is optional and cannot block required Labs 1–3.
   The custom bridge uses `history_source="agent"` and SDK-required `store=true`;
   retained SDK responses are separate from content-free telemetry. Default
   `AGENTSERVER_STATE_ROOT` stays under research state in `host-sdk`, not home.

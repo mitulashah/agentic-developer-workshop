@@ -6,7 +6,7 @@ credentials or private evidence to the public checkout.
 ## 1. Verified slice
 
 **Objective:** distinguish completed behavior from planned work.
-**Prerequisites:** reviewed Day 3 diff and results.
+**Prerequisites:** reviewed Lab 3 diff and results.
 Describe the question, sources, small improvement and negative case. Label each
 step: simulated source, deterministic control, protocol smoke/double, genuine
 model inference or Azure-deployed verification.
@@ -82,4 +82,4 @@ retention, quotas, availability and analytical validation.
 List unresolved source access, model grounding, date/unit comparability, SDK
 compatibility and deployment gaps. Future Foundry IQ/cloud evaluation is optional,
 not a prerequisite or an already implemented capability. Record owners/dates only
-when agreed; keep required Days 1–3 independent of optional Day 4.
+when agreed; keep required Labs 1–3 independent of optional Lab 4.
