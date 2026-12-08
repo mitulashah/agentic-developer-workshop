@@ -1,14 +1,16 @@
 # Lab 4, optional: hosting and deeper evaluation
 
-This lab is wholly optional. Labs 1–3 must be complete without Azure access.
-The goal is a real Microsoft Foundry SDK hosting path, not a claim that a local
-HTTP server or test double has already been deployed.
+In this optional lab you serve the research agent through the Microsoft Foundry
+hosting SDK, deploy it as a Foundry hosted agent, call it from a client and
+evaluate it against your local baseline.
 
-## 1. Inspect hosting readiness locally
+**Prerequisites:** Labs 1 to 3 complete. Steps 2 and 3 need an Azure subscription.
 
-**Objective:** distinguish SDK availability from protocol and deployed readiness.
-**Prerequisites:** completed local lab; approved model settings for inference;
-the compatible optional hosting bridge.
+## 1. Serve the agent locally with the hosting SDK
+
+**Objective:** run the research agent behind the Foundry hosting SDK server on
+your machine.
+**Prerequisites:** model settings configured in `.env`.
 
 ```powershell
 python -m pip install -e '.[hosted]'
@@ -16,20 +18,14 @@ python -m workshop_lab research preflight
 python -m workshop_lab research serve --state-dir artifacts\research
 ```
 
-**Expected:** `workshop_lab.research.hosting` adapts the validated
-`research.agent.run_research` backend through the real
-`agent_framework_foundry_hosting.ResponsesHostServer` SDK. The bridge pin is
-`agent-framework-foundry-hosting==1.0.0b261112`, compatible with core 1.26.0.
-Default binding is `127.0.0.1`, SDK port `8088`. `RESEARCH_HOST` controls binding;
-the CLI forwards the selected state directory through `RESEARCH_STATE_DIR`.
-No source-tool or citation validation is bypassed by hosting.
+**Expected:** `workshop_lab.research.hosting` wraps the research agent in
+`agent_framework_foundry_hosting.ResponsesHostServer`. The SDK is pinned to
+`agent-framework-foundry-hosting==1.0.0b261112`, which works with Agent Framework
+core 1.26.0. The server listens on `127.0.0.1:8088`; set `RESEARCH_HOST` to change
+the bind address. The CLI passes the state directory through `RESEARCH_STATE_DIR`.
 
-**Exercise:** inspect the module and SDK contract; verify only SDK health/readiness
-first. Then, with real model configuration, send a synthetic Responses-protocol
-request according to the SDK's documented request shape. The bridge returns a
-validated complete research result, not token-by-token model streaming.
-
-In a second PowerShell terminal:
+**Exercise:** in a second PowerShell terminal, check readiness and send a
+question:
 
 ```powershell
 Invoke-RestMethod http://127.0.0.1:8088/readiness
@@ -37,61 +33,49 @@ $body = @{input='Compare synthetic Gulf gas supply and demand'; stream=$false; s
 Invoke-RestMethod -Uri http://127.0.0.1:8088/responses -Method Post -ContentType application/json -Body $body
 ```
 
-**Expected:** readiness tests the SDK server; the POST needs real model settings
-and must fail explicitly if inference/configuration fails. A readiness response
-alone is protocol smoke, not a successful research answer.
-The supported custom-agent bridge uses `history_source="agent"` and requires
-`store=true`; the SDK rejects `store=false` because it cannot enforce the wrapped
-agent's internal storage behavior. The research callback processes the latest
-user question, while SDK response persistence is a separate retained artifact.
-`AGENTSERVER_STATE_ROOT` defaults to `<research-state-dir>\host-sdk`, not home
-storage. Use only public/synthetic content and review SDK retention separately
-from content-free research telemetry.
+**Expected:** readiness returns success, and the POST returns one complete,
+cited research result (no token streaming). If model settings are missing, the
+POST returns an error. Requests must use `store=true`; the SDK rejects
+`store=false`. The SDK stores responses under `<research-state-dir>\host-sdk`
+(`AGENTSERVER_STATE_ROOT`). Use only public or synthetic questions.
+
+You can also start the server directly. Stop the CLI server first so the port
+is free:
 
 ```powershell
 $env:RESEARCH_STATE_DIR = 'artifacts\research'
 python -m workshop_lab.research.hosting
 ```
 
-This is the equivalent standalone entry point; don't start it while the CLI
-server is still occupying the port. Hosted **Responses protocol** is a transport
-contract; the research model still uses the pinned **Chat Completions** adapter.
-**Troubleshooting:** the Foundry hosting SDK can constrain Agent Framework
-versions; do not downgrade the core lab silently. A plain ASGI/HTTP fallback,
-successful import or protocol smoke is not Azure-deployed verification.
+The server speaks the Responses protocol to clients; the agent still calls the
+model through the Chat Completions API.
+**Troubleshooting:** if installing `.[hosted]` tries to change the Agent Framework
+core version, stop and check the pinned versions rather than downgrading.
 
-## 2. Deploy through the real SDK path
+## 2. Deploy as a Foundry hosted agent
 
-**Objective:** run the same read-only research backend as a Foundry-hosted agent.
-**Prerequisites:** Azure subscription/project with hosted-agent support, approved
-region/model, identity and permissions, container/registry access, secrets and
-cost/retention review. Follow the finalized SDK instructions below, not generic
-`az` commands guessed from a different Foundry generation. Follow the repository's
-[deployment guide](../deploy/research/README.md) and the current
+**Objective:** run the same research agent as a Foundry hosted agent.
+**Prerequisites:** an Azure subscription and Foundry project with hosted-agent
+support, an approved region and model, permissions to create resources, container
+registry access and an agreed cost and retention plan. Read the
+[deployment guide](../deploy/research/README.md) and the
 [Foundry hosted-agent migration guide](https://learn.microsoft.com/azure/foundry/agents/how-to/migrate-hosted-agent-preview).
-The retired `azure-ai-agentserver-agentframework` adapter and container protocol
-1.0.0 are not the path for this lab. Current deployment uses protocol **2.0.0**,
-dedicated agent identity and a dedicated agent endpoint.
+Deployment uses hosted-agent protocol **2.0.0**, a dedicated agent identity and a
+dedicated agent endpoint.
 
-Deployment packages the research code and real SDK server; the model's Chat
-Completions endpoint remains distinct from the Foundry project/agent endpoints.
-Source credentials stay server-side and default modes remain simulated until
-explicitly enabled. Use `RESEARCH_HOST=0.0.0.0` only inside the protected deployment
-container, not to publish the local unauthenticated lab to your network.
-
-From the repository root, with Docker installed:
+Build and run the container locally first, from the repository root with Docker
+installed:
 
 ```powershell
 docker build --platform linux/amd64 -f deploy\research\Dockerfile -t research-agent:local .
 docker run --rm -p127.0.0.1:8088:8088 --env-file .env research-agent:local
 ```
 
-**Expected locally:** the image runs the actual SDK server on port 8088.
-The runtime `.env` is not baked into the image. Stop your local server before
-starting the container on the same port. Container startup alone does not prove
-inference.
+**Expected:** the container serves the SDK server on port 8088. `.env` is passed
+at run time and is not copied into the image. Stop any local server on port 8088
+before starting the container.
 
-Use Azure Developer CLI 1.23+ and the current Foundry agents extension:
+Install Azure Developer CLI 1.23 or later and the Foundry agents extension:
 
 ```powershell
 azd auth login
@@ -99,13 +83,14 @@ azd ext install azure.ai.agents
 azd ai agent init
 ```
 
-**Exercise before deployment:** review the generated `azure.yaml` with your
-deployment owner. Use a hosted `azure.ai.agent` service, Responses protocol
-`2.0.0`, repository-root build context and `deploy/research/Dockerfile`. Select an
-authorized project/registry; configure runtime `LLM_ENDPOINT`, `LLM_MODEL`,
-`LLM_API_KEY` securely, not as committed manifest literals. In the container use
-`RESEARCH_HOST=0.0.0.0`, `PORT=8088`, `RESEARCH_STATE_DIR=/files/research`.
-Review agent identity permissions and source modes before creating resources.
+**Exercise:** review the generated `azure.yaml` with your deployment owner. It
+should define an `azure.ai.agent` service using Responses protocol `2.0.0`, the
+repository root as build context and `deploy/research/Dockerfile`. Set
+`LLM_ENDPOINT`, `LLM_MODEL` and `LLM_API_KEY` as secure runtime settings, not as
+values in the manifest. Set `RESEARCH_HOST=0.0.0.0`, `PORT=8088` and
+`RESEARCH_STATE_DIR=/files/research` for the container. Use `0.0.0.0` only in the
+deployed container, never for your local server. Review the agent identity's
+permissions and source modes before creating resources.
 
 ```powershell
 azd up
@@ -113,23 +98,18 @@ azd ai agent show
 azd ai agent monitor
 ```
 
-**Expected:** only a successfully created/running hosted agent plus an observed
-authenticated request and response establishes deployed verification.
-**Exercise:** send one synthetic question, inspect cited source/tool activity,
-trace correlation and missing-source behavior, then record resource and cost
-cleanup responsibilities.
-**Troubleshooting:** SDK import success, local serving and simulated HTTP tests
-prove different layers. If deployment is unavailable or compatibility fails,
-record the exact blocker and **Azure-deployed verification: not run**.
+**Expected:** the hosted agent is running and answers an authenticated request.
+**Exercise:** send one synthetic question and check citations, source activity,
+trace IDs and missing-source handling. Note who will clean up the resources.
+**Troubleshooting:** check the `azd` output and agent logs. Record any blocker in
+your handoff.
 
-Deployment and authenticated client configuration are described in the linked
-deployment guide. `FOUNDRY_PROJECT_ENDPOINT` and `FOUNDRY_AGENT_NAME` configure
-the hosted client, not the research model. Its real Projects SDK binds
-`get_openai_client(agent_name=...)` to the dedicated agent endpoint. Do not route a
-hosted invocation through the model inference endpoint.
+### Call the hosted agent from Python
 
-With the verified deployment name and project endpoint, invoke the implemented
-client (these placeholder identifiers must be replaced with your resources):
+`FOUNDRY_PROJECT_ENDPOINT` and `FOUNDRY_AGENT_NAME` configure the client, not the
+research model. The client calls `get_openai_client(agent_name=...)` from the
+Projects SDK, which targets the agent endpoint. Replace the placeholders with
+your project endpoint and agent name:
 
 ```powershell
 python -m pip install 'azure-ai-projects==2.11.0' azure-identity
@@ -138,47 +118,45 @@ $env:FOUNDRY_AGENT_NAME = 'your-deployed-research-agent'
 python -c "import json; from workshop_lab.research.hosted_client import ask_hosted; print(json.dumps(ask_hosted('Compare synthetic Gulf gas supply and demand with citations and limitations.'), indent=2))"
 ```
 
-**Expected:** authenticated SDK response validates as a `ResearchResult`; a
-malformed response or service failure is explicit, with no local fallback.
-The implemented client uses the SDK-required `store=true`; do not assume hosted
-responses are ephemeral merely because telemetry excludes message contents.
-**Troubleshooting:** verify deployment/agent status, identity permissions, project
-endpoint and runtime model settings separately. This credential-dependent step
-is **not run** until its actual request succeeds.
+**Expected:** the command prints a validated research result. A malformed
+response or service error raises an error. The client sends `store=true`, so
+the hosted service retains responses.
+**Troubleshooting:** check the agent status, identity permissions, project
+endpoint and runtime model settings one at a time.
 
-## 3. Evaluate a deployed slice without overstating quality
+## 3. Evaluate the deployed agent
 
-**Objective:** compare model and source behavior against the local baseline.
-**Prerequisites:** verified live model or actual deployed agent; public inputs.
+**Objective:** compare live and deployed behavior with your local baseline.
+**Prerequisites:** a configured model or a deployed agent; public inputs.
 
 ```powershell
 python -m workshop_lab research evaluate --live --out artifacts\research\lab4-live.json
 ```
 
-**Expected:** this command evaluates the application's configured inference path;
-it is not automatically a cloud evaluation job or proof of the deployed endpoint.
-**Exercise:** evaluate actual deployed requests separately using their supported
-SDK protocol; compare citations, source coverage, freshness, units, failure
-handling, latency and costs. Include negative cases, not only fluent answers.
-**Troubleshooting:** preserve failures and source-mode labels. No credentials
-means not run. A local gate cannot certify production safety or trading accuracy.
+**Expected:** this command evaluates the model configured in your local
+environment; it does not call the deployed agent.
+**Exercise:** send the same cases to the deployed agent with `ask_hosted` and
+compare citations, source coverage, freshness, units, failure handling, latency
+and cost. Include negative cases.
+**Troubleshooting:** keep failed cases and source-mode labels in the report. If
+credentials are missing, skip this step and note it.
 
-## 4. Future Foundry IQ and cloud evaluation
+## 4. Plan Foundry IQ and cloud evaluation
 
-**Objective:** identify a useful next experiment without making it a blocker.
-**Prerequisites:** completed required lab and a separately agreed scope.
+**Objective:** plan a next experiment with Foundry IQ retrieval or cloud
+evaluation.
+**Prerequisites:** the required labs complete and an agreed scope.
 
 ```powershell
 python -m workshop_lab research status
 python -m workshop_lab research evaluate --out artifacts\research\future-baseline.json
 ```
 
-**Expected:** existing local baseline remains reproducible.
-**Exercise:** propose replacing lexical retrieval with a permission-aware Foundry
-IQ/knowledge retrieval adapter, preserving citations, source dates, units and
-explicit unavailability. Separately plan cloud evaluation datasets, evaluator
-versions, grounding/source checks, access, retention and budget.
-**Troubleshooting:** neither IQ nor cloud evaluation is bundled merely because
-it is discussed here. Availability, SDK/service versions and permissions need
-verification. No invented CLI subcommand, migration requirement or credential-
-dependent success claim belongs in the required lab.
+**Expected:** these commands record a local baseline to compare against. The lab
+does not include Foundry IQ retrieval or cloud evaluation.
+**Exercise:** design a permission-aware Foundry IQ retrieval source that keeps
+citations, source dates, units and clear unavailable-source errors. Separately
+plan cloud evaluation datasets, evaluator versions, grounding checks, access,
+retention and budget.
+**Troubleshooting:** confirm service availability, SDK versions and permissions
+in your subscription before committing to the plan.

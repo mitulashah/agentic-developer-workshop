@@ -1,21 +1,16 @@
 # Trading Analytics & Research lab
 
-Build and inspect a **read-only research agent** for a fictional energy trading
-desk. Ask how weather, market disclosures, ERCOT observations and operational
-positions relate; inspect the evidence before trusting the answer.
+Build a research agent for a fictional energy trading desk. The agent answers
+questions across research PDFs, Snowflake, RightAngle, weather, company
+financials and ERCOT, and cites the evidence behind every answer. Optional labs
+add a contract comparison app and a finance analysis app.
 
-**The model is real; the default sources are synthetic.** Microsoft Agent
-Framework calls your configured v1 Chat Completions endpoint. PDF research,
-Snowflake, RightAngle, weather, financials and ERCOT adapters are independently
-swappable. Explicit live mode must fail honestly when unavailable, never quietly
-substitute demo evidence. There is no trade execution, nomination submission,
-ETRM write or money movement in this research application.
+The sample data is synthetic. Each source runs in simulated mode by default and
+can be switched to a live connection through configuration.
 
 ## Start here
 
-**Objective:** install the lab and inspect source availability without needing
-model credentials. **Prerequisites:** Git, Python 3.11–3.14 (3.12 recommended),
-PowerShell and permission to install packages.
+**Prerequisites:** Git, Python 3.11 to 3.14 (3.12 recommended) and PowerShell.
 
 ```powershell
 git clone https://github.com/mitulashah/agentic-developer-workshop.git
@@ -29,25 +24,21 @@ python -m workshop_lab research search snowflake "gas" --limit 3
 python -m workshop_lab research evaluate --out artifacts\research\baseline.json
 ```
 
-**Expected:** source status exposes simulated/live mode and availability; search
-returns a limited set of evidence with provenance; local evaluation writes a report.
-The research document library is empty until you ingest a document.
-Neither search nor local evaluation proves real inference.
-**Troubleshooting:** if activation is blocked, use
-`.\.venv\Scripts\python.exe` for each Python command. Missing PDF support requires
-the `research` extra. See [setup](docs/setup.md) for model configuration, live
-sources and dependency-lock caveats.
+**Expected:** `status` lists each source with its mode and availability,
+`search` returns cited evidence, and `evaluate` writes a report. The document
+library is empty until you ingest a PDF.
 
-For a genuine agent call, edit `.env` locally:
+**Troubleshooting:** if activation is blocked, run
+`.\.venv\Scripts\python.exe` in place of `python`. See [setup](docs/setup.md)
+for model configuration and live sources.
+
+To ask the agent questions, add your model endpoint to `.env`:
 
 ```dotenv
-LLM_ENDPOINT=https://your-approved-endpoint.example/v1/
+LLM_ENDPOINT=https://your-resource.openai.azure.com/openai/v1/
 LLM_MODEL=your-model-or-deployment
 LLM_API_KEY=replace-with-your-key
 ```
-
-The endpoint must support function tools and structured output. Keep keys
-server-side; a Foundry project URL is not this inference endpoint.
 
 ```powershell
 python -m workshop_lab research preflight
@@ -55,36 +46,33 @@ python -m workshop_lab research ask "Compare Gulf gas position evidence with wea
 python -m workshop_lab research ui
 ```
 
-**Expected:** a successful ask returns an answer, cited evidence, source/tool
-activity and limitations. Missing configuration or failed inference is an error,
-not an offline answer. The UI is local; follow the URL printed by the launcher.
-Use only public or synthetic content: questions and retrieved evidence may be
-sent to your configured model and incur charges.
+**Expected:** `ask` returns an answer with citations, the tools the agent used
+and any limitations. `ui` opens the research app in your browser. Model calls
+may incur charges.
 
-## Follow the guided lab
+## Labs
 
 The full lab runs 2.5 days. Work through the labs in order.
 
-| Lab | Required outcome | Guide |
+| Lab | What you do | Guide |
 |---|---|---|
-| 1 | Install, inspect source contracts, ingest a public PDF, compare SQL/ETRM and public evidence, observe one configured model call when available. | [Lab 1](docs/lab-1.md) |
-| 2 | Copilot comparison/gate practice, then start one small, well-scoped research improvement. | [Lab 2](docs/lab-2.md) |
-| 3, required | Complete the improvement, evaluate locally, inspect telemetry and run the feedback-to-human-approved improvement loop. | [Lab 3](docs/lab-3.md) |
-| 4, optional | Explore real Foundry SDK hosting; consider future IQ/cloud evaluation without making them blockers. | [Lab 4](docs/lab-4-optional.md) |
-| 5, optional | Run the two-document contract comparison app and its local evaluations. | [Lab 5](docs/lab-5-optional.md) |
-| 6, optional | Swap in Azure Document Intelligence or Content Understanding extraction and a Foundry prompt agent reviewer. | [Lab 6](docs/lab-6-optional.md) |
-| 7, optional | Run the finance analysis app over Excel workbooks, trace every figure to its cells and run its local evaluations. | [Lab 7](docs/lab-7-optional.md) |
-| 8, optional | Swap in a Power BI semantic model through the Fabric IQ MCP server, Foundry IQ context and a Foundry prompt agent narrative. | [Lab 8](docs/lab-8-optional.md) |
+| 1 | Install, inspect sources, ingest a PDF, compare SQL/ETRM and public evidence, ask a cross-source question. | [Lab 1](docs/lab-1.md) |
+| 2 | Practice Copilot-assisted changes, then start a research improvement. | [Lab 2](docs/lab-2.md) |
+| 3 | Finish the improvement, evaluate it, inspect telemetry and run the feedback improvement loop. | [Lab 3](docs/lab-3.md) |
+| 4, optional | Host the research agent with the Foundry hosting SDK. | [Lab 4](docs/lab-4-optional.md) |
+| 5, optional | Compare two contracts clause by clause and run local evaluations. | [Lab 5](docs/lab-5-optional.md) |
+| 6, optional | Use Azure Document Intelligence or Content Understanding and a Foundry prompt agent reviewer. | [Lab 6](docs/lab-6-optional.md) |
+| 7, optional | Analyze Excel finance workbooks and trace every figure to its cells. | [Lab 7](docs/lab-7-optional.md) |
+| 8, optional | Use a Power BI semantic model through Fabric IQ MCP, Foundry IQ context and a Foundry prompt agent. | [Lab 8](docs/lab-8-optional.md) |
 
-Each guide includes objectives, prerequisites, commands, observable outcomes and
-troubleshooting. See also [architecture](docs/architecture.md),
-[task briefs](docs/task-briefs.md), [UI](docs/ui.md) and
+Reference: [setup](docs/setup.md), [architecture](docs/architecture.md),
+[UI](docs/ui.md), [task briefs](docs/task-briefs.md) and
 [handoff template](docs/handoff-template.md).
 
-## Commands and state
+## Commands
 
-`python -m workshop_lab research <command>` and `workshop-research <command>`
-address the same application:
+Research agent, `python -m workshop_lab research <command>` or
+`workshop-research <command>`:
 
 ```text
 status [--state-dir PATH]
@@ -97,62 +85,27 @@ serve [--state-dir PATH]
 preflight
 ```
 
-The guided [improvement loop](docs/lab-3.md#5-close-the-continuous-improvement-loop)
-also provides `feedback`, `curate`, `candidate`, `compare`, `promote`, `rollback`,
-`improvement-status` and `improvement-export`. Candidate comparison needs genuine
-inference over frozen identical evidence; promotion is an explicit human decision,
-not autonomous self-editing or permission to trade.
+The [improvement loop](docs/lab-3.md#5-close-the-continuous-improvement-loop)
+adds `feedback`, `curate`, `candidate`, `compare`, `promote`, `rollback`,
+`improvement-status` and `improvement-export`.
 
-The optional contract comparison app (Labs 5 and 6) is a separate application:
-`python -m workshop_lab contracts <command>` or `workshop-contracts <command>`
-with `extract`, `compare`, `evaluate`, `agent-create`, `sample-pdfs` and `ui`.
-Install it with `pip install -e ".[contracts]"`; its state defaults to
-`artifacts\contracts`.
+Contract comparison (Labs 5 and 6), `python -m workshop_lab contracts <command>`
+or `workshop-contracts <command>`: `extract`, `compare`, `evaluate`,
+`agent-create`, `sample-pdfs` and `ui`. Install with
+`pip install -e ".[contracts]"`.
 
-The optional finance analysis app (Labs 7 and 8) is also separate:
-`python -m workshop_lab finance <command>` or `workshop-finance <command>`
-with `load`, `analyze`, `context`, `evaluate`, `agent-create`,
-`sample-workbooks` and `ui`. Install it with `pip install -e ".[finance]"`; its
-state defaults to `artifacts\finance`.
+Finance analysis (Labs 7 and 8), `python -m workshop_lab finance <command>` or
+`workshop-finance <command>`: `load`, `analyze`, `context`, `evaluate`,
+`agent-create`, `sample-workbooks` and `ui`. Install with
+`pip install -e ".[finance]"`.
 
-Default research state is **`artifacts\research`**, separate from legacy
-`position.sqlite`, `supply-trading.sqlite` and `lab.sqlite`. Local ingestion,
-indexes, evaluation reports and telemetry are allowed research artifacts;
-read-only means no operational-system mutations, not no local files.
-Completed runs, feedback, curated cases, candidate versions and comparison
-receipts are local research state. Tuning cases stay separate from evaluation.
-
-## Evidence, not trading advice
-
-- Demo records are synthetic, dated examples, not current market evidence.
-  Inspect observation and retrieval timestamps separately; retrieval today does
-  not make an old observation fresh.
-- Preserve source, provider, mode, evidence ID, units and citation. PDF page
-  citations describe extracted text; image-only PDFs have no OCR in this lab.
-- Fixed SQL templates are not arbitrary SQL execution. RightAngle is a
-  read-only adapter boundary, not a bundled production ETRM connection.
-- Do not equate MMBtu, MW, MWh, temperatures and financial dollars, invent density
-  conversions, or infer causal trading signals from coincident observations.
-- Protocol smoke tests and doubles verify plumbing. Local deterministic evals
-  verify controls. Real inference and Azure-deployed verification require
-  separate observed calls; neither has been established merely by these docs.
-
-## Preserved participant and legacy work
-
-`report.py`, `test_report.py`, `acceptance.py`, `policy.json` and existing practice
-fixtures remain unfinished comparison/gate exercises. Their acceptance starts
-**red by design**. Do not weaken checks or add instructor solutions. Generic
-practice reports are not research model-quality measurements.
-
-The earlier Supply & Trading Position Exception application and its commands
-remain compatibility material, not this lab's primary scenario. Preserve its
-approval, atomicity, access, clock and recovery controls and its distinct state.
-Research neither invokes its submission path nor replaces those controls.
+Local state is stored under `artifacts\research`, `artifacts\contracts` and
+`artifacts\finance`.
 
 ## References and license
 
-Original workshop material is [MIT licensed](LICENSE); dependencies and public
-source documents retain their own licenses. Do not redistribute private decks.
+Workshop material is [MIT licensed](LICENSE); dependencies and public source
+documents keep their own licenses.
 
 - [Microsoft Agent Framework](https://github.com/microsoft/agent-framework)
 - [Agent function tools](https://learn.microsoft.com/agent-framework/agents/tools/function-tools?pivots=programming-language-python)

@@ -1,13 +1,15 @@
 # Lab 3: verify, evaluate and hand over
 
-Lab 3 is required. Complete the small research improvement and show what was
-actually verified. Prerequisites: Lab 2 checkpoint, agreed scope and public/
-synthetic inputs. Azure hosting and future IQ/evaluation are not blockers.
+In this lab you finish one improvement to the research agent, evaluate it,
+inspect its telemetry, run the improvement loop and hand the work over.
+
+**Prerequisites:** Lab 2 complete, an agreed scope and public or synthetic inputs.
+Azure access is not needed.
 
 ## 1. Finish one improvement
 
-**Objective:** satisfy the research brief without broadening the system.
-**Prerequisites:** baseline report and focused acceptance case.
+**Objective:** complete the change described in your research brief.
+**Prerequisites:** the baseline report and a focused acceptance case from Lab 2.
 
 ```powershell
 python -m workshop_lab research status
@@ -16,41 +18,39 @@ python -m pytest
 git --no-pager diff --stat
 ```
 
-**Expected:** original controls pass and the new negative/edge case is covered.
-**Exercise:** demonstrate before/after behavior for the agreed slice and inspect
-the diff, not only a test total.
-**Troubleshooting:** narrow failures to changed behavior; don't remove assertions,
-rewrite practice fixtures or use deterministic text as a fallback for inference.
+**Expected:** existing tests pass and your new edge case is covered.
+**Exercise:** show the behavior before and after your change and read the diff,
+not only the test count.
+**Troubleshooting:** narrow failures to the behavior you changed. Fix the code
+rather than removing assertions or editing practice fixtures.
 
-## 2. Evaluate locally, then optionally against the real model
+## 2. Evaluate locally, then against the real model
 
-**Objective:** separate control regressions from live answer quality.
-**Prerequisites:** local evaluation installed; real model configured only for live.
+**Objective:** check control cases locally, then check live answer quality.
+**Prerequisites:** the lab installed locally; model settings configured for the
+live run.
 
 ```powershell
 python -m workshop_lab research evaluate --out artifacts\research\lab3-local.json
 python -m workshop_lab research evaluate --live --out artifacts\research\lab3-live.json
 ```
 
-**Expected:** local report records deterministic cases; the live run attempts
-genuine inference and records/surfaces failures. The built-in report is
-`artifacts\research\research-evaluation.json`; `--out` also writes your named copy.
-Schema/scoring version 1.0 covers source-mode labels, citation grounding,
-stale/future evidence, unavailable live ERCOT, document injection, read-only SQL
-and PDF provenance. Control doubles test data/SQL boundaries, not semantic model
-resistance to prompt injection. **Exercise:** review per-case
-results, grounding, source usage, refusals, missing evidence, dates and units.
-Use the report format actually emitted; don't assume it is interchangeable with
-the deliberately unfinished `report.py` exercise schema.
-**Troubleshooting:** if credentials/endpoint are unavailable, omit the live run
-and record **not run**. Local PASS, protocol smoke and doubles do not prove model
-quality, current market accuracy or deployed reliability.
+**Expected:** the local run scores the built-in cases; the live run calls the
+model and reports any failures. Results are written to
+`artifacts\research\research-evaluation.json` and to the file named by `--out`.
+The cases cover source-mode labels, citation grounding, stale or future evidence,
+unavailable live ERCOT, document injection, read-only SQL and PDF provenance.
+**Exercise:** review per-case results, grounding, source usage, refusals, missing
+evidence, dates and units.
+**Troubleshooting:** if the model endpoint or credentials are unavailable, skip
+the live run and note it in your handoff.
 
-## 3. Inspect telemetry without exporting content
+## 3. Inspect telemetry
 
-**Objective:** correlate latency/source activity while keeping data out of spans.
-**Prerequisites:** completed local ask/evaluation; optional telemetry extra for
-external export. Default traces are local research artifacts.
+**Objective:** follow latency and source activity through traces that contain
+no prompt or evidence content.
+**Prerequisites:** a completed local ask or evaluation. Install the telemetry
+extra only for external export.
 
 ```powershell
 Get-Content artifacts\research\research-traces.jsonl -Tail 5
@@ -58,17 +58,15 @@ python -m workshop_lab research ask "Summarize gas evidence with citations and l
 Get-Content artifacts\research\research-traces.jsonl -Tail 5
 ```
 
-**Expected:** emitted research activity/trace artifacts expose correlation and
-allowlisted operational metadata, not raw questions, evidence text or credentials.
-`research-traces.jsonl` schema 1.0 includes trace/span/parent IDs, duration, status,
-allowlisted names and source/mode/count attributes. Raw events and exception
-descriptions are excluded.
-**Exercise:** connect the result's trace ID to tool/source timing and inspect the
-actual fields. Check failure paths as well as successful calls.
-**Troubleshooting:** no artifact is not a successful export. Inspect configuration
-and errors. Do not turn on raw prompt/document capture to fix observability.
+**Expected:** each line in `research-traces.jsonl` has trace, span and parent IDs,
+duration, status, operation names and source, mode and count attributes. Questions,
+evidence text, credentials and exception messages are not recorded.
+**Exercise:** match the answer's trace ID to its tool and source timings. Check a
+failing call as well as a successful one.
+**Troubleshooting:** if no trace lines appear, check configuration and error
+output. Do not enable prompt or document capture to debug.
 
-For an already running approved OTLP HTTP collector:
+To export to a running OTLP HTTP collector:
 
 ```powershell
 python -m pip install -e '.[telemetry]'
@@ -77,17 +75,17 @@ python -m workshop_lab research evaluate --out artifacts\research\otel-check.jso
 Remove-Item Env:\OTEL_EXPORTER_OTLP_ENDPOINT
 ```
 
-**Expected:** only when the configured exporter/collector is available can its
-receipt be verified. Application Insights uses a server-side
-`APPLICATIONINSIGHTS_CONNECTION_STRING`; do not commit it.
-**Exercise:** compare local trace IDs with collector records.
-**Troubleshooting:** package installation is not collector provisioning, and a
-successful local evaluation alone does not prove remote telemetry delivery.
+**Expected:** the collector receives spans with the same trace IDs as the local
+file. To export to Application Insights instead, set
+`APPLICATIONINSIGHTS_CONNECTION_STRING` on the server; do not commit it.
+**Exercise:** compare local trace IDs with the collector's records.
+**Troubleshooting:** installing the extra does not start a collector. Confirm the
+collector is listening on the endpoint before running the evaluation.
 
-## 4. Run relevant checks and review compatibility
+## 4. Run the full checks
 
-**Objective:** preserve both the research application and untouched exercises/
-legacy behavior. **Prerequisites:** focused tests completed.
+**Objective:** confirm the whole project still passes.
+**Prerequisites:** focused tests passing.
 
 ```powershell
 python -m unittest -v
@@ -95,29 +93,26 @@ python -m pytest
 python -m ruff check .
 python -m ruff format --check .
 python -m workshop_lab research evaluate --out artifacts\research\final-local.json
-python -m workshop_lab evaluate
 git --no-pager diff --check
 git --no-pager diff
 ```
 
-**Expected:** reviewed results for each applicable check; the final command before
-git is the separate legacy control evaluation, not research model quality.
-**Exercise:** verify no research artifacts reuse legacy SQLite state and no
-research tool can mutate Snowflake/ETRM or invoke nomination submission.
-**Troubleshooting:** run comparison/gate acceptance only for the stage you
-implemented; unfinished starter stages remain red intentionally. Do not mask
-baseline failures or make cloud credentials a local-test dependency.
+**Expected:** every check passes and the diff contains only your intended change.
+**Exercise:** confirm that no research tool can write to Snowflake or the ETRM
+system.
+**Troubleshooting:** run `python acceptance.py --stage compare` or
+`--stage gate` only for the stage you implemented; stages you did not build fail.
+Local tests must not require cloud credentials.
 
 ## 5. Close the continuous improvement loop
 
-**Objective:** turn a specific reviewed research error into a reproducible,
-human-controlled improvement—not autonomous self-editing.
-**Prerequisites:** a persisted successful research run in
-`artifacts\research\runs\<trace_id>.json`, inspectable evidence and an agreed
-expected answer. Real model configuration is required for candidate comparison,
-not for recording feedback or inspecting local improvement state.
+**Objective:** turn a reviewed research error into a tested, human-approved
+improvement.
+**Prerequisites:** a saved research run in
+`artifacts\research\runs\<trace_id>.json`, its evidence and an agreed expected
+answer. Model settings are needed for `compare`, not for feedback or status.
 
-Start from an actual trace and copy IDs returned by each command:
+Start from a real trace and copy the IDs each command returns:
 
 ```powershell
 python -m workshop_lab research improvement-status
@@ -127,23 +122,20 @@ python -m workshop_lab research candidate "citation-review" --guidance "Cite eve
 python -m workshop_lab research compare "<candidate-id>"
 ```
 
-**Expected:** feedback binds an existing run; curation creates a versioned case
-with explicit checks; the candidate records configuration, not code changes.
-Comparison makes genuine baseline/candidate model calls over a **frozen identical
-evidence corpus** and produces a persisted comparison ID. Source changes between calls
-must not become an improvement claim.
+**Expected:** `feedback` attaches to an existing run, `curate` creates a versioned
+evaluation case, `candidate` records a new guidance and retrieval configuration,
+and `compare` runs the baseline and candidate against the same frozen evidence and
+returns a comparison ID.
 
-**Exercise:** use a real reviewed defect, not the example's assumed missing
-citation. Choose one supported category: `wrong_source`, `missing_citation`,
-`stale_data`, `calculation_error`, `other`. Repeat `--expected-id`, `--require`
-or `--forbid` to add checks. Curate separate tuning cases using `--split tuning`;
-do not train/tune on cases then call them independent held-out evaluation.
-Only the latest curated review of each feedback item participates; tuning is
-excluded from evaluation. Expected behavior is a human annotation, not automatic
-proof of correctness. Simple citation/required/forbidden-term checks and grounding
-do not establish factual or calculation accuracy; inspect those separately.
+**Exercise:** use a defect you actually found. Categories are `wrong_source`,
+`missing_citation`, `stale_data`, `calculation_error` and `other`. Repeat
+`--expected-id`, `--require` or `--forbid` to add checks. Use `--split tuning`
+for cases you tune against; only `evaluation` cases are scored, and only the
+latest curation of each feedback item counts. Check facts and calculations
+yourself, since the automatic checks only cover citations and required or
+forbidden terms.
 
-Only after inspecting a qualifying no-regression real-model comparison:
+After the comparison shows no regression, promote the candidate:
 
 ```powershell
 python -m workshop_lab research promote "<candidate-id>" --comparison "<comparison-id>" --actor "workshop-reviewer" --approve
@@ -151,27 +143,24 @@ python -m workshop_lab research improvement-status
 python -m workshop_lab research improvement-export --out artifacts\research\improvement-export.json
 ```
 
-If the selected version should be reverted, explicitly review and authorize:
+To revert to the baseline:
 
 ```powershell
 python -m workshop_lab research rollback "baseline-v1" --actor "workshop-reviewer" --approve
 ```
 
-**Expected:** promotion/rollback persist a named human decision and version
-history. A failing or absent genuine comparison must not authorize promotion.
-Export contains versioned runs/traces, feedback, cases and comparisons for future
-integration; it is **not Foundry Optimizer execution**.
+**Expected:** promotion and rollback record the named reviewer and update the
+version history. Promotion is refused without a passing comparison.
+`improvement-export` writes runs, traces, feedback, cases and comparisons to a
+JSON file.
 
-**Troubleshooting:** use IDs from the chosen state directory; nonexistent runs,
-invalid ratings/categories or mismatched evidence must fail explicitly.
-Missing credentials or failed comparison means **not run/failed**, not promotion
-eligibility. Control doubles are not a replacement for genuine comparison.
-If no successful model run is available, complete the local/control lab and
-document the unverified loop; do not fabricate feedback or claim a promotion.
+**Troubleshooting:** use IDs from the same state directory. Unknown runs, invalid
+ratings or categories and mismatched evidence return errors. If `compare` fails
+or no model is configured, the candidate cannot be promoted.
 
 ## 6. Demonstrate and hand over
 
-**Objective:** another participant can reproduce the verified slice.
+**Objective:** another participant can reproduce your work.
 **Prerequisites:** reviewed outputs and the [handoff template](handoff-template.md).
 
 ```powershell
@@ -179,13 +168,11 @@ python -m workshop_lab research status
 python -m workshop_lab research ui --state-dir artifacts\research
 ```
 
-**Expected:** source inspection is available without a configured model;
-successful Ask requires real inference. **Exercise:** demonstrate a cited answer
-if available, a missing/stale-source limitation and a failure boundary. Record
-Python/dependencies, state path, source modes, extraction dates, tests/evals and
-trace IDs. Label protocol smoke, local controls, real inference and Azure-deployed
-verification separately.
-**Troubleshooting:** no model call means **not run**, not a fabricated demo.
-Document production gaps: identity, permissions, secrets, retention, availability,
-live-source contracts and analytical validation. Optional Lab 4 cannot retroactively
-turn local results into deployed verification.
+**Expected:** source inspection works without a model; Ask needs model settings.
+**Exercise:** demonstrate a cited answer, a missing or stale source and a failure
+case. Record the Python and dependency versions, state path, source modes,
+extraction dates, test and evaluation results and trace IDs.
+**Troubleshooting:** if the model is unavailable, demonstrate source inspection
+and note which steps you could not run. List remaining production gaps: identity,
+permissions, secrets, retention, availability, live-source contracts and
+analytical validation.
