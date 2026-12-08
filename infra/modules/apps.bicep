@@ -8,6 +8,8 @@ param llmEndpoint string
 @secure()
 param llmApiKey string
 param llmApiKeyHeader string = ''
+param llmApi string = ''
+param llmReasoningEffort string = ''
 param deployResearch bool
 param deployContracts bool
 param deployFinance bool
@@ -108,7 +110,9 @@ var researchEnv = concat(
     { name: 'LLM_AUTH', value: hasLlmKey ? 'key' : 'entra' }
   ],
   hasLlmKey ? [{ name: 'LLM_API_KEY', secretRef: 'llm-api-key' }] : [],
-  hasLlmKey && !empty(llmApiKeyHeader) ? [{ name: 'LLM_API_KEY_HEADER', value: llmApiKeyHeader }] : []
+  hasLlmKey && !empty(llmApiKeyHeader) ? [{ name: 'LLM_API_KEY_HEADER', value: llmApiKeyHeader }] : [],
+  !empty(llmApi) ? [{ name: 'LLM_API', value: llmApi }] : [],
+  !empty(llmReasoningEffort) ? [{ name: 'LLM_REASONING_EFFORT', value: llmReasoningEffort }] : []
 )
 
 var contractsEnv = concat(commonEnv, [

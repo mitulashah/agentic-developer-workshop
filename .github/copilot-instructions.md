@@ -48,7 +48,9 @@ comparison and finance analysis apps and unfinished participant exercises.
   Entra are mutually exclusive and sign-in failure never falls back. Entra on the
   Foundry hosted agent (agent identity) and Container Apps (managed identity)
   is unverified until a deployed call is observed. Use the pinned v1
-  Chat Completions adapter and `/v1/` base URL, not a silent Responses API switch.
+  Chat Completions adapter and `/v1/` base URL by default; `LLM_API=responses`
+  is an explicit opt-in (no fallback between APIs) and `LLM_REASONING_EFFORT`
+  passes through.
 - Source registry keys are research/snowflake/rightangle/weather/financials/ercot.
   User-directed exception: ERCOT `live` without credentials, or when the API
   call fails, uses the local mock ERCOT Public API, labeled mode `mock`

@@ -27,6 +27,10 @@ param llmApiKey string = ''
 
 @description('Optional header for llmApiKey when a gateway expects one, such as Ocp-Apim-Subscription-Key. Empty sends Authorization: Bearer.')
 param llmApiKeyHeader string = ''
+@description('Research model API: chat (default) or responses.')
+param llmApi string = ''
+@description('Optional research model reasoning effort, for example low.')
+param llmReasoningEffort string = ''
 
 @description('Deploy the research workbench (Labs 1 to 4).')
 param deployResearch bool = true
@@ -81,6 +85,8 @@ module apps 'modules/apps.bicep' = {
     llmEndpoint: researchLlmEndpoint
     llmApiKey: llmApiKey
     llmApiKeyHeader: llmApiKeyHeader
+    llmApi: llmApi
+    llmReasoningEffort: llmReasoningEffort
     deployResearch: deployResearch
     deployContracts: deployContracts
     deployFinance: deployFinance

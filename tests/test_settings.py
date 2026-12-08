@@ -158,3 +158,23 @@ def test_root_cli_rejects_unknown_commands(argv, capsys):
     with pytest.raises(SystemExit) as raised:
         main(argv)
     assert raised.value.code == 2
+
+
+def test_model_api_and_reasoning_effort_settings(monkeypatch, tmp_path):
+    from workshop_lab.settings import ConfigurationError, LiveSettings
+
+    endpoint = "https://gw.example/v1/"
+    default = LiveSettings(endpoint, "test-model", "synthetic-test-key")
+    assert (default.api, default.reasoning_effort) == ("chat", "")
+    with pytest.raises(ConfigurationError, match="LLM_API"):
+        LiveSettings(endpoint, "test-model", "synthetic-test-key", api="assistants")
+    with pytest.raises(ConfigurationError, match="LLM_REASONING_EFFORT"):
+        LiveSettings(endpoint, "test-model", "synthetic-test-key", reasoning_effort="max")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("LLM_ENDPOINT", endpoint)
+    monkeypatch.setenv("LLM_MODEL", "test-model")
+    monkeypatch.setenv("LLM_API_KEY", "synthetic-test-key")
+    monkeypatch.setenv("LLM_API", " Responses ")
+    monkeypatch.setenv("LLM_REASONING_EFFORT", "LOW")
+    settings = LiveSettings.from_environment()
+    assert (settings.api, settings.reasoning_effort) == ("responses", "low")

@@ -339,7 +339,15 @@ def evaluate(state_dir: Path, live: bool = False) -> dict:
         for key, value in os.environ.items()
         if not key.startswith("RESEARCH_")
         and key
-        not in {"LLM_API_KEY", "LLM_API_KEY_HEADER", "LLM_AUTH", "LLM_ENDPOINT", "LLM_MODEL"}
+        not in {
+            "LLM_API",
+            "LLM_API_KEY",
+            "LLM_API_KEY_HEADER",
+            "LLM_AUTH",
+            "LLM_ENDPOINT",
+            "LLM_MODEL",
+            "LLM_REASONING_EFFORT",
+        }
     }
     environment["RESEARCH_ERCOT_MODE"] = "live"
     environment["RESEARCH_WEATHER_MODE"] = "live"

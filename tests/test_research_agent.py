@@ -117,9 +117,9 @@ def test_conflicting_comparable_values_are_flagged():
     assert any("Conflicting observations" in note for note in answer.limitations)
 
 
-@pytest.mark.parametrize("auth", ["key", "entra"])
+@pytest.mark.parametrize(("auth", "effort"), [("key", ""), ("entra", ""), ("key", "low")])
 def test_real_sdk_protocol_uses_tools_and_typed_answer_without_live_claim(
-    auth, monkeypatch, tmp_path
+    auth, effort, monkeypatch, tmp_path
 ):
     import workshop_lab.research.agent as module
 
@@ -134,6 +134,7 @@ def test_real_sdk_protocol_uses_tools_and_typed_answer_without_live_claim(
         assert request.headers["authorization"] == f"Bearer {expected}"
         assert str(request.url).endswith("/v1/chat/completions")
         assert payload["response_format"]["type"] == "json_schema"
+        assert payload.get("reasoning_effort") == (effort or None)
         if not any(message["role"] == "tool" for message in payload["messages"]):
             message = {
                 "role": "assistant",
@@ -182,6 +183,8 @@ def test_real_sdk_protocol_uses_tools_and_typed_answer_without_live_claim(
     monkeypatch.setattr(module.httpx, "AsyncClient", LocalClient)
     monkeypatch.setattr(module, "SourceRegistry", RegistryDouble)
     monkeypatch.setenv("LLM_MODEL", "test-model")
+    monkeypatch.delenv("LLM_API", raising=False)
+    monkeypatch.setenv("LLM_REASONING_EFFORT", effort)
     if auth == "key":
         monkeypatch.setenv("LLM_ENDPOINT", "https://llm.example/v1/")
         monkeypatch.setenv("LLM_API_KEY", "test-key")
@@ -205,6 +208,135 @@ def test_real_sdk_protocol_uses_tools_and_typed_answer_without_live_claim(
     assert result.activity[0].tool == "search_source"
     assert len(result.trace_id) == 32 and int(result.trace_id, 16) > 0
     assert (tmp_path / "latest-run.json").exists()
+
+
+def _responses_payload(response_id, output):
+    return {
+        "id": response_id,
+        "object": "response",
+        "created_at": 0,
+        "status": "completed",
+        "model": "test-model",
+        "output": output,
+        "parallel_tool_calls": True,
+        "tool_choice": "auto",
+        "tools": [],
+        "usage": {
+            "input_tokens": 10,
+            "output_tokens": 5,
+            "total_tokens": 15,
+            "input_tokens_details": {"cached_tokens": 0},
+            "output_tokens_details": {"reasoning_tokens": 0},
+        },
+    }
+
+
+@pytest.mark.parametrize("auth", ["key", "entra"])
+def test_responses_api_uses_tools_typed_answer_and_reasoning_effort(auth, monkeypatch, tmp_path):
+    import workshop_lab.research.agent as module
+
+    requests = []
+    real_client = httpx.AsyncClient
+
+    def respond(request):
+        payload = json.loads(request.content)
+        requests.append(payload)
+        assert str(request.url) == "https://llm.example/v1/responses"
+        expected = "test-key" if auth == "key" else "entra-token"
+        assert request.headers["authorization"] == f"Bearer {expected}"
+        assert payload["reasoning"] == {"effort": "low"}
+        assert "reasoning_effort" not in payload
+        assert payload["text"]["format"]["type"] == "json_schema"
+        assert payload["tools"][0]["name"] == "search_source"
+        if len(requests) == 1:
+            output = [
+                {
+                    "type": "function_call",
+                    "id": "fc_1",
+                    "call_id": "call_1",
+                    "name": "search_source",
+                    "arguments": json.dumps({"source": "weather", "query": "temperature"}),
+                    "status": "completed",
+                }
+            ]
+        else:
+            assert any(item.get("type") == "function_call_output" for item in payload["input"])
+            answer = {
+                "summary": "Synthetic temperature evidence [weather-test].",
+                "evidence_ids": ["weather-test"],
+                "limitations": ["SDK transport double."],
+            }
+            output = [
+                {
+                    "type": "message",
+                    "id": "msg_1",
+                    "role": "assistant",
+                    "status": "completed",
+                    "content": [
+                        {"type": "output_text", "text": json.dumps(answer), "annotations": []}
+                    ],
+                }
+            ]
+        return httpx.Response(200, json=_responses_payload(f"resp_{len(requests)}", output))
+
+    class LocalClient(real_client):
+        def __init__(self, **kwargs):
+            assert kwargs["follow_redirects"] is False
+            super().__init__(transport=httpx.MockTransport(respond), **kwargs)
+
+    async def token():
+        return "entra-token"
+
+    monkeypatch.setattr(module.httpx, "AsyncClient", LocalClient)
+    monkeypatch.setattr(module, "SourceRegistry", RegistryDouble)
+    monkeypatch.setattr(module, "_TOKEN_PROVIDER", token)
+    monkeypatch.setenv("LLM_ENDPOINT", "https://llm.example/v1/")
+    monkeypatch.setenv("LLM_MODEL", "test-model")
+    monkeypatch.setenv("LLM_API", "responses")
+    monkeypatch.setenv("LLM_REASONING_EFFORT", "low")
+    monkeypatch.delenv("LLM_API_KEY_HEADER", raising=False)
+    if auth == "key":
+        monkeypatch.setenv("LLM_API_KEY", "test-key")
+        monkeypatch.delenv("LLM_AUTH", raising=False)
+    else:
+        monkeypatch.setenv("LLM_AUTH", "entra")
+        monkeypatch.delenv("LLM_API_KEY", raising=False)
+    monkeypatch.chdir(tmp_path)
+    result = asyncio.run(module.run_research("Research the weather.", tmp_path))
+    assert len(requests) == 2
+    assert result.answer.evidence_ids == ["weather-test"]
+    assert result.activity[0].tool == "search_source"
+    assert (tmp_path / "latest-run.json").exists()
+
+
+def test_responses_api_failure_has_no_chat_fallback(monkeypatch, tmp_path):
+    import workshop_lab.research.agent as module
+    from workshop_lab.research.models import ModelInferenceError
+
+    urls = []
+    real_client = httpx.AsyncClient
+
+    def respond(request):
+        urls.append(str(request.url))
+        return httpx.Response(404, text="not found")
+
+    class LocalClient(real_client):
+        def __init__(self, **kwargs):
+            super().__init__(transport=httpx.MockTransport(respond), **kwargs)
+
+    monkeypatch.setattr(module.httpx, "AsyncClient", LocalClient)
+    monkeypatch.setattr(module, "SourceRegistry", RegistryDouble)
+    monkeypatch.setenv("LLM_ENDPOINT", "https://llm.example/v1/")
+    monkeypatch.setenv("LLM_MODEL", "test-model")
+    monkeypatch.setenv("LLM_API_KEY", "test-key")
+    monkeypatch.setenv("LLM_API", "responses")
+    for key in ("LLM_AUTH", "LLM_API_KEY_HEADER", "LLM_REASONING_EFFORT"):
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(ModelInferenceError, match="HTTP 404"):
+        asyncio.run(module.run_research("Research the weather.", tmp_path))
+    assert urls == ["https://llm.example/v1/responses"]
+    assert not (tmp_path / "latest-run.json").exists()
 
 
 def test_entra_sign_in_failure_is_reported_without_fallback(monkeypatch, tmp_path):
@@ -275,6 +407,15 @@ def _wrapped(error):
             ["HTTP 500", "upstream broke", "[redacted]"],
         ),
         (
+            _http_failure(
+                400,
+                "Function tools with reasoning_effort are not supported in "
+                "/v1/chat/completions. Use /v1/responses.",
+            ),
+            "http",
+            ["HTTP 400", "LLM_API=responses", "LLM_REASONING_EFFORT=none"],
+        ),
+        (
             _http_failure(429, "rate limited"),
             "http",
             ["HTTP 429", "rate limited"],
@@ -305,6 +446,7 @@ def _wrapped(error):
     ],
     ids=[
         "http-500",
+        "http-400-api",
         "http-429",
         "auth-401",
         "auth-403",
