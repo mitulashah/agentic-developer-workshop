@@ -148,6 +148,44 @@ validation rejects any forecast number because it is not a calculated figure.
 (`FINANCE_AGENT_NAME`) or sign-in is wrong. Repeated validation failures mean
 the agent's instructions need tightening.
 
+## 5. Deploy to Azure
+
+**Objective:** run the finance analysis app as a Container App with the
+`finance-analyst` prompt agent.
+**Prerequisites:** the [Azure deployment preparation](setup.md#optional-azure-deployment)
+with `DEPLOY_FINANCE=true`; the finance extra installed locally. To deploy only
+this lab, set `DEPLOY_RESEARCH` and `DEPLOY_CONTRACTS` to `false` before
+provisioning.
+
+The deployed app reads the sample workbooks (`FINANCE_SOURCE=excel`). Its
+managed identity has **Azure AI User** on the Foundry account. Deploy the app,
+then create the prompt agent:
+
+```powershell
+azd deploy finance-ui
+azd env set CREATE_PROMPT_AGENTS true
+azd hooks run postdeploy
+azd env get-value FINANCE_UI_URL
+```
+
+**Expected:** the hook prints the name and version of the `finance-analyst`
+agent (and `contract-comparison` unless `DEPLOY_CONTRACTS=false`). In the app at
+`FINANCE_UI_URL`, the sample workbooks load, and **Narrative: Foundry agent**
+returns a narrative whose numbers match the figures it cites.
+
+**Exercise:** run the step 4 evaluation from your machine against the deployed
+agent:
+
+```powershell
+$env:FOUNDRY_PROJECT_ENDPOINT = (azd env get-value FOUNDRY_PROJECT_ENDPOINT)
+python -m workshop_lab finance evaluate --reviewer foundry --out artifacts\finance\evaluation-azure.json
+```
+
+**Troubleshooting:** HTTP 403 from the agent means a role assignment hasn't
+propagated yet; wait a few minutes. A UI that shows a placeholder page hasn't
+been deployed yet; run `azd deploy finance-ui`. When you're done with every
+deployed lab, run `azd down --purge`.
+
 ## Settings
 
 | Setting | Default | Used by |

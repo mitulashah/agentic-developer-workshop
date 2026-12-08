@@ -147,7 +147,52 @@ failed; rerun to see whether it is consistent, then adjust the agent
 instructions with `agent-create`. `Agent call failed` usually means the agent
 name doesn't exist in the project.
 
-## 5. Next steps
+## 5. Deploy to Azure
+
+**Objective:** run the contract comparison app as a Container App with its own
+Document Intelligence and Content Understanding resources and the
+`contract-comparison` prompt agent.
+**Prerequisites:** the [Azure deployment preparation](setup.md#optional-azure-deployment)
+with `DEPLOY_CONTRACTS=true`; the contracts extra installed locally. To deploy
+only this lab, set `DEPLOY_RESEARCH` and `DEPLOY_FINANCE` to `false` before
+provisioning.
+
+Provisioning creates `di-lab-*` and `cu-lab-*` resources with local
+authentication disabled. The app's managed identity has
+**Cognitive Services User** on both and **Azure AI User** on the Foundry
+account. Deploy the app, then create the prompt agent:
+
+```powershell
+azd deploy contracts-ui
+azd env set CREATE_PROMPT_AGENTS true
+azd hooks run postdeploy
+azd env get-value CONTRACTS_UI_URL
+```
+
+**Expected:** the hook prints the name and version of the `contract-comparison`
+agent (and `finance-analyst` unless `DEPLOY_FINANCE=false`). Later `azd deploy`
+runs create a new version. In the app at `CONTRACTS_UI_URL`,
+**Document Intelligence** and **Content Understanding** extract with the
+deployed resources and **Foundry agent** reviews with the deployed agent.
+
+**Exercise:** compare the sample pair with **Local** and then with
+**Document Intelligence** extraction. The statuses should match Lab 5.
+
+To run the CLI from your machine against the deployed resources, with
+`AZURE_PRINCIPAL_ID` set during preparation:
+
+```powershell
+$env:DOCUMENTINTELLIGENCE_ENDPOINT = (azd env get-value DOCUMENTINTELLIGENCE_ENDPOINT)
+python -m workshop_lab contracts evaluate --extractor document-intelligence --out artifacts\contracts\evaluation-azure.json
+```
+
+**Troubleshooting:** HTTP 403 from extraction or the reviewer means a role
+assignment hasn't propagated yet; wait a few minutes. `Set FOUNDRY_PROJECT_ENDPOINT`
+from the hook means provisioning hasn't finished. A UI that shows a placeholder
+page hasn't been deployed yet; run `azd deploy contracts-ui`. When you're done
+with every deployed lab, run `azd down --purge`.
+
+## Next steps
 
 - Create a custom Content Understanding analyzer with a field schema for
   contract terms and point `CONTRACTS_CU_ANALYZER` at it. Keep the local
