@@ -3,8 +3,11 @@
 In this optional lab you serve the research agent through the Microsoft Foundry
 hosting SDK, build its container and deploy it as a Foundry hosted agent.
 
-**Prerequisites:** Labs 1 to 3 complete and model settings in `.env`. Step 4
-needs an Azure subscription.
+**Prerequisites:** Labs 1 to 3 complete and model settings in `.env`, with an
+API key or `LLM_AUTH=entra` after `az login` (see [setup](setup.md#2-configure-the-model)).
+Step 4 needs an Azure subscription and the **Foundry Project Manager** role on
+the project, which lets you deploy hosted agents and grant their identity
+roles.
 
 ## 1. Serve the agent locally
 
@@ -65,8 +68,10 @@ python -m workshop_lab research evaluate --live --out artifacts\research\lab4-li
 **Objective:** run the research agent as a Foundry hosted agent and the
 research UI as a Container App.
 **Prerequisites:** the [Azure deployment preparation](setup.md#optional-azure-deployment)
-with the Lab 4 switches. The hosted agent and the research UI use Entra ID for
-the model unless `LLM_API_KEY` is set.
+with the Lab 4 switches. Unless you set `LLM_API_KEY`, both use Entra ID for
+the model: the hosted agent signs in as its Foundry agent identity and the
+research UI as the apps managed identity, each with the scope
+`https://ai.azure.com/.default`.
 
 ```powershell
 azd deploy research-agent
@@ -99,9 +104,12 @@ latency.
 **Troubleshooting:**
 
 - `azd ai agent monitor research-agent` shows the hosted agent's logs.
-- An "Entra ID sign-in" error or a 401/403 from the model means the agent or
-  app identity lacks a model-user role on the Foundry account. Grant the
-  **Azure AI User** role, or set `LLM_API_KEY` with `azd env set` and deploy again.
+- An "Entra ID sign-in" error or a 401/403 from the model means that identity
+  lacks model access. For the research UI, run `azd provision apps` again; for
+  the hosted agent, open the agent in the Foundry portal, copy its agent
+  identity and assign it **Azure AI User** on the Foundry account. Role
+  assignments can take a few minutes to apply. Alternatively, run
+  `azd env set LLM_API_KEY '<key>'`, `azd provision` and deploy both again.
 - A UI that shows a placeholder page hasn't been deployed yet; run
   `azd deploy research-ui`.
 - The first UI request after a period of inactivity is slow because the app

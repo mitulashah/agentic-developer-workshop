@@ -25,7 +25,8 @@ in place of `python`.
 ## 2. Configure the model
 
 **Prerequisites:** a deployed model that supports tool calling and structured
-output, its endpoint and an API key. Add them to `.env`:
+output, its endpoint, and either an API key or Entra ID access. The agent uses
+the API key by default. Add the settings to `.env`:
 
 ```dotenv
 LLM_ENDPOINT=https://your-resource.openai.azure.com/openai/v1/
@@ -33,16 +34,27 @@ LLM_MODEL=your-deployment-name
 LLM_API_KEY=replace-with-your-key
 ```
 
-To sign in with Entra ID instead of a key (Azure OpenAI or Foundry endpoints
-only), remove `LLM_API_KEY`, set `LLM_AUTH=entra` and sign in with `az login`.
-Your account needs the **Azure AI User** (Foundry User) or **Cognitive Services
-OpenAI User** role on the resource.
+To use Entra ID instead of a key:
 
-```dotenv
-LLM_ENDPOINT=https://your-resource.openai.azure.com/openai/v1/
-LLM_MODEL=your-deployment-name
-LLM_AUTH=entra
-```
+1. Ask for the **Azure AI User** (Foundry User) or **Cognitive Services OpenAI
+   User** role for your account on the Azure OpenAI or Foundry resource.
+2. Sign in: `az login` (add `--tenant <tenant-id>` if you have several tenants).
+3. Remove `LLM_API_KEY` from `.env` and set `LLM_AUTH=entra`:
+
+   ```dotenv
+   LLM_ENDPOINT=https://your-resource.openai.azure.com/openai/v1/
+   LLM_MODEL=your-deployment-name
+   LLM_AUTH=entra
+   ```
+
+The agent then signs in with `DefaultAzureCredential`, which uses your Azure CLI
+sign-in locally (or `AZURE_CLIENT_ID`/`AZURE_TENANT_ID`/`AZURE_CLIENT_SECRET`
+when set) and a managed identity in Azure. It requests tokens for the scope
+`https://ai.azure.com/.default` and sends them only to `https` endpoints on
+`*.openai.azure.com`, `*.services.ai.azure.com` or
+`*.cognitiveservices.azure.com`. Setting both `LLM_API_KEY` and
+`LLM_AUTH=entra` is an error, and a failed sign-in stops the call; the agent
+never switches between key and Entra ID on its own.
 
 ```powershell
 python -m workshop_lab research preflight
@@ -154,9 +166,15 @@ Container App per enabled lab. `azd env get-values` then includes
 
 ### Research model authentication
 
-By default the research UI calls the model with Entra ID: provisioning sets
-`LLM_AUTH=entra` and gives the apps managed identity the **Azure AI User** role on
-the Foundry account. To use a key instead, copy it from the Foundry account
+Deployed, the research agent uses Entra ID unless you set `LLM_API_KEY` before
+provisioning. Provisioning then sets `LLM_AUTH=entra` for both deployed copies:
+
+| Deployed copy | Identity it signs in as | Model access |
+|---|---|---|
+| Research UI (Container App) | The apps managed identity (`APPS_IDENTITY_CLIENT_ID`) | Provisioning grants **Azure AI User** on the Foundry account. |
+| Research agent (Foundry hosted agent) | The Entra agent identity Foundry creates for the agent | Foundry grants model access through the project; see [Lab 4, step 4](lab-4-optional.md#4-deploy-to-azure) if calls are refused. |
+
+To use a key instead, copy it from the Foundry account
 (**Keys and Endpoint** in the Azure portal), then:
 
 ```powershell

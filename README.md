@@ -18,7 +18,7 @@ and reports.
 - Git, PowerShell and Python 3.11 to 3.14 (3.12 recommended).
 - GitHub Copilot access for Labs 2 and 3.
 - A model deployment that supports tool calling and structured output, for
-  asking the agent questions.
+  asking the agent questions, with an API key or Entra ID access to it.
 - An Azure subscription for the optional Azure labs and deployment steps.
 
 Start with [setup](docs/setup.md).
