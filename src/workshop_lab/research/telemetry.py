@@ -66,7 +66,11 @@ def _redact(span: ReadableSpan) -> ReadableSpan:
         value = (span.attributes or {}).get(key)
         if isinstance(value, str) and value in choices:
             attributes[key] = value
-    for key in ("research.source.unavailable", "research.inference.failed"):
+    for key in (
+        "research.source.unavailable",
+        "research.inference.failed",
+        "research.citation.retried",
+    ):
         value = (span.attributes or {}).get(key)
         if type(value) is bool:
             attributes[key] = value

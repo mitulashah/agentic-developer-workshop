@@ -52,7 +52,10 @@ flowchart LR
 
 `ResearchSession` records each tool call and its returned evidence before the
 agent produces a structured `ResearchAnswer`. Finalization requires actual
-source-tool activity and validates returned evidence IDs and inline citations.
+source-tool activity and validates returned evidence IDs and inline citations
+(`[id]`, or grouped as `[id1, id2]`). If citations don't match, the model gets
+one retry that names the missing or unverified IDs; the same checks apply and
+citations are never inserted for it.
 The result includes evidence, source status, tool activity and limitations for
 missing, stale, future or contradictory observations.
 

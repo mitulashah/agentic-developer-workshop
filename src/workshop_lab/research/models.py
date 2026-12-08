@@ -47,8 +47,15 @@ class ToolActivity(BaseModel):
 class ResearchAnswer(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    summary: str
-    evidence_ids: list[str]
+    summary: str = Field(
+        description=(
+            "Concise analysis. Cite every evidence ID inline as [id] beside the claim it "
+            "supports, one ID per bracket, e.g. 'Demand fell [snowflake:simulated:sf-gas-1].'"
+        )
+    )
+    evidence_ids: list[str] = Field(
+        description="Exactly the retrieved evidence IDs cited inline in the summary."
+    )
     limitations: list[str]
 
 
@@ -77,3 +84,7 @@ class ModelInferenceError(ResearchError):
         self.kind = kind
         self.host = host
         self.status = status
+
+
+class CitationError(ResearchError):
+    """An answer whose inline citations don't match its evidence IDs; the model may retry."""
