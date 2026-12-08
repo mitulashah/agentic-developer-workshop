@@ -89,6 +89,8 @@ def check_case(case: dict[str, Any], report: ComparisonReport) -> list[dict[str,
                 uncited.append(finding.term)
                 break
     checks.append({"check": "citations_with_pages", "passed": not uncited, "actual": uncited})
+    if agent:
+        checks.append({"check": "summary", "passed": bool(report.summary.strip())})
     return checks
 
 

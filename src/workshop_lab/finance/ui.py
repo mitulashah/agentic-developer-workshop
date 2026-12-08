@@ -214,6 +214,10 @@ def show_analysis(analysis: Analysis) -> None:
         )
 
 
+def _default_reviewer() -> str:
+    return "foundry" if os.getenv("FOUNDRY_PROJECT_ENDPOINT", "").strip() else "rules"
+
+
 def analyze_view() -> None:
     dataset = _dataset()
     if dataset is None:
@@ -226,7 +230,11 @@ def analyze_view() -> None:
     parameters = _parameters(dataset, kind)
     with st.expander("Processing options"):
         reviewer = st.selectbox(
-            "Narrative", list(REVIEW_LABELS), format_func=REVIEW_LABELS.get, key="finance_reviewer"
+            "Narrative",
+            list(REVIEW_LABELS),
+            index=list(REVIEW_LABELS).index(_default_reviewer()),
+            format_func=REVIEW_LABELS.get,
+            key="finance_reviewer",
         )
     signature = (dataset_signature(dataset), kind, sorted(parameters.items()), reviewer)
     if st.session_state.get("finance_signature") != signature:

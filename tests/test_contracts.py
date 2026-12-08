@@ -184,7 +184,7 @@ def test_content_understanding_maps_spans_to_pages():
     ]
 
 
-def _agent_payload(items, **overrides):
+def _agent_payload(items, summary="Document B changes payment terms.", **overrides):
     findings = []
     for item in items:
         entry = {
@@ -196,7 +196,7 @@ def _agent_payload(items, **overrides):
         }
         entry.update(overrides.get(item["term"], {}))
         findings.append(entry)
-    return {"findings": findings}
+    return {"findings": findings, "summary": summary}
 
 
 class FakeResponses:
@@ -228,6 +228,26 @@ def test_agent_review_only_refines_unsettled_terms(seller_buyer, monkeypatch):
     assert result["payment"] == "different"
     assert result["force_majeure"] == "missing"
     assert reviewed.reviewer == "foundry-agent"
+    assert reviewed.summary == "Document B changes payment terms."
+    sent = json.loads(fake.calls[0]["input"])
+    assert {d["term"] for d in sent["differences"]} == {
+        f.term for f in seller_buyer.findings if f.status in ("different", "missing")
+    }
+    assert len(sent["differences"]) == 5
+    assert sent["counts"] == seller_buyer.counts()
+
+
+def test_agent_summarizes_even_when_no_terms_need_review(monkeypatch):
+    monkeypatch.setenv("CONTRACTS_AGENT_NAME", "contract-comparison")
+    report = compare_documents(
+        load("gas-supply-seller.md"), load("gas-supply-seller-renumbered.md", "B")
+    )
+    assert not agent.review_items(report)
+    fake = FakeResponses(lambda body: _agent_payload(body["terms"], summary="No differences."))
+    reviewed = agent.review_with_agent(report, openai_client=SimpleNamespace(responses=fake))
+    assert len(fake.calls) == 1
+    assert reviewed.summary == "No differences."
+    assert statuses(reviewed) == statuses(report)
 
 
 @pytest.mark.parametrize(
@@ -237,24 +257,35 @@ def test_agent_review_only_refines_unsettled_terms(seller_buyer, monkeypatch):
         {"assignment": {"b_clause_ids": []}},
         {"assignment": {"status": "missing"}},
         {"assignment": {"summary": " "}},
+        {"summary": " "},
+        {"summary": "Payment moves to 987654 days."},
     ],
 )
 def test_agent_review_rejects_invalid_output(seller_buyer, override):
-    items = agent.review_items(seller_buyer)
+    request = agent.agent_input(seller_buyer)
+    payload = _agent_payload(request["terms"], **override)
     with pytest.raises(ContractError, match="failed validation"):
-        agent.apply_review(seller_buyer, items, _agent_payload(items, **override), "x")
+        agent.apply_review(seller_buyer, request, payload, "x")
+
+
+def test_agent_summary_may_quote_numbers_from_the_input(seller_buyer):
+    request = agent.agent_input(seller_buyer)
+    numbers = agent.NUMBER.findall(json.dumps(request["differences"]))
+    summary = f"Document B changes {numbers[0]} and {numbers[-1]}."
+    payload = _agent_payload(request["terms"], summary=summary)
+    assert agent.apply_review(seller_buyer, request, payload, "x").summary == summary
 
 
 def test_agent_review_rejects_unexpected_and_missing_terms(seller_buyer):
-    items = agent.review_items(seller_buyer)
-    payload = _agent_payload(items)
+    request = agent.agent_input(seller_buyer)
+    payload = _agent_payload(request["terms"])
     payload["findings"].append({**payload["findings"][0], "term": "payment"})
     with pytest.raises(ContractError, match="unexpected term"):
-        agent.apply_review(seller_buyer, items, payload, "x")
-    payload = _agent_payload(items)
+        agent.apply_review(seller_buyer, request, payload, "x")
+    payload = _agent_payload(request["terms"])
     payload["findings"].pop()
     with pytest.raises(ContractError, match="no finding"):
-        agent.apply_review(seller_buyer, items, payload, "x")
+        agent.apply_review(seller_buyer, request, payload, "x")
 
 
 def test_agent_unconfigured_fails_without_fallback(seller_buyer, monkeypatch):
@@ -300,7 +331,8 @@ def test_ui_sends_samples_to_azure_extractors_as_pdf():
         assert data.startswith(b"%PDF-")
 
 
-def test_ui_compares_sample_pair_and_shows_citations():
+def test_ui_compares_sample_pair_and_shows_citations(monkeypatch):
+    monkeypatch.delenv("FOUNDRY_PROJECT_ENDPOINT", raising=False)
     app = AppTest.from_file(str(Path(ui.__file__)), default_timeout=20).run()
     assert not app.exception
     assert app.title[0].value == "Contract comparison"
@@ -314,7 +346,8 @@ def test_ui_compares_sample_pair_and_shows_citations():
     assert "gas-supply-seller.md §6 p.2" in captions
 
 
-def test_ui_clears_results_when_inputs_change_and_reports_all_equivalent():
+def test_ui_clears_results_when_inputs_change_and_reports_all_equivalent(monkeypatch):
+    monkeypatch.delenv("FOUNDRY_PROJECT_ENDPOINT", raising=False)
     app = AppTest.from_file(str(Path(ui.__file__)), default_timeout=20).run()
     assert not app.tabs
     labels = [e.label for e in app.expander]
@@ -337,3 +370,20 @@ def test_ui_reports_unconfigured_agent(monkeypatch):
     next(b for b in app.button if b.label == "Compare").click().run()
     assert "FOUNDRY_PROJECT_ENDPOINT" in app.error[0].value
     assert not app.metric
+
+
+def test_ui_calls_agent_when_foundry_is_configured(monkeypatch):
+    monkeypatch.setenv("FOUNDRY_PROJECT_ENDPOINT", "https://example.invalid/api/projects/p")
+
+    def fake_review(report):
+        return report.model_copy(
+            update={"reviewer": "foundry-agent", "summary": "Document B changes payment terms."}
+        )
+
+    monkeypatch.setattr(agent, "review_with_agent", fake_review)
+    app = AppTest.from_file(str(Path(ui.__file__)), default_timeout=20).run()
+    assert app.selectbox(key="contracts_reviewer").value == "foundry"
+    next(b for b in app.button if b.label == "Compare").click().run()
+    assert not app.exception
+    assert "Review: Foundry agent" in app.caption[0].value
+    assert "Document B changes payment terms." in [m.value for m in app.markdown]

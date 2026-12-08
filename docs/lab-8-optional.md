@@ -1,13 +1,13 @@
-# Lab 8, optional: Power BI, Foundry IQ and a Foundry prompt agent
+# Lab 8, optional: Power BI, Foundry IQ, agent evaluation and deployment
 
-This lab connects the finance app from Lab 7 to Microsoft services through
-configuration. Skip any part you don't have access to.
+This lab connects the finance app from Lab 7 to Power BI and Foundry IQ
+through configuration, evaluates the `finance-analyst` agent and deploys the
+app. Skip any part you don't have access to.
 
 | Swap | Setting | Service |
 |---|---|---|
 | Ledger source | `FINANCE_SOURCE=power-bi` or **Source: Power BI** | A Power BI semantic model queried with DAX through the Fabric IQ MCP server's `ExecuteQuery` tool |
 | Context | `KB_MCP_ENDPOINT` | A Foundry IQ knowledge base MCP endpoint (`knowledge_base_retrieve` tool) |
-| Narrative | `--reviewer foundry` or **Processing options** > **Narrative: Foundry agent** | A Microsoft Foundry prompt agent named `finance-analyst` |
 
 Use only the fictional samples or data you are allowed to send to these
 services. Model, search and capacity use may incur charges.
@@ -82,61 +82,45 @@ search.
 401 or 403 means the key or role is wrong. If no passages come back, check the
 knowledge base sources in the Foundry portal.
 
-## 3. Create the Foundry prompt agent
+## 3. Give the agent the knowledge base
 
-**Objective:** create a prompt agent that writes the narrative from calculated
-figures.
-**Prerequisites:** a Microsoft Foundry project with a model deployment and the
-**Azure AI User** role; Azure CLI sign-in.
+**Objective:** let the `finance-analyst` agent from Lab 7 retrieve knowledge
+base passages while it writes the narrative.
+**Prerequisites:** step 2 and Lab 7 step 4.
 
-```powershell
-$env:FOUNDRY_PROJECT_ENDPOINT = 'https://your-resource.services.ai.azure.com/api/projects/your-project'
-$env:FINANCE_AGENT_MODEL = 'your-model-deployment'
-python -m workshop_lab finance agent-create
-```
-
-**Expected:** `{"name": "finance-analyst", "version": "1", "knowledge_base":
-false}`. Running it again creates a new version. The agent uses a JSON schema
-response format with a summary and findings, and each finding lists the figure
-IDs it relies on.
-
-**Exercise:** give the agent the knowledge base as a tool. In the Foundry
-portal, create a project connection to the knowledge base MCP endpoint (the
-Foundry IQ quickstart names it `knowledge-base-mcp`), then:
+In the Foundry portal, create a project connection to the knowledge base MCP
+endpoint (the Foundry IQ quickstart names it `knowledge-base-mcp`), then
+publish a new agent version:
 
 ```powershell
 $env:FINANCE_KB_CONNECTION = 'knowledge-base-mcp'
 python -m workshop_lab finance agent-create
 ```
 
-The new version has an MCP tool limited to `knowledge_base_retrieve` and
-reports `"knowledge_base": true`.
+**Expected:** the new version reports `"knowledge_base": true` and has an MCP
+tool limited to `knowledge_base_retrieve`.
 
-**Troubleshooting:** `Set FINANCE_AGENT_MODEL` or `Set FOUNDRY_PROJECT_ENDPOINT`
-names the missing setting. `Agent creation failed: HttpResponseError` usually
-means a role or deployment name is wrong.
+**Troubleshooting:** `Agent creation failed: HttpResponseError` usually means
+the connection name or a role is wrong.
 
-## 4. Review figures with the agent
+## 4. Evaluate the agent
 
-**Objective:** generate a narrative with the agent and see validation work.
-**Prerequisites:** step 3.
+**Objective:** measure the agent's narratives against the evaluation cases and
+see validation reject unsupported numbers.
+**Prerequisites:** Lab 7 step 4.
 
 ```powershell
-python -m workshop_lab finance analyze variance --period 2026-Q2 --reviewer foundry
 python -m workshop_lab finance evaluate --reviewer foundry --out artifacts\finance\evaluation-agent.json
 ```
 
-In the app, open **Processing options**, set **Narrative** to **Foundry agent** and select **Calculate**.
-
-**Expected:** a narrative with `reviewer: "foundry-agent"` and the agent name.
-Every number in it matches a figure it cites. If the agent states a number that
-is not a calculated figure, cites an unknown figure ID or returns text that is
-not JSON, the command stops with `Narrative failed validation: ...` and nothing
-is saved.
+**Expected:** exit code 0 and 4 of 4 cases passing. Every number in each
+narrative matches a figure it cites.
 
 **Exercise:** in the Foundry portal, edit the agent's instructions to ask for a
-forecast of the next quarter, save a new version and run step 4 again. The
-validation rejects any forecast number because it is not a calculated figure.
+forecast of the next quarter, save a new version and run the evaluation again.
+The validation rejects any forecast number because it is not a calculated
+figure. Run `python -m workshop_lab finance agent-create` to restore the
+original instructions as a new version.
 
 **Troubleshooting:** `Agent call failed` means the project endpoint, agent name
 (`FINANCE_AGENT_NAME`) or sign-in is wrong. Repeated validation failures mean
@@ -162,8 +146,8 @@ azd env get-value FINANCE_UI_URL
 
 **Expected:** the hook prints the name and version of the `finance-analyst`
 agent. In the app at
-`FINANCE_UI_URL`, the sample workbooks load, and **Narrative: Foundry agent**
-returns a narrative whose numbers match the figures it cites.
+`FINANCE_UI_URL`, the sample workbooks load, and **Calculate** returns a
+narrative from the deployed agent whose numbers match the figures it cites.
 
 **Exercise:** run the step 4 evaluation from your machine against the deployed
 agent:

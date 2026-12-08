@@ -1,15 +1,21 @@
-# Lab 5, optional: contract comparison app
+# Lab 5, optional: contract comparison app and agent
 
 Labs 5 and 6 add a second, separate application: a two-document contract
-comparison app. It is independent of the research agent and needs no model or
-Azure access in this lab. Lab 6 swaps in Azure extraction and a Microsoft
-Foundry prompt agent through configuration.
+comparison app. It is independent of the research agent.
 
 The app reads two contracts, splits each into numbered sections, aligns sections
 by term (payment, termination, governing law and so on) and labels every term
-**equivalent**, **different**, **missing** or **needs review**. Every finding cites the section number and page in each document with the
-quoted text. The sample contracts in `fixtures\contracts` are fictional.
-Results are a review aid, not legal advice.
+**equivalent**, **different**, **missing** or **needs review**. A Microsoft
+Foundry prompt agent named `contract-comparison` reviews the terms the rules
+cannot settle and summarizes how the two documents differ. Every finding cites
+the section number and page in each document with the quoted text. The sample
+contracts in `fixtures\contracts` are fictional. Results are a review aid, not
+legal advice.
+
+Steps 1, 4 and 5 run locally without Azure. Steps 2 and 3 use the agent and
+need a Microsoft Foundry project with a deployed chat model that supports
+structured outputs, and `az login` with the **Azure AI User** role on the
+project. Model calls may incur charges.
 
 ## 1. Install and compare the sample pair
 
@@ -43,10 +49,43 @@ but every term should be equivalent.
 headings like `## 6. Payment Terms` or `6. Payment Terms`. `File not found`
 paths are relative to the current directory.
 
-## 2. Use the app
+## 2. Create the comparison agent
 
-**Objective:** compare documents in the browser and filter by status.
-**Prerequisites:** step 1.
+**Objective:** create the `contract-comparison` prompt agent in your Foundry
+project and use it to review and summarize the sample pair.
+**Prerequisites:** step 1 and the Foundry project described above.
+
+Add the settings to `.env`, or set them in the current shell:
+
+```powershell
+$env:FOUNDRY_PROJECT_ENDPOINT = 'https://your-resource.services.ai.azure.com/api/projects/your-project'
+$env:CONTRACTS_AGENT_MODEL = 'your-model-deployment'
+python -m workshop_lab contracts agent-create
+python -m workshop_lab contracts compare fixtures\contracts\gas-supply-seller.md fixtures\contracts\gas-supply-buyer.md --reviewer foundry --out artifacts\contracts\seller-vs-buyer-agent.json
+```
+
+**Expected:** `agent-create` prints `{"name": "contract-comparison", "version": "1"}`;
+running it again creates the next version. Inspect the agent in the Foundry
+portal. `CONTRACTS_AGENT_NAME` changes the agent name.
+
+The comparison report has `reviewer: "foundry-agent"`, the agent name and a
+`summary` of how Document B differs from Document A. The agent decides the
+status of confidentiality and assignment, the two terms the rules could not
+settle, and cites both documents for each. The other statuses match step 1.
+
+**Troubleshooting:** `Set CONTRACTS_AGENT_MODEL` means the deployment name is
+missing. A 403 means your identity lacks the project role. A model deployment
+that doesn't support structured outputs fails at creation or first call.
+`Agent response failed validation` names the check that failed, such as a
+missing citation or a number in the summary that isn't in either document;
+rerun to see whether it is consistent. `Agent call failed` usually means the
+agent name doesn't exist in the project.
+
+## 3. Use the app
+
+**Objective:** compare documents in the browser, with the agent reviewing and
+summarizing the differences.
+**Prerequisites:** step 2. Without step 2 the app compares with rules only.
 
 ```powershell
 python -m workshop_lab contracts ui
@@ -57,21 +96,28 @@ change the port.
 
 **Expected:**
 
-1. **Compare** with the default sample pair shows counts for each status, a
-   line describing each document and a list of terms. Different, missing and
+1. **Compare** with the default sample pair calls the agent and shows its
+   summary of the differences, counts for each status and a list of terms.
+   The caption reads **Review: Foundry agent**. Different, missing and
    needs-review terms are shown first; select **Equivalent** to include matches.
 2. Expanding a term shows the difference and the quoted text from each document
-   side by side, with section and page citations.
-3. **Upload** accepts your own pair. Local extraction reads PDF (text layer),
+   side by side, with section and page citations. Terms the agent decided show
+   **Reviewed by Foundry agent**.
+3. **Processing options** > **Review: Rules** compares without the agent. It
+   is the default when `FOUNDRY_PROJECT_ENDPOINT` is not set.
+4. **Upload** accepts your own pair. Local extraction reads PDF (text layer),
    Markdown and text files up to 20 MB each. Changing either document clears
    the previous result.
-4. **Document details** shows each file's hash and section count, and
+5. **Document details** shows each file's hash and section count, and
    **Export** > **Download JSON** saves the same report the CLI produces.
 
-**Troubleshooting:** if the port is in use, run with `--port 8503`. Scanned or
-image-only PDFs have no text layer and local extraction reports an error. Use Lab 6's Azure extractors for those files.
+**Troubleshooting:** if the port is in use, run with `--port 8503`. `Agent call
+failed` means the agent doesn't exist in the project set by
+`FOUNDRY_PROJECT_ENDPOINT`; run step 2, or choose **Review: Rules**. Scanned or
+image-only PDFs have no text layer and local extraction reports an error. Use
+Lab 6's Azure extractors for those files.
 
-## 3. Compare PDFs
+## 4. Compare PDFs
 
 **Objective:** confirm page citations survive PDF extraction.
 **Prerequisites:** the `contracts` extra (installs `pypdf`).
@@ -87,7 +133,7 @@ python -m workshop_lab contracts compare artifacts\contracts\samples\gas-supply-
 **Troubleshooting:** `PDF extraction needs pypdf` means the `contracts` extra is
 not installed.
 
-## 4. Run local evaluations
+## 5. Run local evaluations
 
 **Objective:** measure comparison quality against expected results.
 **Prerequisites:** step 1.
@@ -102,20 +148,20 @@ with 4 of 4 cases passing. The cases live in `fixtures\contracts-evals.json`.
 **Exercise:** write a third sample contract that changes one value the rules
 already detect (for example the contract quantity), add a case for it, and run
 the evaluations. Then add a change the rules cannot see, such as "shall" versus
-"may", and record the result. That gap is what the Foundry agent in Lab 6
-reviews.
+"may", and record the result. That gap is what the agent reviews; Lab 6
+evaluates it.
 
 **Troubleshooting:** a failing check lists the term, expected status and actual
 status in the report. Fix the sample or the rules; do not loosen the expected
 result to make a case pass.
 
-## 5. Read the code
+## 6. Read the code
 
 | File | Purpose |
 |---|---|
 | `src\workshop_lab\contracts\extraction.py` | Local, Document Intelligence and Content Understanding extractors behind one `extract(data, filename, side)` interface. |
 | `src\workshop_lab\contracts\compare.py` | Term mapping, value extraction and status rules. |
-| `src\workshop_lab\contracts\agent.py` | Foundry prompt agent creation, invocation and output validation (Lab 6). |
+| `src\workshop_lab\contracts\agent.py` | Prompt agent creation, the request sent to it, and validation of its findings and summary. |
 | `src\workshop_lab\contracts\evaluation.py` | Evaluation runner. |
 | `src\workshop_lab\contracts\ui.py` | Streamlit app. |
 | `tests\test_contracts.py` | Unit, CLI and UI tests. |
@@ -124,5 +170,5 @@ result to make a case pass.
 python -m pytest tests\test_contracts.py
 ```
 
-Continue to [Lab 6](lab-6-optional.md) to use Azure extraction and the Foundry
-prompt agent.
+Continue to [Lab 6](lab-6-optional.md) to use Azure extraction, evaluate the
+agent and deploy the app.
