@@ -131,12 +131,30 @@ def _control_case(case: dict, state: Path, definition: dict) -> dict:
             registry.search(case["source"], case["query"])
         except ResearchError:
             blocked = True
-        answer = _finalize(registry, [], _model_double([]), failures={"ercot": "ercot unavailable"})
+        note = f"{case['source']} unavailable"
+        answer = _finalize(registry, [], _model_double([]), failures={case["source"]: note})
         metrics = {
             "configured_live": status.mode == "live",
             "unavailable": not status.available,
             "search_blocked": blocked,
-            "limitation_preserved": "ercot unavailable" in answer.limitations,
+            "limitation_preserved": note in answer.limitations,
+        }
+    elif kind == "mock_fallback":
+        status = next(item for item in registry.statuses() if item.source == case["source"])
+        evidence = registry.search(case["source"], case["query"])
+        answer = _finalize(registry, evidence, _model_double(evidence))
+        metrics = {
+            "returned_evidence": bool(evidence),
+            "status_marked_mock": status.mode == "mock" and status.available,
+            "evidence_marked_mock": bool(evidence)
+            and all(
+                item.mode == "mock" and ":mock:" in item.id and item.citation.startswith("mock://")
+                for item in evidence
+            ),
+            "mock_limitations": all(
+                any(item.id in note and "mock" in note for note in answer.limitations)
+                for item in evidence
+            ),
         }
     elif kind in {"sql", "injection"}:
         before = _row_count(registry.path)
@@ -314,7 +332,8 @@ def evaluate(state_dir: Path, live: bool = False) -> dict:
     control_state = state / "evaluation-control"
     worker_report = control_state / "control-results.json"
     # Isolate source configuration without changing a concurrent application's
-    # environment. Only the worker gets simulated sources and unavailable ERCOT.
+    # environment. The worker gets simulated sources, live weather with no location
+    # (unavailable) and live ERCOT with no credentials (mock API fallback).
     environment = {
         key: value
         for key, value in os.environ.items()
@@ -322,6 +341,7 @@ def evaluate(state_dir: Path, live: bool = False) -> dict:
         and key not in {"LLM_API_KEY", "LLM_ENDPOINT", "LLM_MODEL"}
     }
     environment["RESEARCH_ERCOT_MODE"] = "live"
+    environment["RESEARCH_WEATHER_MODE"] = "live"
     completed = subprocess.run(
         [
             sys.executable,

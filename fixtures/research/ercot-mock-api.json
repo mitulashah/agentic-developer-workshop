@@ -1,0 +1,222 @@
+{
+ "description": "Synthetic responses for a local mock of the ERCOT Public API. Not real market data.",
+ "today": "2027-01-14",
+ "reports": {
+  "np6-905-cd/spp_node_zone_hub": {
+   "_meta": {
+    "totalRecords": 8,
+    "pageSize": 250,
+    "totalPages": 1,
+    "currentPage": 1
+   },
+   "report": {
+    "reportEMILID": "NP6-905-CD",
+    "reportName": "Settlement Point Prices at Resource Nodes, Hubs and Load Zones"
+   },
+   "fields": [
+    {
+     "name": "deliveryDate",
+     "label": "Delivery Date",
+     "dataType": "DATE",
+     "hasRange": true,
+     "sortable": true,
+     "searchable": true
+    },
+    {
+     "name": "deliveryHour",
+     "label": "Delivery Hour",
+     "dataType": "INTEGER",
+     "hasRange": true,
+     "sortable": true,
+     "searchable": true
+    },
+    {
+     "name": "deliveryInterval",
+     "label": "Delivery Interval",
+     "dataType": "INTEGER",
+     "hasRange": true,
+     "sortable": true,
+     "searchable": true
+    },
+    {
+     "name": "settlementPoint",
+     "label": "Settlement Point",
+     "dataType": "STRING",
+     "hasRange": false,
+     "sortable": true,
+     "searchable": true
+    },
+    {
+     "name": "settlementPointType",
+     "label": "Settlement Point Type",
+     "dataType": "STRING",
+     "hasRange": false,
+     "sortable": true,
+     "searchable": true
+    },
+    {
+     "name": "settlementPointPrice",
+     "label": "Settlement Point Price",
+     "dataType": "DECIMAL",
+     "hasRange": true,
+     "sortable": true,
+     "searchable": true
+    },
+    {
+     "name": "DSTFlag",
+     "label": "DST Flag",
+     "dataType": "BOOLEAN",
+     "hasRange": true,
+     "sortable": true,
+     "searchable": true
+    }
+   ],
+   "data": [
+    [
+     "2027-01-14",
+     8,
+     1,
+     "HB_HOUSTON",
+     "HU",
+     41.2,
+     false
+    ],
+    [
+     "2027-01-14",
+     8,
+     2,
+     "HB_HOUSTON",
+     "HU",
+     41.5,
+     false
+    ],
+    [
+     "2027-01-14",
+     8,
+     3,
+     "HB_HOUSTON",
+     "HU",
+     41.7,
+     false
+    ],
+    [
+     "2027-01-14",
+     8,
+     4,
+     "HB_HOUSTON",
+     "HU",
+     42.0,
+     false
+    ],
+    [
+     "2027-01-14",
+     8,
+     1,
+     "HB_NORTH",
+     "HU",
+     38.6,
+     false
+    ],
+    [
+     "2027-01-14",
+     8,
+     2,
+     "HB_NORTH",
+     "HU",
+     38.9,
+     false
+    ],
+    [
+     "2027-01-14",
+     8,
+     3,
+     "HB_NORTH",
+     "HU",
+     39.1,
+     false
+    ],
+    [
+     "2027-01-14",
+     8,
+     4,
+     "HB_NORTH",
+     "HU",
+     39.4,
+     false
+    ]
+   ]
+  },
+  "np6-235-cd/system_wide_demand": {
+   "_meta": {
+    "totalRecords": 4,
+    "pageSize": 250,
+    "totalPages": 1,
+    "currentPage": 1
+   },
+   "report": {
+    "reportEMILID": "NP6-235-CD",
+    "reportName": "System-Wide Demand"
+   },
+   "fields": [
+    {
+     "name": "deliveryDate",
+     "label": "Delivery Date",
+     "dataType": "DATE",
+     "hasRange": true,
+     "sortable": true,
+     "searchable": true
+    },
+    {
+     "name": "timeEnding",
+     "label": "Time Ending",
+     "dataType": "STRING",
+     "hasRange": false,
+     "sortable": true,
+     "searchable": true
+    },
+    {
+     "name": "demand",
+     "label": "Demand",
+     "dataType": "DECIMAL",
+     "hasRange": true,
+     "sortable": true,
+     "searchable": true
+    },
+    {
+     "name": "DSTFlag",
+     "label": "DST Flag",
+     "dataType": "BOOLEAN",
+     "hasRange": true,
+     "sortable": true,
+     "searchable": true
+    }
+   ],
+   "data": [
+    [
+     "2027-01-14",
+     "07:15",
+     51800.0,
+     false
+    ],
+    [
+     "2027-01-14",
+     "07:30",
+     51900.0,
+     false
+    ],
+    [
+     "2027-01-14",
+     "07:45",
+     51950.0,
+     false
+    ],
+    [
+     "2027-01-14",
+     "08:00",
+     52000.0,
+     false
+    ]
+   ]
+  }
+ }
+}

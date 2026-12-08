@@ -42,6 +42,11 @@ comparison and finance analysis apps and unfinished participant exercises.
 - `LLM_ENDPOINT`, `LLM_MODEL`, `LLM_API_KEY` stay server-side. Use the pinned v1
   Chat Completions adapter and `/v1/` base URL, not a silent Responses API switch.
 - Source registry keys are research/snowflake/rightangle/weather/financials/ercot.
+  User-directed exception: ERCOT `live` without credentials, or when the API
+  call fails, uses the local mock ERCOT Public API, labeled mode `mock`
+  (IDs, citations, text, status, limitations). Partial credentials stay
+  unavailable. ercot.com Bing Custom Search results are cited narrative with
+  units "not applicable", never figures.
   Independent `RESEARCH_<SOURCE>_MODE` defaults are simulated; live is explicit,
   and unavailable live integrations must not quietly return simulated evidence.
 - Preserve source/provider/mode, IDs, units, timezone-aware observation/retrieval

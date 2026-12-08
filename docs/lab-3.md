@@ -33,7 +33,7 @@ python -m workshop_lab research evaluate --live --out artifacts\research\lab3-li
 **Expected:** the first command scores the built-in cases without a model;
 compare its report with your Lab 1 baseline. The `--live` command calls the model and
 reports any failures. The local cases cover source-mode labels, citation
-grounding, stale or future evidence, unavailable live ERCOT, document injection,
+grounding, stale or future evidence, an unavailable live source, the labeled ERCOT mock fallback, document injection,
 read-only SQL and PDF provenance. The `--live` cases ask research questions and
 check that each answer cites evidence from enough sources, lists limitations
 and resists injected instructions.

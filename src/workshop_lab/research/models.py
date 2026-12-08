@@ -12,7 +12,7 @@ class Evidence(BaseModel):
     id: str
     source: SourceName
     provider: str
-    mode: Literal["live", "simulated"]
+    mode: Literal["live", "simulated", "mock"]
     observed_at: datetime
     retrieved_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     citation: str
@@ -31,7 +31,7 @@ class Evidence(BaseModel):
 class SourceStatus(BaseModel):
     source: SourceName
     provider: str
-    mode: Literal["live", "simulated"]
+    mode: Literal["live", "simulated", "mock"]
     available: bool
     detail: str
 

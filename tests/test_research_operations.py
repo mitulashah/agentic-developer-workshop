@@ -203,7 +203,7 @@ def test_control_evaluation_is_versioned_persistent_and_isolated(state, monkeypa
     monkeypatch.setenv("RESEARCH_SNOWFLAKE_MODE", "live")
     monkeypatch.setenv("LLM_API_KEY", "synthetic-secret-not-exported")
     report = evaluation.evaluate(state)
-    assert report["passed"] == report["total"] == 7
+    assert report["passed"] == report["total"] == 8
     assert report["all_passed"] is True
     assert report["control_only"] is True
     assert report["live_model_verification"] == "not observed"
@@ -213,6 +213,7 @@ def test_control_evaluation_is_versioned_persistent_and_isolated(state, monkeypa
         "citations",
         "freshness",
         "unavailable",
+        "mock_fallback",
         "injection",
         "sql",
         "pdf",
@@ -252,7 +253,7 @@ def test_live_evaluation_without_configuration_never_claims_success(state, monke
     report = evaluation.evaluate(state, live=True)
     assert report["control_only"] is False
     assert report["live_model_verification"] == "not observed"
-    assert report["passed"] == 7 and report["total"] == 10
+    assert report["passed"] == 8 and report["total"] == 11
     assert all(not case["passed"] and "error_type" in case for case in report["live_cases"])
 
 
