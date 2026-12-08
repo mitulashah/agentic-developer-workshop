@@ -34,6 +34,11 @@ param deployContracts bool = true
 @description('Deploy the finance analysis app (Labs 7 and 8).')
 param deployFinance bool = true
 
+@description('Set by azd once each UI service has been deployed.')
+param researchUiExists bool = false
+param contractsUiExists bool = false
+param financeUiExists bool = false
+
 @description('Optional user or group object ID that also receives data-plane roles for local testing.')
 param principalId string = ''
 
@@ -75,6 +80,9 @@ module apps 'modules/apps.bicep' = {
     deployResearch: deployResearch
     deployContracts: deployContracts
     deployFinance: deployFinance
+    researchUiExists: researchUiExists
+    contractsUiExists: contractsUiExists
+    financeUiExists: financeUiExists
     principalId: principalId
     principalType: principalType
   }

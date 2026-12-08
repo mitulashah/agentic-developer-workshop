@@ -57,14 +57,13 @@ def _setting(variable: str) -> str:
 
 
 def _project_client():
+    endpoint = _setting("FOUNDRY_PROJECT_ENDPOINT")
     try:
         from azure.ai.projects import AIProjectClient
         from azure.identity import DefaultAzureCredential
     except ImportError as error:
         raise ContractError('Install the contracts extra: pip install -e ".[contracts]"') from error
-    return AIProjectClient(
-        endpoint=_setting("FOUNDRY_PROJECT_ENDPOINT"), credential=DefaultAzureCredential()
-    )
+    return AIProjectClient(endpoint=endpoint, credential=DefaultAzureCredential())
 
 
 def create_agent(project=None) -> dict[str, str]:

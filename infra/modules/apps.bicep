@@ -10,6 +10,9 @@ param llmApiKey string
 param deployResearch bool
 param deployContracts bool
 param deployFinance bool
+param researchUiExists bool = false
+param contractsUiExists bool = false
+param financeUiExists bool = false
 param principalId string
 param principalType string
 
@@ -125,6 +128,7 @@ module researchApp 'container-app.bicep' = if (deployResearch) {
   params: {
     name: 'ca-research-${token}'
     serviceName: 'research-ui'
+    exists: researchUiExists
     location: location
     tags: tags
     environmentId: environment.id
@@ -142,6 +146,7 @@ module contractsApp 'container-app.bicep' = if (deployContracts) {
   params: {
     name: 'ca-contracts-${token}'
     serviceName: 'contracts-ui'
+    exists: contractsUiExists
     location: location
     tags: tags
     environmentId: environment.id
@@ -157,6 +162,7 @@ module financeApp 'container-app.bicep' = if (deployFinance) {
   params: {
     name: 'ca-finance-${token}'
     serviceName: 'finance-ui'
+    exists: financeUiExists
     location: location
     tags: tags
     environmentId: environment.id

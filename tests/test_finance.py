@@ -10,8 +10,6 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from openpyxl import Workbook
-
 from workshop_lab.finance import agent as finance_agent
 from workshop_lab.finance.calc import resolve_cells, summarize, trend, variance
 from workshop_lab.finance.cli import main as finance_main
@@ -26,6 +24,11 @@ from workshop_lab.finance.sources import (
     rows_from_result,
     samples_dir,
 )
+
+try:
+    from openpyxl import Workbook
+except ImportError as error:
+    raise unittest.SkipTest("Finance extra not installed.") from error
 
 SAMPLE = samples_dir() / "northwind-fy2026.xlsx"
 ISSUES = samples_dir() / "northwind-data-issues.xlsx"

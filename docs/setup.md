@@ -126,7 +126,8 @@ azd env set DEPLOY_CONTRACTS false
 azd env set DEPLOY_FINANCE false
 ```
 
-To add another lab later, set its switch to `true` and provision again.
+To add another lab later, set its switch to `true`, provision again, then deploy
+that lab's app. Apps you already deployed keep their current version.
 
 Content Understanding (Lab 6) is available in a subset of regions. If your
 `AZURE_LOCATION` doesn't support it, put the extraction resources in a

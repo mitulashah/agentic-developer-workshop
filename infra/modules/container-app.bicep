@@ -10,6 +10,12 @@ param env array
 param secretValue string = ''
 param secretName string = ''
 param targetPort int = 8501
+@description('True when azd has already deployed this service; keeps its current image.')
+param exists bool = false
+
+resource existingApp 'Microsoft.App/containerApps@2025-01-01' existing = if (exists) {
+  name: name
+}
 
 resource app 'Microsoft.App/containerApps@2025-01-01' = {
   name: name
@@ -42,8 +48,10 @@ resource app 'Microsoft.App/containerApps@2025-01-01' = {
       containers: [
         {
           name: 'app'
-          // azd deploy replaces this placeholder with the image built from deploy/apps/Dockerfile.
-          image: 'mcr.microsoft.com/azuredocs/containerapps-helloworld:latest'
+          // azd deploy replaces the placeholder; reprovisioning keeps the deployed image.
+          image: exists
+            ? existingApp!.properties.template.containers[0].image
+            : 'mcr.microsoft.com/azuredocs/containerapps-helloworld:latest'
           env: concat(env, [{ name: 'PORT', value: string(targetPort) }])
           resources: {
             cpu: json('1.0')
