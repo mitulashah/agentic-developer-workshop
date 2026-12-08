@@ -40,27 +40,72 @@ def test_compatible_endpoint_is_accepted_and_key_is_not_in_repr(endpoint):
     [
         "https://demo.openai.azure.com/openai/v1/",
         "https://demo.services.ai.azure.com/openai/v1/",
-        "https://demo.cognitiveservices.azure.com/openai/v1/",
+        "https://apim-lab.azure-api.net/openai/v1/",
+        "https://approved-gateway.example/v1/",
     ],
 )
-def test_entra_auth_accepts_azure_endpoints_without_a_key(endpoint):
+def test_entra_auth_accepts_any_https_endpoint_including_gateways(endpoint):
     assert LiveSettings(endpoint, "test-model", auth="entra").auth == "entra"
 
 
 @pytest.mark.parametrize(
-    ("endpoint", "key", "auth"),
+    ("endpoint", "key", "auth", "header"),
     [
-        ("https://approved-gateway.example/v1/", "", "entra"),
-        ("https://openai.azure.com.example/v1/", "", "entra"),
-        ("http://localhost:11434/v1/", "", "entra"),
-        ("https://demo.openai.azure.com/openai/v1/", "synthetic-test-key", "entra"),
-        ("https://demo.openai.azure.com/openai/v1/", "synthetic-test-key", "managed"),
-        ("https://demo.openai.azure.com/openai/v1/", "", "key"),
+        ("http://localhost:11434/v1/", "", "entra", ""),
+        ("https://demo.openai.azure.com/openai/v1/", "synthetic-test-key", "entra", ""),
+        ("https://demo.openai.azure.com/openai/v1/", "", "entra", "Ocp-Apim-Subscription-Key"),
+        ("https://demo.openai.azure.com/openai/v1/", "synthetic-test-key", "managed", ""),
+        ("https://demo.openai.azure.com/openai/v1/", "", "key", ""),
+        ("https://gw.example/v1/", "synthetic-test-key", "key", "Bad Header"),
+        ("https://gw.example/v1/", "synthetic-test-key", "key", "Host"),
     ],
 )
-def test_entra_auth_rejects_non_azure_hosts_and_ambiguous_settings(endpoint, key, auth):
+def test_ambiguous_or_invalid_auth_settings_are_rejected(endpoint, key, auth, header):
     with pytest.raises(ConfigurationError):
-        LiveSettings(endpoint, "test-model", key, auth)
+        LiveSettings(endpoint, "test-model", key, auth, header)
+
+
+def test_gateway_key_header_replaces_bearer_and_redirects_stay_off():
+    import asyncio
+
+    import httpx
+    from openai import AsyncOpenAI
+
+    from workshop_lab.research.agent import model_api_key, model_http_client
+
+    settings = LiveSettings(
+        "https://apim-lab.azure-api.net/openai/v1/",
+        "test-model",
+        "synthetic-test-key",
+        api_key_header="Ocp-Apim-Subscription-Key",
+    )
+    seen = []
+
+    def handler(request):
+        seen.append(request.headers)
+        return httpx.Response(307, headers={"location": "https://elsewhere.example/v1/"})
+
+    configured = model_http_client(settings)
+    assert configured.follow_redirects is False
+
+    async def call():
+        client = httpx.AsyncClient(transport=httpx.MockTransport(handler), auth=configured.auth)
+        async with AsyncOpenAI(
+            base_url=settings.endpoint,
+            api_key=model_api_key(settings),
+            max_retries=0,
+            http_client=client,
+        ) as openai:
+            with pytest.raises(Exception):
+                await openai.chat.completions.create(model="test-model", messages=[])
+
+    asyncio.run(call())
+    assert len(seen) == 1
+    assert seen[0]["Ocp-Apim-Subscription-Key"] == "synthetic-test-key"
+    assert "authorization" not in seen[0]
+    default = LiveSettings("https://gw.example/v1/", "test-model", "synthetic-test-key")
+    assert model_api_key(default) == "synthetic-test-key"
+    assert model_http_client(default).auth is None
 
 
 def test_entra_environment_needs_no_key(monkeypatch, tmp_path):

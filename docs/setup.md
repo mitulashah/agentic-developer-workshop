@@ -52,11 +52,26 @@ To use Entra ID instead of a key:
 The agent then signs in with `DefaultAzureCredential`, which uses your Azure CLI
 sign-in locally (or `AZURE_CLIENT_ID`/`AZURE_TENANT_ID`/`AZURE_CLIENT_SECRET`
 when set) and a managed identity in Azure. It requests tokens for the scope
-`https://ai.azure.com/.default` and sends them only to `https` endpoints on
-`*.openai.azure.com`, `*.services.ai.azure.com` or
-`*.cognitiveservices.azure.com`. Setting both `LLM_API_KEY` and
-`LLM_AUTH=entra` is an error, and a failed sign-in stops the call; the agent
-never switches between key and Entra ID on its own.
+`https://ai.azure.com/.default` and sends them as bearer tokens to your
+`https` endpoint. Setting both `LLM_API_KEY` and `LLM_AUTH=entra` is an error,
+and a failed sign-in stops the call; the agent never switches between key and
+Entra ID on its own.
+
+`LLM_ENDPOINT` can also be a gateway in front of the model, such as Azure API
+Management, if it exposes the same `/v1/` Chat Completions API. Use `https`
+(`http` works only for `localhost`). By default the key is sent as
+`Authorization: Bearer <key>`. If your gateway expects the key in another
+header, name it:
+
+```dotenv
+LLM_ENDPOINT=https://your-apim.azure-api.net/openai/v1/
+LLM_API_KEY=replace-with-your-subscription-key
+LLM_API_KEY_HEADER=Ocp-Apim-Subscription-Key
+```
+
+With `LLM_AUTH=entra`, the gateway receives your Entra token, so use only a
+gateway you trust and configure it to accept the
+`https://ai.azure.com/.default` token.
 
 ```powershell
 python -m workshop_lab research preflight
@@ -184,8 +199,9 @@ azd env set LLM_API_KEY '<key>'
 azd provision apps
 ```
 
-To use another v1 endpoint that serves a `gpt-4.1-mini` deployment, set
-`LLM_ENDPOINT_OVERRIDE` and either `LLM_API_KEY`, or grant the apps managed
+To use another v1 endpoint, such as a gateway, that serves a `gpt-4.1-mini`
+deployment, set `LLM_ENDPOINT_OVERRIDE` and either `LLM_API_KEY` (plus
+`LLM_API_KEY_HEADER` if the gateway needs it), or grant the apps managed
 identity (`APPS_IDENTITY_CLIENT_ID`) a model-user role on that resource yourself,
 then provision again.
 

@@ -131,7 +131,7 @@ def build_research_agent(
     client = OpenAIChatCompletionClient(
         model=settings.model,
         base_url=settings.endpoint,
-        api_key=settings.api_key or None,
+        api_key=None if settings.key_header else settings.api_key or None,
         async_client=transport,
         function_invocation_configuration={
             "max_iterations": 8,
@@ -222,10 +222,37 @@ def source_statuses(session: ResearchSession) -> list[SourceStatus]:
 _TOKEN_PROVIDER = None
 
 
+class _GatewayKeyAuth(httpx.Auth):
+    """Send the key only in a gateway's custom header, never as a bearer token."""
+
+    def __init__(self, header: str, key: str) -> None:
+        self._header = header
+        self._key = key
+
+    def auth_flow(self, request):
+        request.headers.pop("Authorization", None)
+        request.headers[self._header] = self._key
+        yield request
+
+
+# The OpenAI SDK requires a key; with a custom header this non-secret placeholder is
+# replaced by _GatewayKeyAuth before the request is sent.
+_GATEWAY_KEY_PLACEHOLDER = "key-sent-in-gateway-header"
+
+
+def model_http_client(settings: LiveSettings) -> httpx.AsyncClient:
+    auth = (
+        _GatewayKeyAuth(settings.key_header, settings.api_key)
+        if settings.auth == "key" and settings.key_header
+        else None
+    )
+    return httpx.AsyncClient(follow_redirects=False, timeout=30, auth=auth)
+
+
 def model_api_key(settings: LiveSettings):
     """API key string, or a cached Entra ID token provider; never both."""
     if settings.auth == "key":
-        return settings.api_key
+        return _GATEWAY_KEY_PLACEHOLDER if settings.key_header else settings.api_key
     global _TOKEN_PROVIDER
     if _TOKEN_PROVIDER is None:
         _TOKEN_PROVIDER = entra_token_provider()
@@ -299,7 +326,7 @@ async def run_research(
                 api_key=api_key,
                 timeout=30,
                 max_retries=0,
-                http_client=httpx.AsyncClient(follow_redirects=False, timeout=30),
+                http_client=model_http_client(settings),
             ) as transport:
                 agent = build_research_agent(
                     session,

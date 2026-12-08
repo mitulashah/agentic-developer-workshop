@@ -2,6 +2,7 @@
 
 import asyncio
 import os
+import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from urllib.parse import urlsplit
@@ -10,12 +11,16 @@ from dotenv import load_dotenv
 
 AUTH_MODES = ("key", "entra")
 ENTRA_SCOPE = "https://ai.azure.com/.default"
-# Bearer tokens are sent only to Azure OpenAI / Foundry inference hosts.
-ENTRA_HOST_SUFFIXES = (
-    ".openai.azure.com",
-    ".services.ai.azure.com",
-    ".cognitiveservices.azure.com",
-)
+_HEADER_NAME = re.compile(r"^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,64}$")
+_RESERVED_HEADERS = {
+    "connection",
+    "content-length",
+    "content-type",
+    "cookie",
+    "host",
+    "proxy-authorization",
+    "transfer-encoding",
+}
 
 
 class ConfigurationError(Exception):
@@ -28,6 +33,9 @@ class LiveSettings:
     model: str
     api_key: str = field(default="", repr=False)
     auth: str = "key"
+    # Empty means the default "Authorization: Bearer <key>"; gateways such as Azure API
+    # Management may instead expect the key in a header like Ocp-Apim-Subscription-Key.
+    api_key_header: str = ""
 
     def __post_init__(self) -> None:
         try:
@@ -49,8 +57,8 @@ class LiveSettings:
             or not url.path.rstrip("/").endswith("/v1")
         ):
             raise ConfigurationError(
-                "Use an approved OpenAI-compatible HTTPS base URL ending in /v1/, "
-                "for example https://<resource>.openai.azure.com/openai/v1/. "
+                "Use an OpenAI-compatible HTTPS base URL ending in /v1/, such as "
+                "https://<resource>.openai.azure.com/openai/v1/ or a gateway in front of it. "
                 "HTTP is allowed only for localhost. Do not include credentials, "
                 "query parameters, /chat/completions or a Foundry project path."
             )
@@ -58,20 +66,31 @@ class LiveSettings:
             raise ConfigurationError("LLM_MODEL must name a model or deployment.")
         if self.auth not in AUTH_MODES:
             raise ConfigurationError("LLM_AUTH must be key or entra.")
+        header = self.api_key_header.strip()
+        if header and (not _HEADER_NAME.match(header) or header.lower() in _RESERVED_HEADERS):
+            raise ConfigurationError(
+                "LLM_API_KEY_HEADER must be an HTTP header name such as "
+                "Ocp-Apim-Subscription-Key or api-key."
+            )
         if self.auth == "key":
             if not self.api_key.strip():
                 raise ConfigurationError(
-                    "Set LLM_API_KEY locally, or LLM_AUTH=entra for an Azure endpoint; "
+                    "Set LLM_API_KEY locally, or LLM_AUTH=entra; "
                     "never put a key in a URL or commit it."
                 )
             return
         if self.api_key.strip():
             raise ConfigurationError("Unset LLM_API_KEY when LLM_AUTH=entra.")
-        if url.scheme != "https" or not url.hostname.lower().endswith(ENTRA_HOST_SUFFIXES):
-            raise ConfigurationError(
-                "LLM_AUTH=entra requires an https Azure OpenAI or Foundry endpoint "
-                "(*.openai.azure.com, *.services.ai.azure.com or *.cognitiveservices.azure.com)."
-            )
+        if header:
+            raise ConfigurationError("Unset LLM_API_KEY_HEADER when LLM_AUTH=entra.")
+        if url.scheme != "https":
+            raise ConfigurationError("LLM_AUTH=entra requires an https endpoint.")
+
+    @property
+    def key_header(self) -> str:
+        """Custom key header name, or "" for the default Authorization bearer header."""
+        header = self.api_key_header.strip()
+        return "" if header.lower() == "authorization" else header
 
     @classmethod
     def from_environment(cls) -> "LiveSettings":
@@ -80,13 +99,14 @@ class LiveSettings:
         model = os.environ.get("LLM_MODEL", "")
         api_key = os.environ.get("LLM_API_KEY", "")
         auth = os.environ.get("LLM_AUTH", "").strip().lower() or "key"
+        api_key_header = os.environ.get("LLM_API_KEY_HEADER", "")
         if not endpoint or not model or (auth == "key" and not api_key):
             raise ConfigurationError(
                 "Set LLM_ENDPOINT, LLM_MODEL and either LLM_API_KEY or LLM_AUTH=entra "
                 "in .env or the process environment. "
                 "The workshop agent requires a real LLM; there is no offline fallback."
             )
-        return cls(endpoint, model, api_key, auth)
+        return cls(endpoint, model, api_key, auth, api_key_header)
 
 
 def entra_token_provider(credential=None, scope: str = ENTRA_SCOPE) -> Callable[[], Awaitable[str]]:

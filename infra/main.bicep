@@ -25,6 +25,9 @@ param llmEndpoint string = ''
 @description('API key for the research model endpoint. Leave empty to use the apps managed identity (Entra ID) instead.')
 param llmApiKey string = ''
 
+@description('Optional header for llmApiKey when a gateway expects one, such as Ocp-Apim-Subscription-Key. Empty sends Authorization: Bearer.')
+param llmApiKeyHeader string = ''
+
 @description('Deploy the research workbench (Labs 1 to 4).')
 param deployResearch bool = true
 
@@ -77,6 +80,7 @@ module apps 'modules/apps.bicep' = {
     modelDeploymentName: modelDeploymentName
     llmEndpoint: researchLlmEndpoint
     llmApiKey: llmApiKey
+    llmApiKeyHeader: llmApiKeyHeader
     deployResearch: deployResearch
     deployContracts: deployContracts
     deployFinance: deployFinance
