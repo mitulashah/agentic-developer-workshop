@@ -58,9 +58,8 @@ the publication date, the date you indexed it, and any tables or symbols that
 did not extract cleanly. Search for a term that is not in the PDF.
 
 In the UI (`python -m workshop_lab research ui`, then `http://127.0.0.1:8501`),
-open **PDF library**, choose a **Research PDF** and press **Ingest and index
-PDF**. In **Sources & freshness**, select **Source**, enter **Search evidence**
-and press **Search source**.
+open **Sources**, choose a file under **Research PDFs** and press **Add PDF**.
+Then select **Source**, enter **Search evidence** and press **Search**.
 
 **Troubleshooting:** scanned (image-only) PDFs have no text to extract; there is
 no OCR. Encrypted or damaged PDFs fail with an error. Limits are 20 MiB, 500
@@ -97,8 +96,8 @@ python -m workshop_lab research ask "What can the public research and financial 
 **Expected:** an answer with citations, evidence, limitations and the tools it called.
 **Exercise:** check each cited ID against your search results from steps 2 to 4
 and challenge one conclusion the evidence does not support. In the UI, enter
-the question in **Research chat**, then open **Citations and evidence** and
-**Run and tool activity**.
+the question on the **Research** tab, read the cited evidence under the answer,
+then open **Run details** for the trace ID and tool activity.
 **Troubleshooting:** if the call fails, the command reports an error. Fix the
 settings in [setup](setup.md) and retry.
 

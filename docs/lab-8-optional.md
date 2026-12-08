@@ -7,7 +7,7 @@ configuration. Skip any part you don't have access to.
 |---|---|---|
 | Ledger source | `FINANCE_SOURCE=power-bi` or **Source: Power BI** | A Power BI semantic model queried with DAX through the Fabric IQ MCP server's `ExecuteQuery` tool |
 | Context | `KB_MCP_ENDPOINT` | A Foundry IQ knowledge base MCP endpoint (`knowledge_base_retrieve` tool) |
-| Narrative | `--reviewer foundry` or **Narrative: Foundry agent** | A Microsoft Foundry prompt agent named `finance-analyst` |
+| Narrative | `--reviewer foundry` or **Processing options** > **Narrative: Foundry agent** | A Microsoft Foundry prompt agent named `finance-analyst` |
 
 Use only the fictional samples or data you are allowed to send to these
 services. Model, search and capacity use may incur charges.
@@ -126,7 +126,7 @@ python -m workshop_lab finance analyze variance --period 2026-Q2 --reviewer foun
 python -m workshop_lab finance evaluate --reviewer foundry --out artifacts\finance\evaluation-agent.json
 ```
 
-In the app, set **Narrative** to **Foundry agent** and select **Calculate**.
+In the app, open **Processing options**, set **Narrative** to **Foundry agent** and select **Calculate**.
 
 **Expected:** a narrative with `reviewer: "foundry-agent"` and the agent name.
 Every number in it matches a figure it cites. If the agent states a number that

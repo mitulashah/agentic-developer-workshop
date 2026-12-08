@@ -63,8 +63,10 @@ change the port.
 2. Expanding a term shows the difference and the quoted text from each document
    side by side, with section and page citations.
 3. **Upload** accepts your own pair. Local extraction reads PDF (text layer),
-   Markdown and text files up to 20 MB each.
-4. **Download JSON** saves the same report the CLI produces.
+   Markdown and text files up to 20 MB each. Changing either document clears
+   the previous result.
+4. **Document details** shows each file's hash and section count, and
+   **Export** > **Download JSON** saves the same report the CLI produces.
 
 **Troubleshooting:** if the port is in use, run with `--port 8503`. Scanned or
 image-only PDFs have no text layer and local extraction reports an error. Use Lab 6's Azure extractors for those files.
@@ -96,7 +98,6 @@ python -m workshop_lab contracts evaluate
 
 **Expected:** exit code 0 and a report at `artifacts\contracts\evaluation.json`
 with 4 of 4 cases passing. The cases live in `fixtures\contracts-evals.json`.
-The app's **Evaluations** tab runs the same cases.
 
 **Exercise:** write a third sample contract that changes one value the rules
 already detect (for example the contract quantity), add a case for it, and run

@@ -1,12 +1,13 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 
 import streamlit as st
 
 from workshop_lab.contracts.compare import compare_documents
-from workshop_lab.contracts.evaluation import evaluate, samples_dir
+from workshop_lab.contracts.evaluation import samples_dir
 from workshop_lab.contracts.extraction import get_extractor
 from workshop_lab.contracts.models import STATUSES, ComparisonReport, ContractError
 
@@ -32,7 +33,11 @@ SAMPLE_PAIRS = {
     "Seller form vs buyer markup": ("gas-supply-seller.md", "gas-supply-buyer.md"),
     "Seller form vs reordered copy": ("gas-supply-seller.md", "gas-supply-seller-renumbered.md"),
 }
-UPLOAD_TYPES = ["pdf", "md", "txt", "docx", "png", "jpg", "jpeg", "tiff"]
+UPLOAD_TYPES = {
+    "local": ["pdf", "md", "txt"],
+    "document-intelligence": ["pdf", "docx", "png", "jpg", "jpeg", "tiff"],
+    "content-understanding": ["pdf", "docx", "png", "jpg", "jpeg", "tiff"],
+}
 
 
 def error_message(error: Exception) -> str:
@@ -57,17 +62,22 @@ def _badge(status: str) -> str:
     return f":{STATUS_COLORS[status]}-badge[{STATUS_LABELS[status]}]"
 
 
-def _inputs() -> tuple[tuple[bytes, str] | None, tuple[bytes, str] | None]:
+def _default_extractor() -> str:
+    configured = os.getenv("CONTRACTS_EXTRACTOR", "local")
+    return configured if configured in EXTRACTOR_LABELS else "local"
+
+
+def _inputs(extractor: str) -> tuple[tuple[bytes, str] | None, tuple[bytes, str] | None]:
     source = st.segmented_control(
         "Documents", ["Samples", "Upload"], default="Samples", key="contracts_source"
     )
     if source == "Upload":
+        types = UPLOAD_TYPES[extractor]
         left, right = st.columns(2)
         with left:
-            a = st.file_uploader("Document A", type=UPLOAD_TYPES, key="contracts_a")
+            a = st.file_uploader("Document A", type=types, key=f"contracts_a_{extractor}")
         with right:
-            b = st.file_uploader("Document B", type=UPLOAD_TYPES, key="contracts_b")
-        st.caption("Local extraction reads PDF, Markdown and text. 20 MB maximum per file.")
+            b = st.file_uploader("Document B", type=types, key=f"contracts_b_{extractor}")
         return (
             (a.getvalue(), a.name) if a else None,
             (b.getvalue(), b.name) if b else None,
@@ -81,23 +91,39 @@ def _inputs() -> tuple[tuple[bytes, str] | None, tuple[bytes, str] | None]:
     )
 
 
+def input_signature(
+    a: tuple[bytes, str] | None, b: tuple[bytes, str] | None, extractor: str, reviewer: str
+) -> str:
+    digest = hashlib.sha256(f"{extractor}|{reviewer}".encode())
+    for document in (a, b):
+        if document is None:
+            digest.update(b"|none")
+        else:
+            digest.update(b"|" + document[1].encode() + b"|" + document[0])
+    return digest.hexdigest()
+
+
 def _document_line(report: ComparisonReport, side: str) -> str:
     document = report.document_a if side == "A" else report.document_b
     pages = f"{document.page_count} pages · " if document.page_count else ""
     return (
         f"**{side}** · {document.name} · {pages}{len(document.clauses)} sections · "
-        f"{EXTRACTOR_LABELS.get(document.provider, document.provider)} · "
         f"sha256 {document.sha256[:12]}"
     )
 
 
-def show_report(report: ComparisonReport) -> None:
+def show_report(report: ComparisonReport, extractor: str, reviewer: str) -> None:
     counts = report.counts()
+    st.caption(
+        f"{report.document_a.name} vs {report.document_b.name} · "
+        f"Extraction: {EXTRACTOR_LABELS.get(extractor, extractor)} · "
+        f"Review: {REVIEW_LABELS.get(reviewer, reviewer)}"
+    )
     columns = st.columns(len(STATUSES))
     for column, status in zip(columns, STATUSES, strict=True):
         column.metric(STATUS_LABELS[status], counts[status])
-    st.caption(_document_line(report, "A"))
-    st.caption(_document_line(report, "B"))
+    if report.findings and counts["equivalent"] == len(report.findings):
+        st.success("All terms equivalent")
     selected = st.pills(
         "Show",
         list(STATUSES),
@@ -107,7 +133,7 @@ def show_report(report: ComparisonReport) -> None:
         key="contracts_filter",
     )
     shown = [f for f in report.findings if f.status in (selected or [])]
-    if not shown:
+    if not shown and counts["equivalent"] != len(report.findings):
         st.info("No terms match the selected statuses.")
     for finding in shown:
         with st.expander(f"{_badge(finding.status)} {finding.label}"):
@@ -127,33 +153,37 @@ def show_report(report: ComparisonReport) -> None:
                         st.text(citation.quote)
             if finding.reviewer == "foundry-agent":
                 st.caption("Reviewed by Foundry agent")
-    st.download_button(
-        "Download JSON",
-        json.dumps(report.model_dump(mode="json"), indent=2),
-        file_name=f"{report.id}.json",
-        mime="application/json",
-    )
+    with st.expander("Document details"):
+        st.markdown(_document_line(report, "A"))
+        st.markdown(_document_line(report, "B"))
+    with st.expander("Export"):
+        st.download_button(
+            "Download JSON",
+            json.dumps(report.model_dump(mode="json"), indent=2),
+            file_name=f"{report.id}.json",
+            mime="application/json",
+        )
 
 
 def compare_view() -> None:
-    a, b = _inputs()
-    left, right = st.columns(2)
-    with left:
-        extractor = st.selectbox(
+    extractor = st.session_state.get("contracts_extractor", _default_extractor())
+    a, b = _inputs(extractor)
+    with st.expander("Processing options"):
+        left, right = st.columns(2)
+        extractor = left.selectbox(
             "Extraction",
             list(EXTRACTOR_LABELS),
-            index=list(EXTRACTOR_LABELS).index(
-                os.getenv("CONTRACTS_EXTRACTOR", "local")
-                if os.getenv("CONTRACTS_EXTRACTOR", "local") in EXTRACTOR_LABELS
-                else "local"
-            ),
+            index=list(EXTRACTOR_LABELS).index(_default_extractor()),
             format_func=EXTRACTOR_LABELS.get,
             key="contracts_extractor",
         )
-    with right:
-        reviewer = st.selectbox(
+        reviewer = right.selectbox(
             "Review", list(REVIEW_LABELS), format_func=REVIEW_LABELS.get, key="contracts_reviewer"
         )
+    signature = input_signature(a, b, extractor, reviewer)
+    if st.session_state.get("contracts_signature") != signature:
+        st.session_state.pop("contracts_report", None)
+        st.session_state["contracts_signature"] = signature
     if st.button("Compare", type="primary", disabled=a is None or b is None):
         with st.spinner("Comparing"):
             try:
@@ -164,55 +194,13 @@ def compare_view() -> None:
     report = st.session_state.get("contracts_report")
     if report is not None:
         st.divider()
-        show_report(report)
-
-
-def evaluation_view() -> None:
-    if st.button("Run evaluations", key="contracts_evaluate"):
-        with st.spinner("Running"):
-            try:
-                st.session_state["contracts_evaluation"] = evaluate()
-            except Exception as error:
-                st.session_state.pop("contracts_evaluation", None)
-                st.error(error_message(error))
-    result = st.session_state.get("contracts_evaluation")
-    if result is None:
-        st.caption("Runs the sample cases with local extraction and rules.")
-        return
-    summary = f"{result['cases_passed']}/{result['cases']} cases · "
-    summary += f"{result['checks_passed']}/{result['checks']} checks"
-    (st.success if result["passed"] else st.error)(summary)
-    st.dataframe(
-        [
-            {
-                "Case": case["id"],
-                "Passed": case["passed"],
-                "Checks": f"{sum(c['passed'] for c in case['checks'])}/{len(case['checks'])}",
-                "Error": case.get("error", ""),
-            }
-            for case in result["results"]
-        ],
-        hide_index=True,
-        width="stretch",
-    )
-    failed = [
-        {"Case": case["id"], **check}
-        for case in result["results"]
-        for check in case["checks"]
-        if not check["passed"]
-    ]
-    if failed:
-        st.dataframe(failed, hide_index=True, width="stretch")
+        show_report(report, extractor, reviewer)
 
 
 def main() -> None:
     st.set_page_config(page_title="Contract comparison", layout="wide")
     st.title("Contract comparison")
-    compare, evaluations = st.tabs(["Compare", "Evaluations"])
-    with compare:
-        compare_view()
-    with evaluations:
-        evaluation_view()
+    compare_view()
 
 
 if __name__ == "__main__":
