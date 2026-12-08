@@ -124,7 +124,7 @@ Power BI source calls the Fabric IQ MCP server's `ExecuteQuery` tool; optional
 Foundry IQ context comes from a knowledge base MCP endpoint. If a configured
 service fails, the command reports an error.
 
-## Azure deployment (optional Lab 9)
+## Azure deployment (final steps of Labs 4, 6 and 8)
 
 `azure.yaml` has two infrastructure layers. The `foundry` layer, provided by
 the `azure.ai.agents` extension, creates the Foundry project, model deployment,

@@ -59,7 +59,7 @@ packaging files. Pass secrets at runtime; never copy `.env` into the image.
 The repository's `azure.yaml` already defines this agent as the
 `research-agent` service (`azure.ai.agent`, `kind: hosted`, Responses
 protocol `2.0.0`), built from this Dockerfile with the repository root as
-context. Follow [Lab 9](../../docs/lab-9-optional.md), or deploy only this agent:
+context. Follow [Lab 4, step 5](../../docs/lab-4-optional.md#5-deploy-to-azure) and the [Azure deployment preparation](../../docs/setup.md#optional-azure-deployment), or deploy only this agent:
 
 ```powershell
 azd auth login

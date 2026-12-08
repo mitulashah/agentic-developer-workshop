@@ -59,12 +59,11 @@ The full lab runs 2.5 days. Work through the labs in order.
 | 1 | Install, inspect sources, ingest a PDF, compare SQL/ETRM and public evidence, ask a cross-source question. | [Lab 1](docs/lab-1.md) |
 | 2 | Practice Copilot-assisted changes, then start a research improvement. | [Lab 2](docs/lab-2.md) |
 | 3 | Finish the improvement, evaluate it, inspect telemetry and run the feedback improvement loop. | [Lab 3](docs/lab-3.md) |
-| 4, optional | Host the research agent with the Foundry hosting SDK. | [Lab 4](docs/lab-4-optional.md) |
+| 4, optional | Host the research agent with the Foundry hosting SDK and deploy it and the research UI to Azure. | [Lab 4](docs/lab-4-optional.md) |
 | 5, optional | Compare two contracts clause by clause and run local evaluations. | [Lab 5](docs/lab-5-optional.md) |
-| 6, optional | Use Azure Document Intelligence or Content Understanding and a Foundry prompt agent reviewer. | [Lab 6](docs/lab-6-optional.md) |
+| 6, optional | Use Azure Document Intelligence or Content Understanding and a Foundry prompt agent reviewer, then deploy the app to Azure. | [Lab 6](docs/lab-6-optional.md) |
 | 7, optional | Analyze Excel finance workbooks and trace every figure to its cells. | [Lab 7](docs/lab-7-optional.md) |
-| 8, optional | Use a Power BI semantic model through Fabric IQ MCP, Foundry IQ context and a Foundry prompt agent. | [Lab 8](docs/lab-8-optional.md) |
-| 9, optional | Deploy the agent, the prompt agents and all three apps to Azure with azd and Bicep. | [Lab 9](docs/lab-9-optional.md) |
+| 8, optional | Use a Power BI semantic model through Fabric IQ MCP, Foundry IQ context and a Foundry prompt agent, then deploy the app to Azure. | [Lab 8](docs/lab-8-optional.md) |
 
 Reference: [setup](docs/setup.md), [architecture](docs/architecture.md),
 [UI](docs/ui.md), [task briefs](docs/task-briefs.md) and

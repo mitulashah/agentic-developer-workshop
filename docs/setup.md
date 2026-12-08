@@ -193,6 +193,103 @@ out, in `.env.example`.
 
 ## Optional: Azure deployment
 
-[Lab 9](lab-9-optional.md) deploys the labs with the Azure Developer CLI. It
-needs `azd` 1.27.1 or later, the `azure.ai.agents` extension and the Azure CLI
-with Bicep. Docker isn't required; images are built in Azure.
+Labs 4, 6 and 8 end with a step that deploys that lab to Azure. They share one
+`azure.yaml` and one azd environment. Do this preparation once.
+
+**Prerequisites:** an Azure subscription where you can create resource groups
+and assign roles (**Owner**, or **Contributor** plus
+**User Access Administrator**); Azure Developer CLI 1.27.1 or later; Azure CLI
+with Bicep. Docker isn't required; images are built in Azure. Deploying creates
+billable resources.
+
+### Prepare azd
+
+```powershell
+azd version
+azd auth login
+azd ext install azure.ai.agents
+azd env new lab
+azd env set AZURE_LOCATION eastus2
+```
+
+**Expected:** `azd env list` shows `lab` as the default environment.
+
+### Choose the labs to deploy
+
+Each lab's resources have a switch. All three default to `true`; turn off the
+ones you don't need:
+
+```powershell
+azd env set DEPLOY_RESEARCH true
+azd env set DEPLOY_CONTRACTS true
+azd env set DEPLOY_FINANCE false
+```
+
+Content Understanding is available in a subset of regions. If your
+`AZURE_LOCATION` doesn't support it, put the extraction resources in a
+supported region:
+
+```powershell
+azd env set AI_SERVICES_LOCATION westus
+```
+
+To use the extraction resources from your own machine, give your account access:
+
+```powershell
+azd env set AZURE_PRINCIPAL_ID (az ad signed-in-user show --query id -o tsv)
+```
+
+### Provision
+
+Preview each layer, then provision both:
+
+```powershell
+azd provision foundry --preview
+azd provision apps --preview
+azd provision
+```
+
+**Expected:** the `foundry` layer creates `rg-lab-foundry` with a Foundry
+account, project, `gpt-4.1-mini` deployment, registry and Application Insights.
+The `apps` layer creates `rg-lab-apps` with a Container Apps environment,
+registry, Log Analytics, Application Insights, a user-assigned managed identity
+and one Container App per enabled lab. With `DEPLOY_CONTRACTS=true` it also
+creates `di-lab-*` and `cu-lab-*` extraction resources. `azd env get-values`
+then includes `FOUNDRY_PROJECT_ENDPOINT`, `LLM_ENDPOINT` and a `*_UI_URL` for
+each enabled lab.
+
+### Set the research model key
+
+The research agent calls the model with an API key. Copy the key from the
+Foundry account (**Keys and Endpoint** in the Azure portal), then:
+
+```powershell
+azd env set LLM_API_KEY '<key>'
+azd provision apps
+```
+
+Without a key, the research UI still shows sources, documents and evaluations,
+but agent actions are disabled. If the account has local authentication
+disabled, point the research agent at another v1 endpoint that serves a
+`gpt-4.1-mini` deployment: set `LLM_ENDPOINT_OVERRIDE` and `LLM_API_KEY`, then
+provision again.
+
+### Troubleshooting
+
+- `AuthorizationFailed` on a role assignment means your account can't assign
+  roles; ask for **User Access Administrator**.
+- A quota error on `gpt-4.1-mini` means the region lacks capacity; create a new
+  environment with another `AZURE_LOCATION`.
+- A Content Understanding location error means `AI_SERVICES_LOCATION` is
+  unsupported.
+- If azd reports that a newer version is required, update it. Run
+  `azd ext upgrade azure.ai.agents` if the extension is already installed.
+
+### Clean up
+
+```powershell
+azd down --purge
+```
+
+**Expected:** both resource groups are deleted and the Foundry and Azure AI
+accounts are purged so their names can be reused.

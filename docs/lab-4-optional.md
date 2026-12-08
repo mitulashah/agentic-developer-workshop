@@ -4,7 +4,7 @@ In this optional lab you serve the research agent through the Microsoft Foundry
 hosting SDK, deploy it as a Foundry hosted agent, call it from a client and
 evaluate it against your local baseline.
 
-**Prerequisites:** Labs 1 to 3 complete. Steps 2 and 3 need an Azure subscription.
+**Prerequisites:** Labs 1 to 3 complete. Step 5 needs an Azure subscription.
 
 ## 1. Serve the agent locally with the hosting SDK
 
@@ -52,19 +52,13 @@ model through the Chat Completions API.
 **Troubleshooting:** if installing `.[hosted]` tries to change the Agent Framework
 core version, stop and check the pinned versions rather than downgrading.
 
-## 2. Deploy as a Foundry hosted agent
+## 2. Build the hosted agent container
 
-**Objective:** run the same research agent as a Foundry hosted agent.
-**Prerequisites:** an Azure subscription and Foundry project with hosted-agent
-support, an approved region and model, permissions to create resources, container
-registry access and an agreed cost and retention plan. Read the
-[deployment guide](../deploy/research/README.md) and the
-[Foundry hosted-agent migration guide](https://learn.microsoft.com/azure/foundry/agents/how-to/migrate-hosted-agent-preview).
-Deployment uses hosted-agent protocol **2.0.0**, a dedicated agent identity and a
-dedicated agent endpoint.
+**Objective:** package the research agent as the container Foundry hosts.
+**Prerequisites:** step 1; Docker. Read the
+[deployment guide](../deploy/research/README.md).
 
-Build and run the container locally first, from the repository root with Docker
-installed:
+Build and run the container from the repository root:
 
 ```powershell
 docker build --platform linux/amd64 -f deploy\research\Dockerfile -t research-agent:local .
@@ -75,13 +69,6 @@ docker run --rm -p127.0.0.1:8088:8088 --env-file .env research-agent:local
 at run time and is not copied into the image. Stop any local server on port 8088
 before starting the container.
 
-Install Azure Developer CLI 1.27.1 or later and the Foundry agents extension:
-
-```powershell
-azd auth login
-azd ext install azure.ai.agents
-```
-
 **Exercise:** read `azure.yaml` at the repository root. The `research-agent`
 service is an `azure.ai.agent` using Responses protocol `2.0.0`, the
 repository root as build context and `deploy/research/Dockerfile`. It reads
@@ -90,58 +77,20 @@ repository root as build context and `deploy/research/Dockerfile`. It reads
 the container. Use `0.0.0.0` only in the deployed container, never for your
 local server.
 
-Deploy only the research agent (see [Lab 9](lab-9-optional.md) for every lab):
+**Troubleshooting:** if Docker isn't available, skip this step; step 5 builds
+the image in Azure.
 
-```powershell
-azd env new research
-azd env set DEPLOY_CONTRACTS false
-azd env set DEPLOY_FINANCE false
-azd provision
-azd env set LLM_API_KEY '<key>'
-azd deploy research-agent
-azd ai agent show research-agent
-azd ai agent monitor research-agent
-```
-**Expected:** the hosted agent is running and answers an authenticated request.
-**Exercise:** send one synthetic question and check citations, source activity,
-trace IDs and missing-source handling. Note who will clean up the resources.
-**Troubleshooting:** check the `azd` output and agent logs. Record any blocker in
-your handoff.
+## 3. Evaluate a live model
 
-### Call the hosted agent from Python
-
-`FOUNDRY_PROJECT_ENDPOINT` and `FOUNDRY_AGENT_NAME` configure the client, not the
-research model. The client calls `get_openai_client(agent_name=...)` from the
-Projects SDK, which targets the agent endpoint. Replace the placeholders with
-your project endpoint and agent name:
-
-```powershell
-python -m pip install 'azure-ai-projects==2.11.0' azure-identity
-$env:FOUNDRY_PROJECT_ENDPOINT = 'https://your-account.services.ai.azure.com/api/projects/your-project'
-$env:FOUNDRY_AGENT_NAME = 'your-deployed-research-agent'
-python -c "import json; from workshop_lab.research.hosted_client import ask_hosted; print(json.dumps(ask_hosted('Compare synthetic Gulf gas supply and demand with citations and limitations.'), indent=2))"
-```
-
-**Expected:** the command prints a validated research result. A malformed
-response or service error raises an error. The client sends `store=true`, so
-the hosted service retains responses.
-**Troubleshooting:** check the agent status, identity permissions, project
-endpoint and runtime model settings one at a time.
-
-## 3. Evaluate the deployed agent
-
-**Objective:** compare live and deployed behavior with your local baseline.
-**Prerequisites:** a configured model or a deployed agent; public inputs.
+**Objective:** record a live-model baseline to compare the deployed agent with.
+**Prerequisites:** a configured model; public inputs.
 
 ```powershell
 python -m workshop_lab research evaluate --live --out artifacts\research\lab4-live.json
 ```
 
 **Expected:** this command evaluates the model configured in your local
-environment; it does not call the deployed agent.
-**Exercise:** send the same cases to the deployed agent with `ask_hosted` and
-compare citations, source coverage, freshness, units, failure handling, latency
-and cost. Include negative cases.
+environment.
 **Troubleshooting:** keep failed cases and source-mode labels in the report. If
 credentials are missing, skip this step and note it.
 
@@ -164,3 +113,59 @@ plan cloud evaluation datasets, evaluator versions, grounding checks, access,
 retention and budget.
 **Troubleshooting:** confirm service availability, SDK versions and permissions
 in your subscription before committing to the plan.
+
+## 5. Deploy to Azure
+
+**Objective:** run the research agent as a Foundry hosted agent and the
+research UI as a Container App.
+**Prerequisites:** the [Azure deployment preparation](setup.md#optional-azure-deployment)
+with `DEPLOY_RESEARCH=true` and `LLM_API_KEY` set. To deploy only this lab, set
+`DEPLOY_CONTRACTS` and `DEPLOY_FINANCE` to `false` before provisioning.
+
+```powershell
+azd deploy research-agent
+azd deploy research-ui
+azd ai agent show research-agent
+azd ai agent invoke research-agent "Compare synthetic Gulf gas supply and demand"
+azd env get-value RESEARCH_UI_URL
+```
+
+**Expected:** `show` reports the agent version as active, and `invoke` returns a
+research answer with citations. The research UI at `RESEARCH_UI_URL` shows the
+source registry and answers questions. UI telemetry goes to Application Insights
+in `rg-lab-apps`; hosted agent telemetry goes to Application Insights in
+`rg-lab-foundry`.
+
+### Call the hosted agent from Python
+
+`FOUNDRY_PROJECT_ENDPOINT` and `FOUNDRY_AGENT_NAME` configure the client, not the
+research model. The client calls `get_openai_client(agent_name=...)` from the
+Projects SDK, which targets the agent endpoint.
+
+```powershell
+python -m pip install 'azure-ai-projects==2.11.0' azure-identity
+$env:FOUNDRY_PROJECT_ENDPOINT = (azd env get-value FOUNDRY_PROJECT_ENDPOINT)
+$env:FOUNDRY_AGENT_NAME = 'agent-name-from-azd-ai-agent-show'
+python -c "import json; from workshop_lab.research.hosted_client import ask_hosted; print(json.dumps(ask_hosted('Compare synthetic Gulf gas supply and demand with citations and limitations.'), indent=2))"
+```
+
+**Expected:** the command prints a validated research result. A malformed
+response or service error raises an error. The client sends `store=true`, so
+the hosted service retains responses.
+
+**Exercise:** send the evaluation cases from step 3 to the deployed agent with
+`ask_hosted` and compare citations, source coverage, freshness, units, failure
+handling, latency and cost. Include negative cases.
+
+**Troubleshooting:**
+
+- `azd ai agent monitor research-agent` shows the hosted agent's logs.
+- A UI that shows a placeholder page hasn't been deployed yet; run
+  `azd deploy research-ui`.
+- The first UI request after a period of inactivity is slow because the app
+  scales to zero. Research state in the UI container resets when the replica
+  restarts.
+- Check the agent status, identity permissions, project endpoint and model
+  settings one at a time.
+
+When you're done with every deployed lab, run `azd down --purge`.
