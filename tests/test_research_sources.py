@@ -238,6 +238,37 @@ def test_snowflake_live_requires_credentials_and_allowlist_query(tmp_path, monke
     assert parameters[-1] == 5
     cursor.close.assert_called_once()
     connection.close.assert_called_once()
+    assert connector.connect.call_args.kwargs["password"] == "SYNTHETIC"
+
+
+def test_snowflake_live_key_pair_replaces_password(tmp_path, monkeypatch):
+    import sys
+    import types
+
+    monkeypatch.setenv("RESEARCH_SNOWFLAKE_MODE", "live")
+    for key in ("ACCOUNT", "USER", "WAREHOUSE", "DATABASE", "SCHEMA", "ROLE"):
+        monkeypatch.setenv(f"RESEARCH_SNOWFLAKE_{key}", "SYNTHETIC")
+    monkeypatch.setenv("RESEARCH_SNOWFLAKE_PRIVATE_KEY_FILE", str(tmp_path / "absent.p8"))
+    monkeypatch.setattr(sources.importlib.util, "find_spec", lambda name: object())
+    with pytest.raises(ResearchError, match="PRIVATE_KEY_FILE does not exist"):
+        SourceRegistry(tmp_path / "missing-key").search("snowflake", "gas")
+    key_file = tmp_path / "rsa_key.p8"
+    key_file.write_text("synthetic", encoding="utf-8")
+    monkeypatch.setenv("RESEARCH_SNOWFLAKE_PRIVATE_KEY_FILE", str(key_file))
+    monkeypatch.setenv("RESEARCH_SNOWFLAKE_PRIVATE_KEY_FILE_PWD", "phrase")
+    connection = Mock()
+    connection.cursor.return_value.fetchmany.return_value = []
+    connector = types.ModuleType("snowflake.connector")
+    connector.connect = Mock(return_value=connection)
+    snowflake = types.ModuleType("snowflake")
+    snowflake.connector = connector
+    monkeypatch.setitem(sys.modules, "snowflake", snowflake)
+    monkeypatch.setitem(sys.modules, "snowflake.connector", connector)
+    assert SourceRegistry(tmp_path / "key").search("snowflake", "gas") == []
+    settings = connector.connect.call_args.kwargs
+    assert settings["private_key_file"] == str(key_file)
+    assert settings["private_key_file_pwd"] == "phrase"
+    assert "password" not in settings
 
 
 def test_query_and_limit_validation(tmp_path):

@@ -59,30 +59,9 @@ answer with evidence IDs, source status and tool activity.
 
 ## Optional: connect a live source
 
-Every source runs in simulated mode by default. To switch one, set
-`RESEARCH_<SOURCE>_MODE=live` and add its settings to `.env`:
-
-| Source | Settings |
-|---|---|
-| `snowflake` | `RESEARCH_SNOWFLAKE_ACCOUNT`, `_USER`, `_PASSWORD`, `_WAREHOUSE`, `_DATABASE`, `_SCHEMA`, `_ROLE` (each with the full `RESEARCH_SNOWFLAKE` prefix). Install with `pip install -e '.[snowflake]'`. Reads the view `RESEARCH_ANALYTICS` with columns `id`, `observed_at`, `text`, `units`. |
-| `rightangle` | `RESEARCH_RIGHTANGLE_ENDPOINT`, `RESEARCH_RIGHTANGLE_TOKEN`. The HTTPS endpoint returns `{"records": [...]}`; each record has `id`, timezone-aware `observed_at`, `text`, `units` and optional `record`. |
-| `weather` | `RESEARCH_WEATHER_LATITUDE`, `RESEARCH_WEATHER_LONGITUDE`. Uses the public Open-Meteo forecast. |
-| `financials` | `RESEARCH_FINANCIALS_CIK`, `RESEARCH_FINANCIALS_USER_AGENT` (organization and contact email). Uses SEC company filings. |
-| `ercot` | Live mode is not available. |
-
-To try the public weather source:
-
-```powershell
-$env:RESEARCH_WEATHER_MODE = 'live'
-$env:RESEARCH_WEATHER_LATITUDE = '29.76'
-$env:RESEARCH_WEATHER_LONGITUDE = '-95.37'
-python -m workshop_lab research search weather "temperature" --limit 1
-Remove-Item Env:\RESEARCH_WEATHER_MODE, Env:\RESEARCH_WEATHER_LATITUDE, Env:\RESEARCH_WEATHER_LONGITUDE
-```
-
-**Expected:** one live weather observation for Houston. `research status` checks
-settings only; it does not test the connection. Set the mode back to
-`simulated` for the labs.
+Every source runs on sample data by default. When you're ready to connect
+Snowflake, RightAngle, weather or financials, follow
+[Lab 1, step 7](lab-1.md#7-graduate-to-live-sources).
 
 ## Optional: Azure deployment
 
