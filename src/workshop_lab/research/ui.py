@@ -49,7 +49,7 @@ def error_message(error: Exception) -> str:
 
 
 def save_pdf(state_dir: Path, name: str, content: bytes) -> Path:
-    """Save only bounded PDF uploads, without trusting a browser-supplied path."""
+    """Save only size-limited PDF uploads, without trusting a browser-supplied path."""
     windows_name = PureWindowsPath(name)
     if (
         not name

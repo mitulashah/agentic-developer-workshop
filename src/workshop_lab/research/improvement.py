@@ -36,7 +36,9 @@ def _identifier(value):
 
 def _text(value, name, limit, *, empty=False):
     if not isinstance(value, str) or len(value) > limit or (not empty and not value.strip()):
-        raise ValueError(f"{name} must be {'a' if not empty else 'an optional'} bounded string.")
+        raise ValueError(
+            f"{name} must be {'a' if not empty else 'an optional'} string within the length limit."
+        )
     if "\x00" in value:
         raise ValueError(f"{name} contains a null character.")
     return value

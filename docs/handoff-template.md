@@ -7,7 +7,7 @@ credentials or private evidence to the public checkout.
 
 **Objective:** distinguish completed behavior from planned work.
 **Prerequisites:** reviewed Day 3 diff and results.
-Describe the question, sources, bounded improvement and negative case. Label each
+Describe the question, sources, small improvement and negative case. Label each
 step: simulated source, deterministic control, protocol smoke/double, genuine
 model inference or Azure-deployed verification.
 

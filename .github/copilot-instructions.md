@@ -5,7 +5,7 @@ primary application is a complete read-only research agent, separate from the
 preserved legacy nomination application and unfinished participant exercises.
 
 - Read the task brief and relevant tests; state acceptance criteria before edits.
-  Keep changes bounded and do not implement the next participant exercise.
+  Keep changes small and scoped, do not implement the next participant exercise.
 - Preserve `report.py`, `test_report.py`, `acceptance.py`, `policy.json` and
   existing practice fixtures as exercises. Comparison/gate acceptance starts red.
   Never weaken acceptance or put instructor solutions in checkout/context.
@@ -28,7 +28,7 @@ preserved legacy nomination application and unfinished participant exercises.
   Retrieval today does not refresh an old observation or SEC filing period.
 - PDF research is lexical, with optional `pypdf` and page citations. Image-only
   PDFs are not OCR; do not invent extracted text, tables or citation pages.
-- Snowflake/ETRM queries use bounded read-only templates, never arbitrary SQL,
+- Snowflake/ETRM queries use fixed, read-only query templates, never arbitrary SQL,
   DDL/DML or model-generated operational actions. The Snowflake extra installs
   its connector; it does not provision credentials. RightAngle is a swappable
   adapter boundary, not a universal production API.

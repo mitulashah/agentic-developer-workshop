@@ -27,7 +27,7 @@ from pathlib import Path
 from urllib.parse import urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-from .documents import DocumentIndex, bounded_limit, search_terms
+from .documents import DocumentIndex, search_terms, validated_limit
 from .models import Evidence, ResearchError, SourceStatus
 
 SOURCES = ("research", "snowflake", "rightangle", "weather", "financials", "ercot")
@@ -229,7 +229,7 @@ class SourceRegistry:
         if source not in SOURCES:
             raise ResearchError("Unknown research source.")
         terms = search_terms(query)
-        bounded_limit(limit)
+        validated_limit(limit)
         try:
             configured, detail = self._configuration(source)
             if not configured:
@@ -395,7 +395,7 @@ class SourceRegistry:
         )
         records = data["records"]
         if not isinstance(records, list) or len(records) > limit:
-            raise ResearchError("RightAngle adapter violated the bounded records contract.")
+            raise ResearchError("RightAngle adapter returned more records than requested.")
         results = []
         for row in records:
             if not isinstance(row, dict) or len(row.get("text", "")) > 10000:

@@ -84,7 +84,7 @@ def test_manual_modification_keeps_inclusive_tolerance_and_capacity(quantity, el
 
 
 @pytest.mark.parametrize("value", [True, 82000.0, "NaN", "Infinity", "-1", "0.0000001"])
-def test_source_quantities_are_strict_exact_bounded_decimals(value):
+def test_source_quantities_are_strict_exact_in_range_decimals(value):
     data = PositionBook.load().data.model_dump(mode="json")
     data["positions"][0]["etrm"]["trades"][0]["quantity"] = value
     with pytest.raises(ValidationError):
