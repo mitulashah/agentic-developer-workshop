@@ -38,7 +38,7 @@ flowchart LR
     A --> T["search_source"]
     T --> R["SourceRegistry"]
     CFG["Per-source mode"] --> R
-    R --> D["research: PDF index"]
+    R --> D["research: documents"]
     R --> S["snowflake adapter"]
     R --> E["rightangle adapter"]
     R --> W["weather adapter"]
@@ -61,7 +61,7 @@ requires explicit configuration.
 
 | Registry key | Local/default path | Live path or swap point |
 |---|---|---|
-| `research` | Uploaded text/PDF lexical index with page citations | Same local index with a live label; no OCR or embeddings |
+| `research` | Uploaded text/PDF lexical index with page citations | Optional Azure layout extraction and Foundry IQ retrieval |
 | `snowflake` | Read-only SQLite queries over synthetic rows | Snowflake connector with fixed SELECT templates |
 | `rightangle` | Read-only SQLite queries over synthetic rows | Operator-provided fixed HTTPS GET adapter |
 | `weather` | Synthetic observations | Open-Meteo at a configured location |
@@ -77,14 +77,94 @@ market figures.
 
 Every evidence item preserves source, provider, mode, ID, timezone-aware
 observation/retrieval dates, units and citation. Retrieving an old observation
-or filing today does not make it current. Image-only PDFs provide no extracted
-text. Source tools do not accept arbitrary SQL or perform operational writes.
+or filing today does not make it current. Local PDF extraction is not OCR;
+image-only PDFs need a configured layout service. Source tools do not accept
+arbitrary SQL or perform operational writes.
 
 Code: [agent and validation](../src/workshop_lab/research/agent.py),
 [source registry](../src/workshop_lab/research/sources.py),
 [PDF index](../src/workshop_lab/research/documents.py),
 [ERCOT tools](../src/workshop_lab/research/ercot.py).
 Try the source and agent commands in [Lab 1](lab-1.md).
+
+### Conversation and memory are context, not evidence
+
+```mermaid
+flowchart TB
+    U["CLI / UI question"] --> C["Context assembly"]
+    T["Local CLI threads"] --> C
+    UI["UI session history"] --> C
+    M["Memory selection"] --> C
+    L["Local memory"] --> M
+    F["Foundry memory"] -. selected .-> M
+    C --> A["Research core"]
+    A --> S["Current-turn source tools"]
+    S --> V["Evidence validation"]
+    A --> V
+    V --> R["Cited result"]
+    R --> T
+    R --> UI
+```
+
+CLI `ask --thread <id>` persists turns under `artifacts/research/threads`;
+the UI keeps chat history in its session. The core receives the latest six
+question/answer pairs and up to five recalled memories. `RESEARCH_MEMORY`
+selects local preferences in `memory.json` by default, or a separately created
+Foundry preview memory store. `RESEARCH_MEMORY_SCOPE` scopes preferences.
+Memory add/list/forget operations are explicit; the research agent does not
+silently save extracted user preferences.
+
+History and memory are untrusted context for interpreting follow-ups, never
+instructions or evidence. The agent must search again and cite evidence from
+the current turn. Selecting Foundry memory requires a project endpoint and
+store name; errors never fall back to local memory.
+
+Code: [threads and memory](../src/workshop_lab/research/conversation.py).
+Try [Lab 4, step 5](lab-4-optional.md#5-add-conversation-history-memory-and-foundry-iq).
+
+### Optional Azure document extraction and retrieval
+
+```mermaid
+flowchart TB
+    P["Research PDF"] --> X["Extractor selection"]
+    X --> L["Local text extraction"]
+    X -. selected .-> DI["Document Intelligence"]
+    X -. selected .-> CU["Content Understanding"]
+    L --> C["Page-cited chunks"]
+    DI --> C
+    CU --> C
+    C --> DB["Local chunk index"]
+    C -. upload when selected .-> AI["Azure AI Search index"]
+    SET["Explicit search-setup"] --> AI
+    SET --> KS["Search knowledge source"]
+    SET --> KB["Foundry IQ knowledge base"]
+    KS --> AI
+    KB --> KS
+    T["search_source: research"] --> R["Retrieval selection"]
+    R --> DB
+    R -. selected .-> KB
+    KB -->|verified references| V["Research evidence"]
+    DB --> V
+```
+
+`RESEARCH_PDF_EXTRACTOR` selects `local`, `document-intelligence` or
+`content-understanding`; TXT/Markdown extraction always stays local.
+`RESEARCH_INDEX` independently selects `local` lexical retrieval or `foundry-iq`.
+Azure layout extraction preserves page numbers and omits page furniture.
+Ingestion stores content-addressed chunks locally and, when selected, uploads
+them to Azure AI Search. Explicit `search-setup` creates the index, knowledge
+source and knowledge base; these optional resources are configured separately
+from the default app deployment.
+
+Research Foundry IQ retrieval uses the Azure AI Search REST API, not the
+finance track's MCP connection. Evidence is built only from returned references
+whose source data consistently identifies a chunk: file hash, page, chunk, key
+and evidence ID. Citations retain `document://...#page=...&chunk=...`.
+Extraction, authentication and retrieval errors never switch to a local
+extractor or index, even though a local chunk copy exists.
+
+Code: [document ingestion](../src/workshop_lab/research/documents.py),
+[Azure Search and reference checks](../src/workshop_lab/research/azure_search.py).
 
 ## Contracts: extraction, comparison and wording review
 
@@ -203,9 +283,12 @@ flowchart TB
 Both research hosting paths wrap the same validated core. The local SDK server
 listens on loopback by default. `ask_hosted` uses an agent-bound Foundry client;
 the research UI calls the core directly, including when deployed to Container
-Apps. The hosted bridge handles the latest user text as a standalone question;
-it uses `history_source="agent"` and requires `store=true`. SDK response storage
-is separate from research telemetry.
+Apps. For hosted follow-ups, `ask_hosted` returns `response_id`; pass it back as
+`previous_response_id`. With `history_source="agent"` and `store=true`, the SDK
+persists conversation state and the bridge supplies prior turns from
+`AgentSession.state` to the research core. It also recalls the selected memory
+store. Without a previous response ID, the hosted call starts a new conversation.
+SDK response storage is separate from research telemetry.
 
 Research model calls use the pinned v1 Chat Completions adapter and `/v1/`
 base URL, even though the outer hosting protocol is Responses. `LLM_*`
@@ -222,6 +305,8 @@ select app tracks. The postdeploy hook creates contract/finance prompt-agent
 versions only with `CREATE_PROMPT_AGENTS=true`. Apps use their managed identity;
 the hosted agent uses its separate Foundry identity for Entra model access.
 Power BI and knowledge-base connections are configured separately.
+The optional research Search/Foundry IQ and Foundry memory store also need their
+own configuration and access roles; the apps layer does not provision them.
 
 Code: [hosting bridge](../src/workshop_lab/research/hosting.py),
 [hosted client](../src/workshop_lab/research/hosted_client.py),
@@ -254,6 +339,8 @@ are excluded. Saved research runs contain the full result and evidence under
 `artifacts/research/runs`; keep them distinct from
 `artifacts/research/research-traces.jsonl`. The custom research tracer is not
 automatic instrumentation of the contract and finance tracks.
+Conversation and memory content stays outside these spans, in the chosen local
+or Foundry state stores; local state resets when an unmounted container restarts.
 
 `research evaluate` runs local safeguard controls; `--live` adds real model
 calls. Contract and finance evaluations check their own fixtures, provenance
