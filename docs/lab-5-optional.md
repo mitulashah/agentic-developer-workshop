@@ -1,174 +1,118 @@
-# Lab 5, optional: contract comparison app and agent
+# Lab 5, optional: conversation history, memory and Foundry IQ
 
-Labs 5 and 6 add a second, separate application: a two-document contract
-comparison app. It is independent of the research agent.
+In this optional lab you let the research agent follow a conversation, keep
+user preferences across conversations, and index research PDFs with Document
+Intelligence or Content Understanding into Azure AI Search, retrieved through a
+Foundry IQ knowledge base.
 
-The app reads two contracts, splits each into numbered sections, aligns sections
-by term (payment, termination, governing law and so on) and labels every term
-**equivalent**, **different**, **missing** or **needs review**. A Microsoft
-Foundry prompt agent named `contract-comparison` reviews the terms the rules
-cannot settle and summarizes how the two documents differ. Every finding cites
-the section number and page in each document with the quoted text. The sample
-contracts in `fixtures\contracts` are fictional. Results are a review aid, not
-legal advice.
+**Prerequisites:** [Lab 4](lab-4-optional.md), step 1. Steps 2 and 3 need an
+Azure subscription and a Foundry project; step 1 runs locally.
 
-Steps 1, 4 and 5 run locally without Azure. Steps 2 and 3 use the agent and
-need a Microsoft Foundry project with a deployed chat model that supports
-structured outputs, and `az login` with the **Azure AI User** role on the
-project. Model calls may incur charges.
+## 1. Conversation history and local memory
 
-## 1. Install and compare the sample pair
-
-**Objective:** run a comparison from the command line and read the cited output.
-**Prerequisites:** Lab 1 setup (virtual environment and `.env`).
+**Objective:** ask follow-up questions in one conversation and apply saved
+preferences.
 
 ```powershell
-python -m pip install -c requirements.lock -e '.[dev,ui,contracts]'
-python -m workshop_lab contracts compare fixtures\contracts\gas-supply-seller.md fixtures\contracts\gas-supply-buyer.md --out artifacts\contracts\seller-vs-buyer.json
+python -m workshop_lab research memory add "Report power in MWh and gas in MMBtu."
+python -m workshop_lab research ask "How exposed is the Gulf gas book if Houston weather stays mild?" --thread desk-1
+python -m workshop_lab research ask "Which of those sources is the stalest?" --thread desk-1
+python -m workshop_lab research threads
+python -m workshop_lab research memory list
 ```
 
-`workshop-contracts compare ...` is the same command.
+**Expected:** the follow-up answers in the context of the first question and
+still cites evidence retrieved in that turn. The output includes `thread_id`,
+`context_turns` and `memories_used`. Threads are saved under
+`artifacts\research\threads` and memories in `artifacts\research\memory.json`.
+Add `--no-memory` to ask without memories, and run
+`research memory forget <id>` or `research memory forget --all` to remove them.
 
-**Expected:** a JSON report with 13 findings:
+In the research UI, keep asking in the same chat to follow up, and select
+**New conversation** to start over. The hosted agent from Lab 4, step 1 also keeps
+history: send a second request with `previous_response_id` set to the first
+response's `id`.
 
-- Different: payment terms (20 vs 25 days), termination (30 vs 60 days) and
-  governing law (Texas vs New York).
-- Missing: force majeure (only in Document A) and credit support (only in
-  Document B).
-- Needs review: confidentiality and assignment.
-- Equivalent: the remaining six terms.
+## 2. Foundry memory store
 
-Each finding has `a` and `b` citations such as `gas-supply-seller.md §6 p.2`.
+**Objective:** keep preferences in a Foundry memory store instead of the local
+file.
 
-**Exercise:** open both sample files and confirm each "different" value and
-each citation against the source text. Then compare the seller form with
-`gas-supply-seller-renumbered.md`. The sections are reordered and renumbered,
-but every term should be equivalent.
-
-**Troubleshooting:** `No numbered sections found` means the file has no
-headings like `## 6. Payment Terms` or `6. Payment Terms`. `File not found`
-paths are relative to the current directory.
-
-## 2. Create the comparison agent
-
-**Objective:** create the `contract-comparison` prompt agent in your Foundry
-project and use it to review and summarize the sample pair.
-**Prerequisites:** step 1 and the Foundry project described above.
-
-Add the settings to `.env`, or set them in the current shell:
+Memory stores are a Foundry preview feature. They need chat and embedding model
+deployments in your project and the **Azure AI User** role.
 
 ```powershell
-$env:FOUNDRY_PROJECT_ENDPOINT = 'https://your-resource.services.ai.azure.com/api/projects/your-project'
-$env:CONTRACTS_AGENT_MODEL = 'your-model-deployment'
-python -m workshop_lab contracts agent-create
-python -m workshop_lab contracts compare fixtures\contracts\gas-supply-seller.md fixtures\contracts\gas-supply-buyer.md --reviewer foundry --out artifacts\contracts\seller-vs-buyer-agent.json
+python -m pip install -e '.[hosted]'
+python -c "import os; from azure.identity import DefaultAzureCredential; from azure.ai.projects import AIProjectClient; from azure.ai.projects.models import MemoryStoreDefaultDefinition as D, MemoryStoreDefaultOptions as O; p=AIProjectClient(endpoint=os.environ['FOUNDRY_PROJECT_ENDPOINT'], credential=DefaultAzureCredential(), allow_preview=True); print(p.beta.memory_stores.create(name='research-memory', definition=D(chat_model='<chat-deployment>', embedding_model='<embedding-deployment>', options=O(user_profile_enabled=True, chat_summary_enabled=False))).name)"
+$env:RESEARCH_MEMORY = 'foundry'
+$env:RESEARCH_MEMORY_STORE = 'research-memory'
+python -m workshop_lab research memory add "Report power in MWh and gas in MMBtu."
+python -m workshop_lab research memory list
 ```
 
-**Expected:** `agent-create` prints `{"name": "contract-comparison", "version": "1"}`;
-running it again creates the next version. Inspect the agent in the Foundry
-portal. `CONTRACTS_AGENT_NAME` changes the agent name.
+**Expected:** `list` shows the memories Foundry extracted for the
+`RESEARCH_MEMORY_SCOPE` scope (default `workshop-user`). Foundry can only
+forget a whole scope: `research memory forget --all`.
 
-The comparison report has `reviewer: "foundry-agent"`, the agent name and a
-`summary` of how Document B differs from Document A. The agent decides the
-status of confidentiality and assignment, the two terms the rules could not
-settle, and cites both documents for each. The other statuses match step 1.
+## 3. Document Intelligence or Content Understanding with Foundry IQ
 
-**Troubleshooting:** `Set CONTRACTS_AGENT_MODEL` means the deployment name is
-missing. A 403 means your identity lacks the project role. A model deployment
-that doesn't support structured outputs fails at creation or first call.
-`Agent response failed validation` names the check that failed, such as a
-missing citation or a number in the summary that isn't in either document;
-rerun to see whether it is consistent. `Agent call failed` usually means the
-agent name doesn't exist in the project.
+**Objective:** extract research PDFs with an Azure service and retrieve them
+through a Foundry IQ knowledge base.
 
-## 3. Use the app
-
-**Objective:** compare documents in the browser, with the agent reviewing and
-summarizing the differences.
-**Prerequisites:** step 2. Without step 2 the app compares with rules only.
+Create a search service with semantic ranker and give your signed-in identity
+**Search Service Contributor** and **Search Index Data Contributor**:
 
 ```powershell
-python -m workshop_lab contracts ui
+az search service create -g <resource-group> -n <search-name> --sku basic --semantic-search free
+$search = az search service show -g <resource-group> -n <search-name> --query id -o tsv
+$me = az ad signed-in-user show --query id -o tsv
+az role assignment create --assignee $me --role "Search Service Contributor" --scope $search
+az role assignment create --assignee $me --role "Search Index Data Contributor" --scope $search
+az search service update -g <resource-group> -n <search-name> --auth-options aadOrApiKey --aad-auth-failure-mode http401WithBearerChallenge
 ```
 
-Open `http://127.0.0.1:8502`. The app binds to loopback only; pass `--port` to
-change the port.
+Set the extractor and index, then create the index, knowledge source and
+knowledge base:
+
+```powershell
+python -m pip install -e '.[contracts]'
+$env:RESEARCH_PDF_EXTRACTOR = 'document-intelligence'   # or content-understanding
+$env:DOCUMENTINTELLIGENCE_ENDPOINT = 'https://<resource>.cognitiveservices.azure.com/'
+$env:RESEARCH_INDEX = 'foundry-iq'
+$env:RESEARCH_SEARCH_ENDPOINT = 'https://<search-name>.search.windows.net'
+python -m workshop_lab research search-setup
+python -m workshop_lab research ingest path\to\report.pdf
+python -m workshop_lab research ask "What do the research reports say about Gulf gas storage?"
+```
+
+For Content Understanding, set `CONTENTUNDERSTANDING_ENDPOINT` instead of
+`DOCUMENTINTELLIGENCE_ENDPOINT`. Both services use Entra ID unless you set
+their `_KEY` variables; your identity needs **Cognitive Services User** on the
+resource.
 
 **Expected:**
 
-1. **Compare** with the default sample pair calls the agent and shows its
-   summary of the differences, counts for each status and a list of terms.
-   The caption reads **Review: Foundry agent**. Different, missing and
-   needs-review terms are shown first; select **Equivalent** to include matches.
-2. Expanding a term shows the difference and the quoted text from each document
-   side by side, with section and page citations. Terms the agent decided show
-   **Reviewed by Foundry agent**.
-3. **Processing options** > **Review: Rules** compares without the agent. It
-   is the default when `FOUNDRY_PROJECT_ENDPOINT` is not set.
-4. **Upload** accepts your own pair. Local extraction reads PDF (text layer),
-   Markdown and text files up to 20 MB each. Changing either document clears
-   the previous result.
-5. **Document details** shows each file's hash and section count, and
-   **Export** > **Download JSON** saves the same report the CLI produces.
+- `search-setup` reports the index (`research-chunks`), knowledge source
+  (`research-ks`), knowledge base (`research-kb`) and `auth`.
+- `ingest` reports `extractor` as the selected service and `retrieval` as
+  `foundry-iq`. Page headers, footers and page numbers are not indexed.
+- Research citations keep the `document://<hash>/<name>#page=<n>&chunk=<n>`
+  form, and evidence shows `retrieved_via` as the Foundry IQ knowledge base.
+- `research status` shows the extractor and Foundry IQ in the research
+  provider.
 
-**Troubleshooting:** if the port is in use, run with `--port 8503`. `Agent call
-failed` means the agent doesn't exist in the project set by
-`FOUNDRY_PROJECT_ENDPOINT`; run step 2, or choose **Review: Rules**. Scanned or
-image-only PDFs have no text layer and local extraction reports an error. Use
-Lab 6's Azure extractors for those files.
+**Troubleshooting:**
 
-## 4. Compare PDFs
+- Text-only files (`.txt`, `.md`) are always extracted locally.
+- An extraction, sign-in, search or memory error never falls back to the local
+  extractor, index or memory. Unset `RESEARCH_PDF_EXTRACTOR`,
+  `RESEARCH_INDEX` or `RESEARCH_MEMORY` to return to the local defaults.
+- HTTP 403 from search means a role is missing or hasn't applied yet; HTTP 400
+  from `search-setup` usually means semantic ranker isn't enabled.
+- Documents ingested before you switched to `foundry-iq` aren't in Azure AI
+  Search; ingest them again.
+- Research state in a container resets when it restarts, including local
+  threads and memories.
 
-**Objective:** confirm page citations survive PDF extraction.
-**Prerequisites:** the `contracts` extra (installs `pypdf`).
-
-```powershell
-python -m workshop_lab contracts sample-pdfs --out artifacts\contracts\samples
-python -m workshop_lab contracts compare artifacts\contracts\samples\gas-supply-seller.pdf artifacts\contracts\samples\gas-supply-buyer.pdf
-```
-
-**Expected:** the same statuses as step 1, with citations such as
-`gas-supply-buyer.pdf §6 p.2`.
-
-**Troubleshooting:** `PDF extraction needs pypdf` means the `contracts` extra is
-not installed.
-
-## 5. Run local evaluations
-
-**Objective:** measure comparison quality against expected results.
-**Prerequisites:** step 1.
-
-```powershell
-python -m workshop_lab contracts evaluate
-```
-
-**Expected:** exit code 0 and a report at `artifacts\contracts\evaluation.json`
-with 4 of 4 cases passing. The cases live in `fixtures\contracts-evals.json`.
-
-**Exercise:** write a third sample contract that changes one value the rules
-already detect (for example the contract quantity), add a case for it, and run
-the evaluations. Then add a change the rules cannot see, such as "shall" versus
-"may", and record the result. That gap is what the agent reviews; Lab 6
-evaluates it.
-
-**Troubleshooting:** a failing check lists the term, expected status and actual
-status in the report. Fix the sample or the rules; do not loosen the expected
-result to make a case pass.
-
-## 6. Read the code
-
-| File | Purpose |
-|---|---|
-| `src\workshop_lab\contracts\extraction.py` | Local, Document Intelligence and Content Understanding extractors behind one `extract(data, filename, side)` interface. |
-| `src\workshop_lab\contracts\compare.py` | Term mapping, value extraction and status rules. |
-| `src\workshop_lab\contracts\agent.py` | Prompt agent creation, the request sent to it, and validation of its findings and summary. |
-| `src\workshop_lab\contracts\evaluation.py` | Evaluation runner. |
-| `src\workshop_lab\contracts\ui.py` | Streamlit app. |
-| `tests\test_contracts.py` | Unit, CLI and UI tests. |
-
-```powershell
-python -m pytest tests\test_contracts.py
-```
-
-Continue to [Lab 6](lab-6-optional.md) to use Azure extraction, evaluate the
-agent and deploy the app.
+When you're finished, delete the search service with
+`az search service delete -g <resource-group> -n <search-name>`.

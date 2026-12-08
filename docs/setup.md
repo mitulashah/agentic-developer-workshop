@@ -17,7 +17,7 @@ Copy-Item .env.example .env
 ```
 
 The optional labs need their own extras; install them at the start of
-[Lab 5](lab-5-optional.md) and [Lab 7](lab-7-optional.md). Lab 4, step 5
+[Lab 6](lab-6-optional.md) and [Lab 8](lab-8-optional.md). [Lab 5](lab-5-optional.md)
 installs the extras for Foundry memory, Document Intelligence, Content
 Understanding and Foundry IQ.
 
@@ -92,7 +92,7 @@ ERCOT Public API and optional ercot.com search), follow
 
 ## Optional: Azure deployment
 
-Labs 4, 6 and 8 end with a step that deploys that lab to Azure. They share one
+Labs 4, 7 and 9 end with a step that deploys that lab to Azure. They share one
 `azure.yaml` and one azd environment. Do this preparation once.
 
 **Prerequisites:** an Azure subscription where you can create resource groups
@@ -135,7 +135,7 @@ azd env set DEPLOY_FINANCE false
 To add another lab later, set its switch to `true`, provision again, then deploy
 that lab's app. Apps you already deployed keep their current version.
 
-Content Understanding (Lab 6) is available in a subset of regions. If your
+Content Understanding (Lab 7) is available in a subset of regions. If your
 `AZURE_LOCATION` doesn't support it, put the extraction resources in a
 supported region:
 
