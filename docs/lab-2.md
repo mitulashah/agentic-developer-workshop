@@ -1,22 +1,19 @@
-# Day 2: Copilot practice, then a small research improvement
+# Lab 2: Copilot practice, then a small research improvement
 
-Day 2 is required: **270 working minutes** of Copilot development practice and
-**90 minutes** beginning the research build. Breaks/lunch do not count.
-Prerequisites: Day 1, approved Copilot access, installed dev dependencies and
-the [task briefs](task-briefs.md). You retain acceptance and review ownership.
+Lab 2 is required: Copilot development practice, then beginning the research
+build. Prerequisites: Lab 1, approved Copilot access, installed dev dependencies
+and the [task briefs](task-briefs.md). You retain acceptance and review ownership.
 
-| Time | Activity | Observable output |
+| Step | Activity | Observable output |
 |---|---|---|
-| 9:00–9:15 | Kickoff | Checkout, pair roles, scope and data boundary. |
-| 9:15–10:15 | Best practices | Small, well-scoped task, acceptance cases, context and review plan. |
-| 10:15–10:45 | Brief and repository guidance | Comparison plan and exact verification commands. |
-| 11:00–12:00 | Guided comparison lab | Reviewed per-case comparison implementation. |
-| 1:00–2:30 | Paired policy-gate lab | All gate reasons and boundary cases checked. |
-| 2:45–3:00 | Review | Preserved summary behavior and reviewed diff. |
-| 3:00–4:15 | Research build | One small improvement against Day 1 baseline. |
-| 4:15–4:30 | Checkpoint | Tests, dependencies and first Day 3 action recorded. |
-
-Breaks: 10:45–11:00 and 2:30–2:45. Lunch: 12:00–1:00.
+| 1 | Kickoff | Checkout, pair roles, scope and data boundary. |
+| 2 | Best practices | Small, well-scoped task, acceptance cases, context and review plan. |
+| 3 | Brief and repository guidance | Comparison plan and exact verification commands. |
+| 4 | Guided comparison lab | Reviewed per-case comparison implementation. |
+| 5 | Paired policy-gate lab | All gate reasons and boundary cases checked. |
+| 6 | Review | Preserved summary behavior and reviewed diff. |
+| 7 | Research build | One small improvement against Lab 1 baseline. |
+| 8 | Checkpoint | Tests, dependencies and first Lab 3 action recorded. |
 
 ## 1. Give Copilot a constrained task
 
@@ -52,8 +49,8 @@ python acceptance.py --stage compare
 and exit 1; comparison acceptance **starts red**. These are generic synthetic
 practice cases, not research/model measurements.
 **Exercise:** implement comparison by case ID according to the brief, with
-focused ordering, missing-ID and invalid-input tests. Budget 10 minutes inspection,
-10 plan/tests, 25 implementation, 15 verification.
+focused ordering, missing-ID and invalid-input tests. Work in order: inspect,
+plan tests, implement, verify.
 
 ```powershell
 python report.py --compare fixtures\baseline.json fixtures\candidate.json
@@ -98,11 +95,11 @@ No instructor implementation belongs in the starter checkout.
 ## 4. Start the research improvement
 
 **Objective:** apply the same small-scope, test-first method to the primary agent.
-**Prerequisites:** Day 1 baseline and agreed [research brief](task-briefs.md#research-change).
+**Prerequisites:** Lab 1 baseline and agreed [research brief](task-briefs.md#research-change).
 
 ```powershell
 python -m workshop_lab research status
-python -m workshop_lab research evaluate --out artifacts\research\day2-baseline.json
+python -m workshop_lab research evaluate --out artifacts\research\lab2-baseline.json
 python -m pytest
 ```
 
@@ -113,4 +110,4 @@ Add a focused failure case and preserve source swapping, explicit live failure
 and legacy compatibility. Save a checkpoint using the [handoff](handoff-template.md).
 **Troubleshooting:** do not expand into arbitrary SQL, private data, trading
 execution, production identity or cloud provisioning. If real inference is
-unavailable, record it as not run and complete local checks; Day 3 is still required.
+unavailable, record it as not run and complete local checks; Lab 3 is still required.

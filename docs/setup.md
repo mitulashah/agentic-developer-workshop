@@ -183,6 +183,6 @@ python -m workshop_lab research ui --state-dir artifacts\research
 **Expected:** default evaluation is local/control evidence; `--live` attempts real
 inference and must surface failures. UI readiness is not model readiness.
 **Troubleshooting:** skip the live command when credentials are unavailable and
-record **not run**, not PASS. Follow [UI](ui.md) and [Day 4](day-4-optional.md)
+record **not run**, not PASS. Follow [UI](ui.md) and [Lab 4](lab-4-optional.md)
 for interface/hosting details. Research artifacts stay under
 `artifacts\research`; never reset or reuse compatibility SQLite state.

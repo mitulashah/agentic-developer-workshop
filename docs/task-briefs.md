@@ -72,7 +72,7 @@ not establish complete answer quality or production readiness.
 
 **Objective:** improve one observable evidence-first behavior in the read-only
 Trading Analytics & Research agent.
-**Prerequisites:** Day 1 source inventory and local baseline; an agreed negative
+**Prerequisites:** Lab 1 source inventory and local baseline; an agreed negative
 case and focused test plan.
 
 Choose **one**:
@@ -115,5 +115,5 @@ python -m workshop_lab research evaluate --out artifacts\research\change-candida
    or live-source success is claimed from doubles/protocol smoke.
 
 **Troubleshooting:** narrow an overlarge slice rather than add hidden fallbacks.
-No Day 4 cloud dependency may block the required lab. Use the emitted evaluation
+No Lab 4 cloud dependency may block the required lab. Use the emitted evaluation
 schema, not assumed report-exercise compatibility.

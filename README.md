@@ -63,12 +63,14 @@ sent to your configured model and incur charges.
 
 ## Follow the guided lab
 
-| Day | Required outcome | Guide |
+The full lab runs 2.5 days. Work through the labs in order.
+
+| Lab | Required outcome | Guide |
 |---|---|---|
-| 1 | Install, inspect source contracts, ingest a public PDF, compare SQL/ETRM and public evidence, observe one configured model call when available. | [Day 1](docs/day-1.md) |
-| 2 | 270 minutes of Copilot comparison/gate practice, then 90 minutes starting one small, well-scoped research improvement. | [Day 2](docs/day-2.md) |
-| 3, required | Complete the improvement, evaluate locally, inspect telemetry and run the feedback-to-human-approved improvement loop. | [Day 3](docs/day-3.md) |
-| 4, optional | Explore real Foundry SDK hosting; consider future IQ/cloud evaluation without making them blockers. | [Day 4](docs/day-4-optional.md) |
+| 1 | Install, inspect source contracts, ingest a public PDF, compare SQL/ETRM and public evidence, observe one configured model call when available. | [Lab 1](docs/lab-1.md) |
+| 2 | Copilot comparison/gate practice, then start one small, well-scoped research improvement. | [Lab 2](docs/lab-2.md) |
+| 3, required | Complete the improvement, evaluate locally, inspect telemetry and run the feedback-to-human-approved improvement loop. | [Lab 3](docs/lab-3.md) |
+| 4, optional | Explore real Foundry SDK hosting; consider future IQ/cloud evaluation without making them blockers. | [Lab 4](docs/lab-4-optional.md) |
 
 Each guide includes objectives, prerequisites, commands, observable outcomes and
 troubleshooting. See also [architecture](docs/architecture.md),
@@ -91,7 +93,7 @@ serve [--state-dir PATH]
 preflight
 ```
 
-The guided [improvement loop](docs/day-3.md#5-close-the-continuous-improvement-loop)
+The guided [improvement loop](docs/lab-3.md#5-close-the-continuous-improvement-loop)
 also provides `feedback`, `curate`, `candidate`, `compare`, `promote`, `rollback`,
 `improvement-status` and `improvement-export`. Candidate comparison needs genuine
 inference over frozen identical evidence; promotion is an explicit human decision,

@@ -1,6 +1,6 @@
-# Day 4, optional: hosting and deeper evaluation
+# Lab 4, optional: hosting and deeper evaluation
 
-This day is wholly optional. Days 1–3 must be complete without Azure access.
+This lab is wholly optional. Labs 1–3 must be complete without Azure access.
 The goal is a real Microsoft Foundry SDK hosting path, not a claim that a local
 HTTP server or test double has already been deployed.
 
@@ -152,7 +152,7 @@ is **not run** until its actual request succeeds.
 **Prerequisites:** verified live model or actual deployed agent; public inputs.
 
 ```powershell
-python -m workshop_lab research evaluate --live --out artifacts\research\day4-live.json
+python -m workshop_lab research evaluate --live --out artifacts\research\lab4-live.json
 ```
 
 **Expected:** this command evaluates the application's configured inference path;

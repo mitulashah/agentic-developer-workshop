@@ -1,7 +1,7 @@
-# Day 3: verify, evaluate and hand over
+# Lab 3: verify, evaluate and hand over
 
-Day 3 is required. Complete the small research improvement and show what was
-actually verified. Prerequisites: Day 2 checkpoint, agreed scope and public/
+Lab 3 is required. Complete the small research improvement and show what was
+actually verified. Prerequisites: Lab 2 checkpoint, agreed scope and public/
 synthetic inputs. Azure hosting and future IQ/evaluation are not blockers.
 
 ## 1. Finish one improvement
@@ -28,8 +28,8 @@ rewrite practice fixtures or use deterministic text as a fallback for inference.
 **Prerequisites:** local evaluation installed; real model configured only for live.
 
 ```powershell
-python -m workshop_lab research evaluate --out artifacts\research\day3-local.json
-python -m workshop_lab research evaluate --live --out artifacts\research\day3-live.json
+python -m workshop_lab research evaluate --out artifacts\research\lab3-local.json
+python -m workshop_lab research evaluate --live --out artifacts\research\lab3-live.json
 ```
 
 **Expected:** local report records deterministic cases; the live run attempts
@@ -187,5 +187,5 @@ trace IDs. Label protocol smoke, local controls, real inference and Azure-deploy
 verification separately.
 **Troubleshooting:** no model call means **not run**, not a fabricated demo.
 Document production gaps: identity, permissions, secrets, retention, availability,
-live-source contracts and analytical validation. Optional Day 4 cannot retroactively
+live-source contracts and analytical validation. Optional Lab 4 cannot retroactively
 turn local results into deployed verification.
