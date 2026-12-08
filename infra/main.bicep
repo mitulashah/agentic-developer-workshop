@@ -22,7 +22,7 @@ param modelDeploymentName string = ''
 param llmEndpoint string = ''
 
 @secure()
-@description('API key for the research model endpoint. Leave empty to deploy the research UI without agent actions.')
+@description('API key for the research model endpoint. Leave empty to use the apps managed identity (Entra ID) instead.')
 param llmApiKey string = ''
 
 @description('Deploy the research workbench (Labs 1 to 4).')
@@ -88,7 +88,7 @@ module apps 'modules/apps.bicep' = {
   }
 }
 
-module foundryAccess 'modules/foundry-access.bicep' = if (hasFoundry && (deployContracts || deployFinance)) {
+module foundryAccess 'modules/foundry-access.bicep' = if (hasFoundry && (deployContracts || deployFinance || (deployResearch && empty(llmApiKey)))) {
   name: 'foundry-access'
   scope: resourceGroup(foundryResourceGroup)
   params: {
@@ -103,6 +103,7 @@ output APPS_CONTAINER_REGISTRY_ENDPOINT string = apps.outputs.registryEndpoint
 output APPS_IDENTITY_CLIENT_ID string = apps.outputs.identityClientId
 output LLM_ENDPOINT string = researchLlmEndpoint
 output LLM_MODEL string = modelDeploymentName
+output LLM_AUTH string = apps.outputs.llmAuth
 output FOUNDRY_PROJECT_ENDPOINT string = foundryProjectEndpoint
 output CONTRACTS_AGENT_MODEL string = modelDeploymentName
 output FINANCE_AGENT_MODEL string = modelDeploymentName

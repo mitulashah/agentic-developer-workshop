@@ -104,6 +104,7 @@ var researchEnv = concat(
   [
     { name: 'LLM_ENDPOINT', value: llmEndpoint }
     { name: 'LLM_MODEL', value: modelDeploymentName }
+    { name: 'LLM_AUTH', value: hasLlmKey ? 'key' : 'entra' }
   ],
   hasLlmKey ? [{ name: 'LLM_API_KEY', secretRef: 'llm-api-key' }] : []
 )
@@ -181,3 +182,4 @@ output contentUnderstandingEndpoint string = deployContracts ? extraction!.outpu
 output researchUrl string = deployResearch ? researchApp!.outputs.url : ''
 output contractsUrl string = deployContracts ? contractsApp!.outputs.url : ''
 output financeUrl string = deployFinance ? financeApp!.outputs.url : ''
+output llmAuth string = hasLlmKey ? 'key' : 'entra'

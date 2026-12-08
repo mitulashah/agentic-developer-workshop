@@ -18,7 +18,9 @@ LLM_VARIABLES = ("LLM_ENDPOINT", "LLM_MODEL", "LLM_API_KEY")
 
 
 def missing_model_settings() -> list[str]:
-    return [name for name in LLM_VARIABLES if not os.environ.get(name, "").strip()]
+    entra = os.environ.get("LLM_AUTH", "").strip().lower() == "entra"
+    required = LLM_VARIABLES[:2] if entra else LLM_VARIABLES
+    return [name for name in required if not os.environ.get(name, "").strip()]
 
 
 def redact(value: Any) -> str:
