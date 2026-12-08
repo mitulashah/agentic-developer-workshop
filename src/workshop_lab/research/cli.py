@@ -9,8 +9,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 from pydantic import ValidationError
 
-from workshop_lab.live import LiveSettings
-from workshop_lab.models import ConfigurationError
+from workshop_lab.settings import ConfigurationError, LiveSettings
 
 from .models import ResearchError
 

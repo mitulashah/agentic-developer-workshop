@@ -29,8 +29,6 @@ jobs:
       - run: python -m ruff format --check .
       - run: python -m unittest -v
       - run: python -m pytest
-      - run: python -m workshop_lab position POS-GAS-1001
-      - run: python -m workshop_lab evaluate
       - run: python -m workshop_lab research status
       - run: python -m workshop_lab research evaluate
       - run: python -m workshop_lab contracts evaluate

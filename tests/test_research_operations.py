@@ -100,26 +100,16 @@ def test_telemetry_cloud_wrapper_receives_only_redacted_spans(state):
     assert dict(captured[0].resource.attributes) == {"service.name": "workshop-research"}
 
 
-def test_telemetry_reconfiguration_preserves_old_file_and_legacy_provider(state):
-    from workshop_lab.telemetry import Telemetry
-
-    legacy = Telemetry(state / "legacy.jsonl")
-    try:
-        telemetry.configure_telemetry(state / "first")
-        with telemetry.get_tracer().start_as_current_span("research.run"):
-            pass
-        telemetry.configure_telemetry(state / "second")
-        with telemetry.get_tracer().start_as_current_span("research.run"):
-            pass
-        assert telemetry.flush_telemetry()
-        assert (state / "first" / "research-traces.jsonl").is_file()
-        assert (state / "second" / "research-traces.jsonl").is_file()
-        with legacy.tracer.start_as_current_span("legacy-operation"):
-            pass
-        legacy.provider.force_flush()
-        assert "legacy-operation" in (state / "legacy.jsonl").read_text()
-    finally:
-        legacy.close()
+def test_telemetry_reconfiguration_preserves_old_file(state):
+    telemetry.configure_telemetry(state / "first")
+    with telemetry.get_tracer().start_as_current_span("research.run"):
+        pass
+    telemetry.configure_telemetry(state / "second")
+    with telemetry.get_tracer().start_as_current_span("research.run"):
+        pass
+    assert telemetry.flush_telemetry()
+    assert (state / "first" / "research-traces.jsonl").is_file()
+    assert (state / "second" / "research-traces.jsonl").is_file()
 
 
 def test_destination_switch_does_not_drop_inflight_spans(state):
