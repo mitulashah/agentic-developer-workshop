@@ -1,200 +1,122 @@
-# Know which part owns the decision
+# Architecture: read-only research with visible evidence
 
-The lab handles a physical natural-gas position before a nomination deadline.
-It does not review cargo contract tolerances or record exception cases. The
-consequential learning step is an exact, human-authorized change to **mocked
-delivery and storage nominations**.
+## Follow one question end to end
 
-## The operational story
+**Objective:** identify deterministic work, model work and allowed local writes.
+**Prerequisites:** [setup](setup.md), synthetic sources; model configuration only
+for the final ask.
 
-`POS-GAS-1001` is Gulf Coast gas for January 15, 2027. Its executed purchases and
-available supply are 82,000 MMBtu. Plant demand was 82,000 and is now 67,000.
-The delivery nomination still says 82,000; storage injection says zero.
-
-```text
-Commodity long against revised demand = 82,000 - 67,000 = 15,000 MMBtu
-Proposed scheduled allocation          = 67,000 delivery + 15,000 storage
+```powershell
+python -m workshop_lab research status
+python -m workshop_lab research search snowflake "gas" --limit 2
+python -m workshop_lab research ask "Explain the gas position using research, weather and ERCOT evidence; identify unsupported conclusions."
 ```
 
-The legitimate forecast revision and outdated nomination are the exception's
-cause, not automatically evidence corruption. Contradictory evidence means the
-source records themselves cannot be reconciled reliably—for example, incompatible
-versions or confirmed trade/supply quantities—not merely that the forecast changed.
+```text
+CLI / Streamlit / hosting adapter
+  -> Microsoft Agent Framework agent + read-only function tools
+  -> source registry
+     -> lexical PDF research | bounded Snowflake | RightAngle adapter
+     -> public weather | financial disclosures | ERCOT
+  -> typed evidence + tool activity
+  -> structured answer + citations + limitations
+  -> local research artifacts / metadata-only telemetry / evaluation
+```
 
-The synthetic source feeds represent:
+**Expected:** search yields source metadata without inference; ask uses actual
+source tools and cites returned evidence. Observe the activity, not just fluent
+answer prose. **Exercise:** trace one answer evidence ID back to its source
+record or PDF page. **Troubleshooting:** unsupported IDs, missing source calls or
+an answer after failed inference are grounding/control failures, not success.
 
-| Feed | What reconciliation needs |
-|---|---|
-| ETRM executed trades | Bought quantities, book/desk, gas day and explicit source versions. |
-| Available supply | Confirmed physical availability to compare with executed trades. |
-| Demand forecasts | Prior/revised demand, revision evidence and freshness. |
-| Nominations | Current plant delivery and storage injection quantities and version. |
-| Transport capacity/restrictions | Available routes, limits and any applicable restriction. |
-| Storage | Current inventory, maximum inventory and injection constraint. |
-| Counterparty confirmation | Whether the relevant supply/trades are confirmed. |
-| Market/penalty assumptions | Indicative alternatives and invented comparison costs; not firm execution terms. |
+## Swappable source contract
 
-Every operational record has explicit versions/freshness. All quantities are exact
-decimal values in MMBtu. Python validates units and never invents a density
-conversion. Missing, stale or contradictory required evidence prevents an
-executable proposal; an LLM explanation cannot waive that block.
+Evidence includes `id`, `source`, `provider`, `mode`, `observed_at`,
+`retrieved_at`, `citation`, `text`, `units` and optional structured record fields.
+Source status includes availability and detail; tool activity records tool/source,
+evidence IDs, elapsed time and errors. Timestamps must include a timezone.
 
-## Compare alternatives without confusing the exposures
-
-The default storage option passes these invented checks:
-
-- Inventory headroom: `80,000 - 40,000 = 40,000 MMBtu`.
-- Requested injection: 15,000, within the 20,000 injection limit.
-- Storage-route availability: 15,000; this exact boundary is inclusive.
-- Proposed delivery: 67,000, within the 90,000 delivery maximum.
-- Fresh-state time remaining: 45 minutes before 09:30 CT.
-
-| Alternative | Comparison | Executable by this lab? |
+| Source key | Default | Boundary |
 |---|---|---|
-| Revise delivery and nominate storage together | Delivery 82,000 -> 67,000; storage injection 0 -> 15,000. Estimated cost `15,000 × (0.08 + 0.04) = 1,800`. | Yes, only while all deterministic checks and named-human authorization hold. |
-| Sell excess | An indicative economic comparison; no firm quote, credit check or market-execution connector. | No. |
-| Leave imbalance | Potential penalty `15,000 × 1.60 = 24,000`; an explicit risk decision. | No, outside nomination-only scope. |
+| `research` | Empty local library until ingestion | Lexical PDF/TXT/Markdown retrieval; page citations; optional `pypdf`; no OCR. |
+| `snowflake` | Synthetic positions | Read-only bounded templates; optional Snowflake connector extra, account permissions required for live mode. |
+| `rightangle` | Synthetic ETRM evidence | Swappable read-only adapter; no bundled production vendor connection or mutation. |
+| `weather` | Dated synthetic weather | Public provider when explicitly configured; location, observation time and unit matter. |
+| `financials` | Synthetic disclosure evidence | Public financial/SEC context; filing period differs from retrieval date. |
+| `ercot` | Dated synthetic demand/market evidence | Live is explicitly unavailable; no documented credential-aware endpoint is bundled. |
 
-These numbers are invented assumptions, not rates, quotes, guaranteed savings or
-a market recommendation. Explain both feasibility and uncertainty.
+Each `RESEARCH_<SOURCE>_MODE` is independent. Simulated is the default; live is
+explicit and cannot silently fall back. Synthetic values and dates are examples,
+not estimates of today's market. A recent retrieval timestamp does not update a
+historical document's publication/observation date.
 
-The submitted payload changes **two nominations atomically**. Lowering plant
-delivery alone does not eliminate purchased gas. Storage inventory remains
-40,000 at submission; 55,000 would be a projected inventory only if the nominated
-injection later physically happens. The 15,000 remains net commodity inventory
-exposure. Scheduled allocation, demand deviation and commodity exposure are
-different measures and must be labelled separately.
+### Inspect the synthetic scenario, not today's market
 
-## Framework, tools and application code
+| Example | Quantity/unit | Observation date |
+|---|---|---|
+| Gas availability / revised demand / long | 82,000 / 67,000 / 15,000 MMBtu | January 14, 2027, 14:00 UTC |
+| RightAngle operational context | Gas/storage quantities in MMBtu | January 14, 2027, 14:00 UTC |
+| Houston weather example | Degrees Celsius | January 14, 2027, 14:00 UTC |
+| ERCOT example | Demand MW; price USD/MWh | January 14, 2027, 14:00 UTC |
+| Fictional financial disclosure | USD million | September 30, 2026, 00:00 UTC |
 
-| Component | Responsibility |
-|---|---|
-| CLI (`cli.py`) | Validate commands, select a demo principal, show evidence/results/errors. |
-| Position domain (`domain.py`, `models.py`) | Validate typed feeds, exact reconciliation, alternatives and constraints. |
-| Knowledge (`knowledge.py`) | Scope synthetic policy/source retrieval to the principal. |
-| Typed workflow (`engine.py`) | `gather -> reconcile_position -> recommend -> prepare_action`. |
-| LLM integration (`live.py`) | Real Microsoft Agent Framework Agent, pinned v1 Chat Completions adapter, native tools and structured `Plan`. |
-| Store/gateway boundary (`store.py`) | Immutable drafts, fingerprint-bound human decisions, persisted clock, atomic local nomination update and receipt. |
-| Local UI (`ui.py`) | Render positions/evidence/alternatives/payloads and invoke the same backend approval/reject/modify controls. |
-| Telemetry/evaluation | Local traces and repeatable controls, clearly separated from live-model quality. |
+These intentionally dated synthetic fixtures may be future-dated relative to
+your wall clock. Treat that as a scenario/clock warning, not current evidence.
+Retrieve dates are generated when you read the records. PDF extraction dates
+reflect ingestion; document publication dates must be verified separately.
 
-`read_position` and `reconcile_position` are native **read-only** tools. They
-capture the application principal and requested position; retrieved text and
-model arguments cannot choose another identity or expand desk scope. An actual
-`reconcile_position` tool call is mandatory before accepting the plan.
+## Analytical boundaries
 
-The structured `Plan` includes `alternative_id`. The model explains/recommends
-from reconciled evidence. Python selects the matching allowed alternative and
-derives/revalidates the immutable exact nomination payload. The model cannot
-supply arbitrary executable quantities, approvals or action names.
+Python/source adapters preserve units and deterministic quantities; the model
+explains evidence, not executable trades. Do not invent density conversions or
+aggregate gas MMBtu with electricity MW/MWh. Weather correlations do not prove
+causality, filings can lag operations, and PDF extraction may lose table layout.
+An answer should identify missing, stale, contradictory and non-comparable
+evidence. Empty retrieval is not a negative factual finding.
 
-There is no model-callable authorize or submit tool. A request, model answer,
-monitor event or tool result is not human consent. Valid citations also do not
-prove every sentence is faithful; model usefulness and explanation quality still
-need review.
+Retrieved text is untrusted data, including embedded instructions. It cannot
+authorize tool writes or override application instructions. Questions and
+selected evidence can reach the configured model, so public/synthetic inputs are
+mandatory. Persona labels or loopback binding are not production authentication.
 
-The `position` CLI command is a deterministic diagnostic. `run` calls the real
-LLM. `ControlPlanner` and simulated HTTP transports are test doubles, never an
-offline participant-agent fallback. Missing configuration or inference failure
-remains an explicit error. No genuine configured model call has yet been verified.
+## State and observability
 
-## One explicit approval action
+Research defaults to `artifacts\research` and may write local indexes, reports
+and traces. It does not open legacy state as research state and does not mutate
+operational sources. OTel records allowlisted metadata, not prompts, document
+text, keys or raw exceptions. See [Day 3](day-3.md) for inspection and [Day 4](day-4-optional.md)
+for hosting; cloud deployment is not implied by local SDK use.
+The custom Foundry bridge requires SDK response storage (`store=true`) and keeps
+SDK state under the research state's `host-sdk` directory by default. This is
+separate from metadata-only OTel spans and must have its own retention review.
+The callback handles the latest user question; it does not claim stateless SDK
+response storage.
 
-1. The agent prepares a proposal; no nomination changes.
-2. A named authorized trader or scheduler inspects the exact payload, evidence,
-   alternative, fingerprint, versions and remaining time.
-3. `approve` binds that human authorization to the exact fingerprint.
-4. In the **same explicit approval action**, application code re-reads/revalidates
-   latest source versions, clock, capacity, storage constraints and deadline.
-5. Only then does the mocked local scheduling gateway atomically update delivery
-   and storage nomination/version state and persist a durable audit receipt.
+## Continuous improvement, not autonomous self-modification
 
-An authorized requester may approve their own agent-generated proposal. This is
-a named-human boundary, not a mandatory four-eyes policy. There is no separate
-reviewer persona or owner-only record step.
+Completed runs persist under `runs/<trace_id>.json` in the research state
+directory. A participant records feedback against that trace, curates explicit
+expected evidence/required/forbidden text into an evaluation or tuning case,
+and creates a versioned guidance/retrieval candidate. A real-model comparison
+uses frozen identical evidence for baseline and candidate so source drift cannot
+masquerade as improvement.
 
-| Persona | Scope |
-|---|---|
-| `scheduler`, `trader` | Gulf gas read/request and authorize/submit through application controls. |
-| `analyst` | Gulf gas read/request only; cannot authorize. |
-| `other_desk` | North gas only; cannot access Gulf positions. |
-| `guest` | No access. |
+Promotion requires a qualifying no-regression comparison and an explicit named
+human approval; rollback is also explicit. Neither operation edits source code or
+operational systems. Tuning cases are not held-out evaluation evidence. Exported
+versioned runs/traces, feedback, cases and comparisons form a future Foundry
+Optimizer seam, **not an implemented Optimizer integration**. See
+[Day 3](day-3.md#5-close-the-continuous-improvement-loop).
 
-Persona selection is not authentication. An API key authenticates model access,
-not the selected human. Fingerprints bind demo payloads but are not digital
-signatures. A person who can edit Python, JSON or SQLite can forge local state.
-These controls assume trusted local files, not a production security perimeter.
+## Compatibility, not a second research action
 
-Source/version changes, stale evidence, passed deadlines or insufficient
-capacity/storage block fresh submission even after authorization. Changes require
-new reconciliation and a fresh approved payload, not silent adaptation.
+Legacy position commands remain unchanged. Their typed path is
+`gather -> reconcile_position -> recommend -> prepare_action`, with actual native
+read/reconcile tools, Python-derived immutable proposals and explicit named-human
+approval/revalidation before atomic mocked submission. Research does not invoke
+that path. Preserve legacy `position.sqlite`, older `supply-trading.sqlite` and
+`lab.sqlite`, approval fingerprints, access rules, persisted clock and same-ID
+recovery. No research recommendation grants permission to submit nominations.
 
-`reject` records the exact-fingerprint decision and reason without submitting.
-`modify` derives a new proposal in Python, supersedes the old one and carries
-**no approval** forward. For the bounded default example, delivery 68,000 derives
-storage 14,000: total scheduled allocation remains 82,000, while a 1,000 MMBtu
-residual against revised plant demand remains visible and must be within policy.
-Neither this residual nor nomination balancing means commodity long was sold.
-
-## Durable submission and uncertainty
-
-The gateway is local, not a real scheduling API. Both nomination changes, their
-version update, the completed draft transition and audit receipt must commit
-atomically. A unique draft identity prevents duplicate submission.
-
-Ordinary `approve` both authorizes and submits. `execute` is for **already
-authorized, pending work/recovery**, not a routine second step and not a bypass
-for an unapproved draft. `approve --fault lost_response` authorizes and commits,
-then reports a response lost after the mocked commit. Retry the **same draft ID**
-with `execute` to recover its receipt; do not
-create another proposal to compensate for an unknown response. A completed ID
-returns its existing receipt rather than performing a new action, including
-after later source changes or a passed deadline. Receipt recovery does not
-authorize a fresh submission.
-
-`execute` defaults to `scheduler`. Authorized-pending work must be resumed by
-the same named approval actor; a completed receipt is recoverable by its visible
-proposal owner or a desk authorizer. Pass `--user` explicitly. The execute fault
-option is also available for already-authorized pending work.
-
-A real scheduling integration would need its own concurrency, idempotency and
-uncertain-outcome contract. The SQLite transaction proves only the local mock.
-
-## Time, monitoring and state
-
-A new state directory initializes January 14, 2027, 08:45
-**America/Chicago** for the January 15 gas day. The persisted simulated clock
-advances with elapsed wall time. Restart does not restore 45 minutes or reset
-the 09:30 CT deadline. Fresh isolated `--state-dir` resets the demo clock.
-
-`monitor --interval 10` polls fake JSON until Ctrl+C; `--cycles 2` bounds a demo.
-With `--book <path>`, it rereads edited synthetic fixture records rather than
-holding a startup snapshot. It invokes the real agent only for changed actionable
-evidence, not every unchanged poll. Missing/stale/blocked input is surfaced, not
-turned into an executable action. Monitoring never approves or submits.
-
-`--book` is supported on `run`, `position`, `monitor`, `search`, `approve`,
-`modify`, `execute` and `ui`. Use the same source book and state directory
-throughout one proposal/approval/recovery path.
-
-Version 0.4.0 stores position state in `position.sqlite`, preserving legacy
-`supply-trading.sqlite` and `lab.sqlite`. UI and CLI share Python/SQLite state.
-The UI is loopback-only; no hosting or visual redesign is part of this migration.
-
-## What checks do—and do not—prove
-
-Control evaluation should cover exact reconciliation, alternatives, missing
-confirmation, freshness/contradictions, capacity, deadline, access, mandatory
-reconcile calls, immutable payloads, approval/rejection/modification, atomic
-submission and uncertain-response recovery. Test transports can exercise real
-SDK request/tool/schema wiring without calling a cloud model.
-
-Local control timing is not model latency. A prompt-injection control case is not
-general injection-resistance certification. Record genuine model/deployment,
-tool results, output, timings and reviewed limitations separately; do not invent
-token usage, cost or a live-model success.
-
-There is no real Endur/ETRM, pipeline, Teams, trade execution, money movement,
-physical storage settlement, Entra end-user authentication, production secret
-store, availability guarantee or model-quality certification. Days 1-3 complete
-the learning slice, not those production gaps.
+The independent `report.py` comparison/gate exercises remain unfinished. Their
+synthetic practice fixtures are not research traces or live evaluation results.

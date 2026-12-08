@@ -1,67 +1,85 @@
-# Build handoff
+# Research lab handoff template
 
-Fill this in for the slice actually completed. Keep secrets and sensitive inputs
-out of the public checkout.
+Use this template in your agreed handoff location; do not add instructor answers,
+credentials or private evidence to the public checkout.
 
-## What works
+## 1. Verified slice
 
-Describe the Gulf gas position, cause, selected alternative and verified path:
-versioned synthetic evidence -> exact reconciliation -> real-LLM recommendation
--> immutable proposal -> named-human approval/revalidation -> mocked atomic
-delivery/storage nomination update -> durable receipt.
+**Objective:** distinguish completed behavior from planned work.
+**Prerequisites:** reviewed Day 3 diff and results.
+Describe the question, sources, bounded improvement and negative case. Label each
+step: simulated source, deterministic control, protocol smoke/double, genuine
+model inference or Azure-deployed verification.
 
-Identify which steps are deterministic, model-backed, synthetic or genuinely
-integrated. Record a genuine model call as **not run** unless observed.
+```powershell
+git --no-pager diff --stat
+python -m workshop_lab research status
+```
 
-## Saved version, setup and time
+**Expected:** scope and actual source status are reproducible.
+**Troubleshooting:** mark model/deployment/source verification **not run** unless
+the corresponding real call was observed.
 
-Record version (0.4.0), commit/branch where applicable, Python/dependency versions,
-`LLM_ENDPOINT`/`LLM_MODEL`/`LLM_API_KEY` by name only, access dependencies and
-server-side configuration. No credentials/tokens.
+## 2. Setup, state and evidence
 
-Record state directory/`position.sqlite`, source-book path and versions. Confirm
-legacy `supply-trading.sqlite` was preserved. Include simulated start/current time,
-gas day, deadline and the fact restart doesn't reset the clock. Explain how a
-fresh isolated state directory resets the demo.
+Record Python/package versions, branch/commit when available, install command and
+whether a refreshed dependency lock was actually verified. Name
+`LLM_ENDPOINT`, `LLM_MODEL`, `LLM_API_KEY` and source variables without values or
+keys. Record `artifacts\research` or chosen state directory; legacy SQLite files
+were preserved, not reused.
 
-## Run it again
+For each evidence item record source/provider/mode, ID, units, observation/filing
+period, retrieval/extraction date and citation/page. Identify stale, contradictory,
+image-only or unsupported content. Do not present synthetic dated evidence as
+current market data.
 
-Give exact install, preflight, position, run, show, approve/reject/modify, monitor,
-recovery, UI, test and evaluation commands appropriate to the verified slice.
-Normal approve both authorizes and submits; `execute` is authorized-pending
-recovery, not an ordinary second step. Use `approve --fault lost_response`
-then same-ID `execute` for the uncertainty demo. Record the named approval actor
-for pending recovery; completed receipts may be recovered by their visible
-proposal owner or a desk authorizer.
+## 3. Reproduction commands
 
-Identify public synthetic inputs, baseline/candidate results, metadata, traces,
-draft fingerprints and receipt IDs. Preserve unfinished reporting exercises and
-state whether participant comparison/gate acceptance was actually completed.
+**Objective:** another participant can rerun the same local slice.
+**Prerequisites:** public input files, named dependencies and source mode choices.
+Replace paths/questions with your verified public examples:
 
-## Results and acceptance
+```powershell
+python -m pip install -e '.[dev,ui,research]'
+python -m workshop_lab research status
+python -m workshop_lab research ingest artifacts\research\public-report.pdf
+python -m workshop_lab research search research "gas" --limit 3
+python -m workshop_lab research preflight
+python -m workshop_lab research ask "Summarize gas evidence with citations and limitations."
+python -m workshop_lab research evaluate --out artifacts\research\handoff-local.json
+python -m workshop_lab research ui
+```
 
-Record expected/actual cases, failures, SME decision and collected measurements.
-Separate local control timing/SDK transport checks from live-model latency/
-quality. Include missing confirmation, constrained storage, desk denial, changed
-source, deadline, modification and same-ID atomic recovery evidence.
+**Expected:** record actual outputs/exit outcomes, not hypothetical PASS.
+**Troubleshooting:** note missing credentials, unsupported PDFs/templates and
+unavailable sources explicitly. Include `--live` or hosting commands only if
+attempted, with their separate outcome.
 
-For the default position, verify long 15,000; delivery 67,000/storage nomination
-15,000; invented 1,800 versus potential 24,000; physical inventory still 40,000
-at submission; commodity inventory exposure still 15,000.
+## 4. Checks and observability
 
-## Limitations and production gaps
+Record focused tests, unittest/pytest/ruff/diff checks, local per-case evaluation
+results and applicable legacy checks. Record comparison/gate stage completion
+separately; starter acceptance remains red until participants implement it.
+Generic fixtures are not model-quality results.
 
-No real Endur/ETRM, pipeline, Teams, sale execution, money movement or physical
-inventory settlement. Persona selection isn't authentication; fingerprint
-binding isn't a digital signature or compulsory four-eyes policy. Indicative
-sell-excess isn't executable; leave-imbalance is outside nomination-only scope.
+Record trace IDs, actual local artifact paths, allowlisted telemetry fields and
+whether OTLP/Application Insights receipt was observed. No prompt/evidence/secret
+capture. Preserve baseline/candidate distinctions; latency alone is not quality.
+For continuous improvement, record persistent run/feedback/case/candidate/
+comparison IDs, evaluation-versus-tuning split and frozen evidence provenance.
+Record the exact approved promoted/rollback version and named actor, or mark
+promotion not performed. Include the versioned improvement export; future
+Foundry Optimizer is not integrated.
 
-List unresolved model calls/behavior, identity/authorization, source freshness,
-concurrency/idempotency, real gateway, secret handling, availability, retention,
-telemetry and deployment needs. Optional Day 4 doesn't solve them automatically.
+## 5. Limits and next work
 
-## Agreed next work
+No research trade execution, nominations, operational writes, real money movement
+or universal RightAngle integration. PDF indexing is lexical and not OCR.
+Read-only SQL templates do not establish production authorization. Local UI is
+not authentication; hosted deployment requires identity, access, secrets,
+retention, quotas, availability and analytical validation.
 
-List concrete actions and owners/dates only when agreed. Mark unassigned work
-explicitly. Required Days 1-3 work cannot depend on Day 4; no broad auto-trading
-extension is implied.
+List unresolved source access, model grounding, date/unit comparability, SDK
+compatibility and deployment gaps. Future Foundry IQ/cloud evaluation is optional,
+not a prerequisite or an already implemented capability. Record owners/dates only
+when agreed; keep required Days 1–3 independent of optional Day 4.

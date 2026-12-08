@@ -1,0 +1,247 @@
+import argparse
+import asyncio
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+from dotenv import load_dotenv
+from pydantic import ValidationError
+
+from workshop_lab.live import LiveSettings
+from workshop_lab.models import ConfigurationError
+
+from .models import ResearchError
+
+
+def parser() -> argparse.ArgumentParser:
+    root = argparse.ArgumentParser(description="Read-only Trading Analytics & Research lab.")
+    commands = root.add_subparsers(dest="command", required=True)
+    for name in (
+        "status",
+        "search",
+        "ingest",
+        "ask",
+        "evaluate",
+        "ui",
+        "serve",
+        "preflight",
+        "feedback",
+        "curate",
+        "candidate",
+        "compare",
+        "promote",
+        "rollback",
+        "improvement-status",
+        "improvement-export",
+    ):
+        command = commands.add_parser(name)
+        command.add_argument("--state-dir", type=Path, default=Path("artifacts") / "research")
+        if name == "search":
+            command.add_argument(
+                "source",
+                choices=("research", "snowflake", "rightangle", "weather", "financials", "ercot"),
+            )
+            command.add_argument("query")
+            command.add_argument("--limit", type=int, default=5)
+        if name == "ingest":
+            command.add_argument("path", type=Path)
+        if name == "ask":
+            command.add_argument("question")
+        if name == "evaluate":
+            command.add_argument("--live", action="store_true")
+            command.add_argument("--out", type=Path)
+        if name == "ui":
+            command.add_argument("--port", type=int, default=8501)
+        if name == "feedback":
+            command.add_argument("trace_id")
+            command.add_argument("--rating", type=int, required=True)
+            command.add_argument(
+                "--category",
+                required=True,
+                choices=(
+                    "wrong_source",
+                    "missing_citation",
+                    "stale_data",
+                    "calculation_error",
+                    "other",
+                ),
+            )
+            command.add_argument("--expected", required=True)
+            command.add_argument("--notes", default="")
+        if name == "curate":
+            command.add_argument("feedback_id")
+            command.add_argument("--expected-id", action="append", default=[])
+            command.add_argument("--require", action="append", default=[])
+            command.add_argument("--forbid", action="append", default=[])
+            command.add_argument("--split", choices=("evaluation", "tuning"), default="evaluation")
+        if name == "candidate":
+            from .agent import DEFAULT_TOOL_DESCRIPTION
+
+            command.add_argument("name")
+            command.add_argument("--guidance", required=True)
+            command.add_argument("--retrieval-limit", type=int, default=5)
+            command.add_argument(
+                "--tool-description",
+                default=DEFAULT_TOOL_DESCRIPTION,
+            )
+        if name in {"compare", "promote"}:
+            command.add_argument("candidate_id")
+        if name == "promote":
+            command.add_argument("--comparison", required=True)
+        if name == "rollback":
+            command.add_argument("version")
+        if name in {"promote", "rollback"}:
+            command.add_argument("--actor", required=True)
+            command.add_argument("--approve", action="store_true")
+        if name == "improvement-export":
+            command.add_argument("--out", type=Path, required=True)
+    return root
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parser().parse_args(argv)
+    load_dotenv(".env", override=False)
+    try:
+        from .sources import SourceRegistry
+
+        if args.command == "status":
+            result = [item.model_dump() for item in SourceRegistry(args.state_dir).statuses()]
+        elif args.command == "search":
+            if not 1 <= args.limit <= 10:
+                raise ResearchError("--limit must be 1-10.")
+            result = [
+                item.model_dump(mode="json")
+                for item in SourceRegistry(args.state_dir).search(
+                    args.source, args.query, args.limit
+                )
+            ]
+        elif args.command == "ingest":
+            result = SourceRegistry(args.state_dir).documents.ingest(args.path)
+        elif args.command == "ask":
+            from .agent import run_research
+
+            result = asyncio.run(run_research(args.question, args.state_dir)).model_dump(
+                mode="json"
+            )
+        elif args.command == "evaluate":
+            from .evaluation import evaluate
+
+            result = evaluate(args.state_dir, live=args.live)
+            if args.out:
+                args.out.parent.mkdir(parents=True, exist_ok=True)
+                args.out.write_text(json.dumps(result, indent=2), encoding="utf-8")
+        elif args.command == "preflight":
+            configured = True
+            detail = "Configuration validated; no network request made."
+            try:
+                LiveSettings.from_environment()
+            except ConfigurationError as error:
+                configured = False
+                detail = str(error)
+            result = {
+                "application": "trading-analytics-research",
+                "read_only": True,
+                "model_configured": configured,
+                "model_detail": detail,
+                "live_model_verified": False,
+                "azure_deployment_verified": False,
+                "sources": [
+                    item.model_dump() for item in SourceRegistry(args.state_dir).statuses()
+                ],
+            }
+        elif args.command == "ui":
+            if not 1 <= args.port <= 65535:
+                raise ResearchError("--port must be 1-65535.")
+            env = dict(os.environ, RESEARCH_STATE_DIR=str(args.state_dir.resolve()))
+            return subprocess.call(
+                [
+                    sys.executable,
+                    "-m",
+                    "streamlit",
+                    "run",
+                    str(Path(__file__).with_name("ui.py")),
+                    "--server.address=127.0.0.1",
+                    f"--server.port={args.port}",
+                    "--server.headless=true",
+                    "--browser.gatherUsageStats=false",
+                ],
+                env=env,
+            )
+        elif args.command in {
+            "feedback",
+            "curate",
+            "candidate",
+            "compare",
+            "promote",
+            "rollback",
+            "improvement-status",
+            "improvement-export",
+        }:
+            from .improvement import ImprovementStore
+
+            store = ImprovementStore(args.state_dir)
+            if args.command == "feedback":
+                result = store.feedback(
+                    args.trace_id,
+                    rating=args.rating,
+                    category=args.category,
+                    expected_behavior=args.expected,
+                    notes=args.notes,
+                )
+            elif args.command == "curate":
+                result = store.curate(
+                    args.feedback_id,
+                    expected_evidence_ids=args.expected_id,
+                    required_terms=args.require,
+                    forbidden_terms=args.forbid,
+                    split=args.split,
+                )
+            elif args.command == "candidate":
+                result = store.candidate(
+                    args.name,
+                    guidance=args.guidance,
+                    retrieval_limit=args.retrieval_limit,
+                    tool_description=args.tool_description,
+                )
+            elif args.command == "compare":
+                LiveSettings.from_environment()
+                result = asyncio.run(store.compare(args.candidate_id))
+            elif args.command == "promote":
+                result = store.promote(
+                    args.candidate_id,
+                    comparison_id=args.comparison,
+                    actor=args.actor,
+                    approve=args.approve,
+                )
+            elif args.command == "rollback":
+                result = store.rollback(args.version, actor=args.actor, approve=args.approve)
+            elif args.command == "improvement-status":
+                result = store.status()
+            else:
+                result = store.export()
+                args.out.parent.mkdir(parents=True, exist_ok=True)
+                args.out.write_text(json.dumps(result, indent=2), encoding="utf-8")
+        else:
+            from .hosting import main as serve
+
+            os.environ["RESEARCH_STATE_DIR"] = str(args.state_dir.resolve())
+            serve()
+            return 0
+        print(json.dumps(result, indent=2))
+        if args.command == "evaluate" and result.get("passed") != result.get("total"):
+            return 1
+        if args.command == "compare" and not result.get("valid"):
+            return 1
+        return 0
+    except (ResearchError, ConfigurationError, ValidationError, OSError, ValueError) as error:
+        print(
+            json.dumps({"error": type(error).__name__, "detail": str(error)}),
+            file=sys.stderr,
+        )
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

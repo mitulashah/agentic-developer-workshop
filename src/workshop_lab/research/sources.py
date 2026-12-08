@@ -1,0 +1,454 @@
+"""Independent research providers with explicit simulated/live boundaries.
+
+Live configuration (all credentials remain server-side):
+* WEATHER: RESEARCH_WEATHER_LATITUDE/LONGITUDE; fixed Open-Meteo forecast API.
+* FINANCIALS: RESEARCH_FINANCIALS_CIK and RESEARCH_FINANCIALS_USER_AGENT
+  (organization and contact email); fixed SEC companyfacts API.
+* SNOWFLAKE: RESEARCH_SNOWFLAKE_ACCOUNT/USER/PASSWORD/WAREHOUSE/DATABASE/
+  SCHEMA/ROLE; optional snowflake.connector. Only RESEARCH_ANALYTICS is queried.
+* RIGHTANGLE: RESEARCH_RIGHTANGLE_ENDPOINT/TOKEN; customer-approved fixed
+  read-only HTTPS GET adapter returning {"records": [evidence-like records]}.
+  Approval and enterprise connectivity are the operator's responsibility.
+* ERCOT live intentionally remains unavailable until a documented,
+  credential-aware integration is supplied. It never returns fake live data.
+
+Each RESEARCH_<SOURCE>_MODE defaults to simulated. Live errors never fall back.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import os
+import re
+import sqlite3
+from datetime import datetime, timezone
+from pathlib import Path
+from urllib.parse import urlencode, urlsplit
+from urllib.request import HTTPRedirectHandler, Request, build_opener
+
+from .documents import DocumentIndex, bounded_limit, search_terms
+from .models import Evidence, ResearchError, SourceStatus
+
+SOURCES = ("research", "snowflake", "rightangle", "weather", "financials", "ercot")
+MAX_RESPONSE_BYTES = 20 * 1024 * 1024
+_PROVIDERS = {
+    "research": "local uploaded document (lexical extraction)",
+    "snowflake": "Snowflake",
+    "rightangle": "RightAngle read-only adapter",
+    "weather": "Open-Meteo",
+    "financials": "SEC companyfacts",
+    "ercot": "ERCOT",
+}
+
+
+class _NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise ResearchError("Source redirects are not permitted.")
+
+
+def _fetch_json(url: str, headers: dict[str, str] | None = None) -> dict:
+    request = Request(url, headers=headers or {}, method="GET")
+    with build_opener(_NoRedirect()).open(request, timeout=20) as response:
+        data = response.read(MAX_RESPONSE_BYTES + 1)
+    if len(data) > MAX_RESPONSE_BYTES:
+        raise ResearchError("Source response exceeds the 20 MiB limit.")
+    result = json.loads(data)
+    if not isinstance(result, dict):
+        raise ResearchError("Source response must be a JSON object.")
+    return result
+
+
+def _aware(value: str) -> datetime:
+    result = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if result.tzinfo is None or result.utcoffset() is None:
+        raise ResearchError("Source observation timestamp must include a timezone.")
+    return result
+
+
+class SourceRegistry:
+    def __init__(self, state_dir: Path):
+        state_dir = Path(state_dir)
+        state_dir.mkdir(parents=True, exist_ok=True)
+        self.documents = DocumentIndex(state_dir)
+        self.path = state_dir / "research.sqlite"
+        # Snapshot configuration independently for each registry.
+        self.config = {
+            key: value for key, value in os.environ.items() if key.startswith("RESEARCH_")
+        }
+        self._modes = {
+            source: self.config.get(f"RESEARCH_{source.upper()}_MODE", "simulated").strip().lower()
+            for source in SOURCES
+        }
+        self._failures: dict[str, str] = {}
+        self._fixture = self._load_fixture()
+        with sqlite3.connect(self.path) as connection:
+            connection.execute(
+                """CREATE TABLE IF NOT EXISTS analytic_rows (
+                source TEXT NOT NULL, id TEXT NOT NULL, observed_at TEXT NOT NULL,
+                text TEXT NOT NULL, units TEXT NOT NULL, record TEXT NOT NULL,
+                PRIMARY KEY (source, id))"""
+            )
+            for source in ("snowflake", "rightangle"):
+                connection.executemany(
+                    "INSERT OR IGNORE INTO analytic_rows VALUES (?, ?, ?, ?, ?, ?)",
+                    [
+                        (
+                            source,
+                            row["id"],
+                            row["observed_at"],
+                            row["text"],
+                            row["units"],
+                            json.dumps(row["record"]),
+                        )
+                        for row in self._fixture[source]
+                    ],
+                )
+
+    @staticmethod
+    def _load_fixture() -> dict:
+        module_path = Path(__file__).resolve()
+        fixture = module_path.with_name("data") / "synthetic.json"
+        if not fixture.is_file():
+            fixture = module_path.parents[3] / "fixtures" / "research" / "synthetic.json"
+        try:
+            return json.loads(fixture.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            raise ResearchError("Public synthetic research fixtures are unavailable.") from None
+
+    def _setting(self, source: str, name: str) -> str:
+        return self.config.get(f"RESEARCH_{source.upper()}_{name}", "").strip()
+
+    def _configuration(self, source: str) -> tuple[bool, str]:
+        mode = self._modes[source]
+        if mode not in {"simulated", "live"}:
+            return False, "Invalid mode; choose simulated or live."
+        if source == "research":
+            detail = (
+                "Actual uploaded local document text; lexical retrieval, no OCR or embeddings. "
+                "Observation is extraction time, not publication time; publication/currentness "
+                "unknown."
+            )
+            if mode == "simulated":
+                detail += (
+                    " Simulated labels the local lab provider, not fabricated document content."
+                )
+            return True, detail
+        if mode == "simulated":
+            return True, "Public synthetic fixtures; not live market or enterprise data."
+        if source == "ercot":
+            return False, (
+                "Live ERCOT is unavailable: no documented credential-aware endpoint "
+                "is implemented. Configure simulated explicitly for workshop data."
+            )
+        if source == "weather":
+            try:
+                lat = float(self._setting(source, "LATITUDE"))
+                lon = float(self._setting(source, "LONGITUDE"))
+                if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+                    raise ValueError
+            except ValueError:
+                return False, "Live weather requires fixed valid LATITUDE and LONGITUDE."
+            return True, "Configured public Open-Meteo location; connectivity not yet verified."
+        if source == "financials":
+            cik = self._setting(source, "CIK")
+            agent = self._setting(source, "USER_AGENT")
+            if (
+                not re.fullmatch(r"\d{1,10}", cik)
+                or not re.search(r"\S+@\S+\.\S+", agent)
+                or "\n" in agent
+                or "\r" in agent
+            ):
+                return False, "Live SEC requires numeric CIK and organization/contact USER_AGENT."
+            return True, "Configured SEC public companyfacts; connectivity not yet verified."
+        if source == "rightangle":
+            try:
+                endpoint = urlsplit(self._setting(source, "ENDPOINT"))
+                endpoint.port
+            except ValueError:
+                return (
+                    False,
+                    "Live RightAngle requires a fixed HTTPS ENDPOINT with a valid host/port.",
+                )
+            token = self._setting(source, "TOKEN")
+            if (
+                endpoint.scheme != "https"
+                or not endpoint.hostname
+                or endpoint.username
+                or endpoint.password
+                or endpoint.query
+                or endpoint.fragment
+                or not token
+                or "\n" in token
+                or "\r" in token
+            ):
+                return False, "Live RightAngle requires a fixed HTTPS ENDPOINT and TOKEN."
+            return True, (
+                "Configured customer-approved read-only HTTPS adapter; "
+                "enterprise approval/connectivity not verified."
+            )
+        required = ("ACCOUNT", "USER", "PASSWORD", "WAREHOUSE", "DATABASE", "SCHEMA", "ROLE")
+        if not all(self._setting(source, key) for key in required):
+            return (
+                False,
+                "Live Snowflake requires explicit account, credentials, warehouse, "
+                "database, schema and role.",
+            )
+        for key in ("DATABASE", "SCHEMA", "ROLE", "WAREHOUSE"):
+            if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", self._setting(source, key)):
+                return (
+                    False,
+                    "Snowflake database, schema, role and warehouse must be simple identifiers.",
+                )
+        try:
+            available = importlib.util.find_spec("snowflake.connector") is not None
+        except (ModuleNotFoundError, ValueError):
+            available = False
+        if not available:
+            return False, "Live Snowflake requires optional snowflake-connector-python."
+        return True, "Configured read-only allowlist SELECT; enterprise connectivity not verified."
+
+    def statuses(self) -> list[SourceStatus]:
+        statuses = []
+        for source in SOURCES:
+            available, detail = self._configuration(source)
+            if source in self._failures:
+                available, detail = False, self._failures[source]
+            statuses.append(
+                SourceStatus(
+                    source=source,
+                    provider=_PROVIDERS[source],
+                    mode=self._modes[source] if self._modes[source] == "live" else "simulated",
+                    available=available,
+                    detail=detail,
+                )
+            )
+        return statuses
+
+    def search(self, source: str, query: str, limit: int = 5) -> list[Evidence]:
+        if source not in SOURCES:
+            raise ResearchError("Unknown research source.")
+        terms = search_terms(query)
+        bounded_limit(limit)
+        try:
+            configured, detail = self._configuration(source)
+            if not configured:
+                raise ResearchError(detail)
+            if source == "research":
+                results = [
+                    item.model_copy(update={"mode": self._modes[source]})
+                    for item in self.documents.search(query, limit)
+                ]
+            elif self._modes[source] == "simulated":
+                results = self._simulated(source, terms, limit)
+            else:
+                results = getattr(self, f"_live_{source}")(query, terms, limit)
+            self._failures.pop(source, None)
+            return results
+        except Exception as error:
+            # Never expose connector errors, URLs, headers, or credential values.
+            detail = (
+                str(error)
+                if isinstance(error, ResearchError)
+                else (
+                    f"{_PROVIDERS[source]} fetch failed ({type(error).__name__}); "
+                    "no simulated fallback."
+                )
+            )
+            self._failures[source] = detail
+            raise ResearchError(detail) from None
+
+    def _evidence(self, source: str, row: dict, citation: str) -> Evidence:
+        return Evidence(
+            id=f"{source}:{self._modes[source]}:{row['id']}",
+            source=source,
+            provider=_PROVIDERS[source],
+            mode=self._modes[source],
+            observed_at=_aware(row["observed_at"]),
+            citation=citation,
+            text=row["text"],
+            units=row.get("units", "not applicable"),
+            record={str(key): str(value) for key, value in row.get("record", {}).items()},
+        )
+
+    def _simulated(self, source: str, terms: list[str], limit: int) -> list[Evidence]:
+        if source in ("snowflake", "rightangle"):
+            with sqlite3.connect(self.path) as connection:
+                connection.row_factory = sqlite3.Row
+                connection.execute("PRAGMA query_only = ON")
+                predicates = " OR ".join("lower(text) LIKE ?" for _ in terms) or "1"
+                rows = connection.execute(
+                    "SELECT id, observed_at, text, units, record FROM analytic_rows "
+                    f"WHERE source = ? AND ({predicates}) ORDER BY id LIMIT ?",
+                    [source, *(f"%{term}%" for term in terms), limit],
+                ).fetchall()
+                records = [{**dict(row), "record": json.loads(row["record"])} for row in rows]
+        else:
+            records = [
+                row
+                for row in self._fixture[source]
+                if not terms or any(term in row["text"].lower() for term in terms)
+            ][:limit]
+        return [
+            self._evidence(
+                source,
+                row,
+                f"fixture://research/synthetic.json#{source}/{row['id']}",
+            )
+            for row in records
+        ]
+
+    def _live_weather(self, query: str, terms: list[str], limit: int) -> list[Evidence]:
+        params = {
+            "latitude": self._setting("weather", "LATITUDE"),
+            "longitude": self._setting("weather", "LONGITUDE"),
+            "current": "temperature_2m,precipitation,wind_speed_10m",
+            "timezone": "UTC",
+        }
+        url = "https://api.open-meteo.com/v1/forecast?" + urlencode(params)
+        data = _fetch_json(url)
+        current = data["current"]
+        units = data["current_units"]
+        observed = _aware(
+            current["time"]
+            + ("+00:00" if not re.search(r"(Z|[+-]\d\d:\d\d)$", current["time"]) else "")
+        )
+        measurements = {
+            key: str(current[key]) for key in ("temperature_2m", "precipitation", "wind_speed_10m")
+        }
+        return [
+            self._evidence(
+                "weather",
+                {
+                    "id": (
+                        f"current:{params['latitude']}:{params['longitude']}:{observed.isoformat()}"
+                    ),
+                    "observed_at": observed.isoformat(),
+                    "text": "Open-Meteo current weather: "
+                    + "; ".join(
+                        f"{key}={value} {units[key]}" for key, value in measurements.items()
+                    ),
+                    "units": "; ".join(str(units[key]) for key in measurements),
+                    "record": {
+                        **measurements,
+                        "latitude": params["latitude"],
+                        "longitude": params["longitude"],
+                    },
+                },
+                url,
+            )
+        ]
+
+    def _live_financials(self, query: str, terms: list[str], limit: int) -> list[Evidence]:
+        cik = self._setting("financials", "CIK").zfill(10)
+        url = f"https://data.sec.gov/api/xbrl/companyfacts/CIK{cik}.json"
+        data = _fetch_json(url, {"User-Agent": self._setting("financials", "USER_AGENT")})
+        results = []
+        for taxonomy, facts in data["facts"].items():
+            for name, fact in facts.items():
+                label = str(fact.get("label", name))
+                searchable = f"{name} {label} {fact.get('description', '')}".lower()
+                if terms and not any(term in searchable for term in terms):
+                    continue
+                for unit, values in fact["units"].items():
+                    if not values:
+                        continue
+                    row = max(
+                        values, key=lambda value: (value.get("filed", ""), value.get("end", ""))
+                    )
+                    observed = datetime.fromisoformat(row["filed"]).replace(tzinfo=timezone.utc)
+                    results.append(
+                        self._evidence(
+                            "financials",
+                            {
+                                "id": f"{cik}:{taxonomy}:{name}:{unit}:{row['accn']}",
+                                "observed_at": observed.isoformat(),
+                                "text": (
+                                    f"{data.get('entityName', cik)}: "
+                                    f"{label} {row['val']} {unit}; "
+                                    f"period ending {row['end']}; filed {row['filed']}."
+                                ),
+                                "units": unit,
+                                "record": {
+                                    "cik": cik,
+                                    "taxonomy": taxonomy,
+                                    "fact": name,
+                                    "value": str(row["val"]),
+                                    "period_end": row["end"],
+                                    "filed": row["filed"],
+                                    "accession": row["accn"],
+                                    "observed_at_basis": "filing date (UTC date precision)",
+                                },
+                            },
+                            f"{url}#{taxonomy}/{name}/{row['accn']}",
+                        )
+                    )
+                    if len(results) >= limit:
+                        return results
+        return results
+
+    def _live_rightangle(self, query: str, terms: list[str], limit: int) -> list[Evidence]:
+        endpoint = self._setting("rightangle", "ENDPOINT")
+        data = _fetch_json(
+            endpoint + "?" + urlencode({"query": " ".join(terms), "limit": limit}),
+            {"Authorization": "Bearer " + self._setting("rightangle", "TOKEN")},
+        )
+        records = data["records"]
+        if not isinstance(records, list) or len(records) > limit:
+            raise ResearchError("RightAngle adapter violated the bounded records contract.")
+        results = []
+        for row in records:
+            if not isinstance(row, dict) or len(row.get("text", "")) > 10000:
+                raise ResearchError("RightAngle adapter returned an invalid record.")
+            # Only fixed endpoint citations, never remote-supplied arbitrary URLs.
+            results.append(self._evidence("rightangle", row, endpoint + "#" + str(row["id"])))
+        return results
+
+    def _live_snowflake(self, query: str, terms: list[str], limit: int) -> list[Evidence]:
+        import snowflake.connector
+
+        connection = snowflake.connector.connect(
+            **{
+                key.lower(): self._setting("snowflake", key)
+                for key in (
+                    "ACCOUNT",
+                    "USER",
+                    "PASSWORD",
+                    "WAREHOUSE",
+                    "DATABASE",
+                    "SCHEMA",
+                    "ROLE",
+                )
+            },
+            login_timeout=20,
+            network_timeout=20,
+            session_parameters={"STATEMENT_TIMEOUT_IN_SECONDS": 20},
+        )
+        try:
+            cursor = connection.cursor()
+            try:
+                predicates = " OR ".join("text ILIKE %s" for _ in terms) or "TRUE"
+                # The table and projection are an allowlist template, not model SQL.
+                cursor.execute(
+                    "SELECT id, observed_at, text, units FROM RESEARCH_ANALYTICS "
+                    f"WHERE ({predicates}) ORDER BY observed_at DESC LIMIT %s",
+                    [*(f"%{term}%" for term in terms), limit],
+                )
+                rows = cursor.fetchmany(limit)
+            finally:
+                cursor.close()
+        finally:
+            connection.close()
+        return [
+            self._evidence(
+                "snowflake",
+                {
+                    "id": str(row[0]),
+                    "observed_at": row[1].isoformat() if isinstance(row[1], datetime) else row[1],
+                    "text": str(row[2]),
+                    "units": str(row[3]),
+                },
+                "snowflake://RESEARCH_ANALYTICS#" + str(row[0]),
+            )
+            for row in rows
+        ]

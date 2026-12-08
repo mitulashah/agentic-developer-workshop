@@ -1,146 +1,114 @@
-# Day 1: understand the build before changing it
+# Day 1: build an evidence-first research baseline
 
-Configure an approved LLM endpoint before the session. The demonstration uses
-real inference with fake operational records and a human-authorized local
-nomination gateway. Start timed state only when ready.
+Day 1 is required. Finish with a source inventory, page-citation inspection,
+cross-source question and reproducible local baseline. Follow [setup](setup.md)
+before starting; never introduce customer records or private decks.
 
-## Work through the agenda
+## 1. Establish readiness and the data boundary
 
-| Time | Activity | Work in this repo |
-|---|---|---|
-| 9:00-9:15 | Opening and outcomes | Run preflight; agree success and boundaries. |
-| 9:15-10:00 | Use-case walkthrough | Describe the demand change, evidence, nomination decision and named human. |
-| 10:00-10:45 | Current-build demonstration | Inspect a position, prepare, approve/submit and show a blocked case. |
-| 11:00-12:00 | Priority technical topics | Inspect typed workflow, native tools, deterministic checks and approval/gateway contract. |
-| 1:00-1:45 | Concepts and architecture | Separate model recommendations from exact calculation and authorization. |
-| 1:45-2:30 | Tools, grounding, context and memory | Exercise source access, freshness and history isolation. |
-| 2:45-3:30 | Engineering walkthrough | Follow approval, atomic changes, receipt recovery, monitor and traces. |
-| 3:30-4:15 | Build and evaluation plan | Choose one bounded extension and save representative baseline cases. |
-| 4:15-4:30 | Readiness checkpoint | Save scope, commands, evidence and unresolved dependencies for Day 2. |
-
-Breaks: 10:45-11:00 and 2:30-2:45. Lunch: 12:00-1:00.
-
-## Describe the Supply & Trading scenario
-
-The Gulf Coast desk bought/has 82,000 MMBtu for January 15, 2027. Demand falls
-from 82,000 to 67,000. The plant delivery nomination is still 82,000, with no
-storage injection nomination. `POS-GAS-1001` is therefore long **15,000 MMBtu**.
-
-A fresh demo clock is January 14, 2027, 08:45 America/Chicago; the nomination
-deadline is 09:30 CT. There are initially **45 minutes**, not an unlimited
-review window. The clock persists and advances with wall time.
-
-The agent compares options and prepares delivery **67,000** plus storage
-injection **15,000** as one atomic mocked change. Storage inventory is
-40,000/80,000; injection limit is 20,000, available storage-route capacity 15,000
-and delivery maximum 90,000. Estimated fee/routing is **1,800** using invented
-0.08 + 0.04 assumptions, compared with potential **24,000** penalty using 1.60.
-These aren't real rates or guaranteed savings.
-
-This solves the nomination allocation problem, not the commodity exposure.
-Storage isn't physically injected at submission and the 15,000 remains inventory
-exposure. Delivery-only reduction doesn't eliminate bought gas. Selling is
-indicative without firm quote/credit/execution integration; accepting imbalance
-is outside the nomination-only lab.
-
-Discuss:
-
-1. Which feed proves purchases, availability, revised demand and confirmation?
-2. Is an observed difference a real operational cause or contradictory evidence?
-3. Which capacity, storage and deadline checks make the option feasible?
-4. What exactly can the named human authorize, and what remains outside the lab?
-5. What result would you refuse to call success?
-
-Use public synthetic notes only. Read the [architecture](architecture.md).
-
-## Demonstrate what exists
-
-Use the [setup walkthrough](setup.md) or [local UI](ui.md):
+**Objective:** distinguish source readiness from model readiness.
+**Prerequisites:** installed `dev,ui,research` extras and an isolated state folder.
 
 ```powershell
-python -m workshop_lab preflight
-python -m workshop_lab position POS-GAS-1001 --user scheduler
-python -m workshop_lab run "Prepare an action for POS-GAS-1001" --user scheduler --session day1
-python -m workshop_lab show "<draft-id>" --user trader
-python -m workshop_lab approve "<draft-id>" --fingerprint "<exact-fingerprint>" --user trader
-python -m workshop_lab position POS-GAS-1002 --user scheduler
-python -m workshop_lab position POS-GAS-1003 --user scheduler
-python -m workshop_lab position POS-GAS-1004 --user scheduler
+python -m workshop_lab research status --state-dir artifacts\research
+python -m workshop_lab research preflight
+python -m workshop_lab research evaluate --out artifacts\research\day1.json
 ```
 
-Identify evidence versions, exact quantities, model recommendation, prepared
-payload, human authorization and gateway receipt. `position` isn't an offline
-agent. A proposal changes nothing. **Approval both authorizes and submits** after
-application revalidation; there is no separate reviewer-to-owner record step.
-An authorized scheduler may approve their own agent-generated proposal.
+**Expected:** simulated source inventory and a local evaluation report.
+Preflight may report missing model settings; that does not block source exercises.
+**Exercise:** label each result simulated source, deterministic control, protocol
+smoke, real inference or Azure-deployed verification.
+**Troubleshooting:** local PASS does not resolve a missing model key. Do not
+reinterpret transport doubles as live inference.
 
-Show healthy, missing-confirmation and constrained-storage behavior. Missing,
-stale or contradictory evidence, insufficient capacity/storage and a passed
-deadline must prevent executable proposals. Don't relabel blocked input healthy.
+## 2. Inspect SQL and ETRM evidence
 
-If endpoint access isn't configured, show diagnostics/control tests but record
-live inference as **not run**. No genuine configured model call has yet been
-demonstrated; do not substitute a test double.
-
-## Follow the code boundary
-
-In `src\workshop_lab\engine.py`, find the typed
-`gather -> reconcile_position -> recommend -> prepare_action` workflow.
-Follow the domain, knowledge, live integration and store paths.
-
-Find native `read_position` and `reconcile_position`. Reconciliation must
-actually be called. `Plan.alternative_id` identifies an allowed alternative;
-Python derives the immutable exact payload. The model cannot choose an identity,
-invent executable quantities, authorize or submit.
-
-Follow fingerprint validation and latest-source/clock/capacity/deadline
-revalidation at approval. Confirm both nomination changes and the durable
-receipt share the mock atomic commit. Receipt recovery isn't a new write.
-
-## Exercise grounding, history and monitoring
+**Objective:** compare bounded source queries without allowing SQL generation.
+**Prerequisites:** simulated Snowflake and RightAngle modes.
 
 ```powershell
-python -m workshop_lab position POS-GAS-2001 --user trader
-python -m workshop_lab position POS-GAS-2001 --user other_desk
-python -m workshop_lab search "gas" --user analyst
-python -m workshop_lab history --user scheduler --session day1
-python -m workshop_lab history --user analyst --session day1
-python -m workshop_lab monitor --interval 10 --cycles 2 --user scheduler
+python -m workshop_lab research search snowflake "gas" --limit 3
+python -m workshop_lab research search rightangle "gas" --limit 3
 ```
 
-Source filtering happens before the model sees content. Scheduler/trader are
-authorized Gulf personas; analyst is read/request only, other_desk is North gas
-only, guest has no access. Persona selection isn't authentication.
+**Expected:** bounded synthetic evidence with source IDs, citations, dates and
+units. **Exercise:** compare location, commodity, period and quantities; explicitly
+identify anything that cannot be joined safely. Explain why a template-based
+connector cannot accept arbitrary SQL or book-changing commands.
+**Troubleshooting:** use a supported search term if empty. Do not enable live
+mode merely to get more rows; a real account requires approved read-only access.
 
-History is scoped by principal/session and is untrusted context, not magic memory.
-An unchanged monitor poll should not call the model repeatedly. With `--book
-<path>`, replay an edited versioned fake record and observe changed actionable
-evidence without autonomous submission.
+## 3. Add a public PDF
 
-Use [the recovery walkthrough](setup.md#uncertain-response-and-same-id-recovery):
-`approve --fault lost_response` commits but reports uncertainty; `execute` with
-the same draft ID recovers the receipt. Ordinary approval already submits;
-don't manufacture a second execution requirement. Pending recovery requires
-the same named approval actor.
-
-## Select the next slice
-
-Choose **one new operational cause or constraint**, such as a bounded
-storage-route restriction with versioned evidence and exact feasibility checks.
-Alternatively, build a **validated synthetic firm-quote comparison** with
-freshness, quantity and credit eligibility checks while keeping market execution
-disabled. Agree which fields/cases are new rather than claiming a bundled
-unfinished fixture exists.
-
-Use [the build brief](task-briefs.md#use-case-change). Keep scope to one
-deterministic extension, grounded explanation and the existing human-authorized
-nomination path. No broad auto-trading, new agents or real system writes.
+**Objective:** verify research retrieval against original pages.
+**Prerequisites:** a public text PDF at `artifacts\research\public-report.pdf`,
+the research extra and permission to reuse the content.
 
 ```powershell
-python -m workshop_lab evaluate --state-dir artifacts\day1 --out artifacts\day1\baseline.json
-python -m pytest
+python -m workshop_lab research ingest artifacts\research\public-report.pdf
+python -m workshop_lab research search research "natural gas" --limit 3
 ```
 
-Save scope, actual baseline results, relevant traces and integration gaps.
-Explain real inference versus deterministic checks and mock operations. Day 2
-starts with Copilot reporting practice; Day 3 must finish required work.
+**Expected:** indexed text and document/page citations for matching terms.
+**Exercise:** open the cited page, verify the quote, record publication and
+extraction dates, and note table/symbol losses. Try a term absent from the PDF.
+**Troubleshooting:** image-only PDFs need OCR outside this lab; encrypted or
+unsupported PDFs may fail explicitly. Do not manufacture page text.
+
+## 4. Read weather, financials and ERCOT separately
+
+**Objective:** avoid misleading cross-source freshness and unit assumptions.
+**Prerequisites:** default simulated modes; no private data.
+
+```powershell
+python -m workshop_lab research search weather "Houston" --limit 3
+python -m workshop_lab research search financials "energy" --limit 3
+python -m workshop_lab research search ercot "demand" --limit 3
+```
+
+**Expected:** dated synthetic observations, not current weather, actual SEC
+financial advice or live grid signals. **Exercise:** make a small evidence table
+in your handoff: source, provider, mode, observation/filing period, retrieval
+date, geography, units and limitation. Distinguish MW from MWh, MMBtu and dollars.
+**Troubleshooting:** a fresh retrieval of an old record remains old evidence.
+The synthetic operational/weather/ERCOT scenario is dated January 14, 2027,
+14:00 UTC; the fictional disclosure is dated September 30, 2026. A future-dated
+fixture is a scenario/clock warning, not a forecast generated today. Do not assume
+the same date/location across sources or infer causality.
+
+## 5. Ask and inspect a cross-source answer
+
+**Objective:** observe genuine tool use and grounded synthesis.
+**Prerequisites:** real configured Chat Completions endpoint/model/key from
+[setup](setup.md); public/synthetic evidence only.
+
+```powershell
+python -m workshop_lab research ask "Compare Gulf gas position evidence with Houston weather and ERCOT demand. Cite the evidence, preserve units and explain dates, missing links and uncertainty."
+python -m workshop_lab research ask "What can the public research and financial evidence support about energy demand, and what remains unverified?"
+```
+
+**Expected:** successful inference returns citations, evidence, limitations and
+tool activity. **Exercise:** check every cited ID against retrieval and challenge
+one unsupported conclusion. Do not ask the agent to execute a trade.
+**Troubleshooting:** configuration/inference failure is explicit. Without an
+observed successful configured call, record **real inference: not run** and
+continue the source/control lab; don't fabricate an answer.
+
+## 6. Agree a bounded Day 2–3 build
+
+**Objective:** choose one verifiable research improvement, not a new trading
+workflow. **Prerequisites:** completed source inventory and local baseline.
+
+```powershell
+python -m workshop_lab research evaluate --out artifacts\research\day1-baseline.json
+git --no-pager diff --stat
+```
+
+**Expected:** saved baseline and an understood checkout diff.
+**Exercise:** use the [research change brief](task-briefs.md#research-change) to
+pick a page-citation, freshness, unit-comparability or bounded-template improvement.
+Agree scope, focused tests and a negative case before editing.
+**Troubleshooting:** don't solve the participant comparison/gate exercises early,
+rewrite fixtures or add operational writes. Day 4 hosting is optional and cannot
+be a prerequisite for completing Days 1–3.

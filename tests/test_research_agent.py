@@ -1,0 +1,197 @@
+import asyncio
+import json
+from datetime import datetime, timezone
+
+import httpx
+import pytest
+
+from workshop_lab.research.models import Evidence, ResearchAnswer, ResearchError, SourceStatus
+
+
+@pytest.fixture(autouse=True)
+def research_telemetry(tmp_path, monkeypatch):
+    from workshop_lab.research.telemetry import configure_telemetry
+
+    for key in ("OTEL_EXPORTER_OTLP_ENDPOINT", "APPLICATIONINSIGHTS_CONNECTION_STRING"):
+        monkeypatch.delenv(key, raising=False)
+    provider = configure_telemetry(tmp_path)
+    yield
+    provider.force_flush()
+
+
+def evidence():
+    return Evidence(
+        id="weather-test",
+        source="weather",
+        provider="test fixture",
+        mode="simulated",
+        observed_at=datetime(2025, 1, 1, tzinfo=timezone.utc),
+        citation="fixture weather record 1",
+        text="A synthetic temperature observation.",
+        units="degC",
+        record={"metric": "temperature", "value": "20", "location": "Houston"},
+    )
+
+
+class RegistryDouble:
+    def __init__(self, state_dir=None):
+        pass
+
+    def search(self, source, query, limit=5):
+        if source == "rightangle":
+            raise ResearchError("private configuration details")
+        return [evidence()]
+
+    def statuses(self):
+        return [
+            SourceStatus(
+                source="weather",
+                provider="test fixture",
+                mode="simulated",
+                available=True,
+                detail="Test only",
+            ),
+            SourceStatus(
+                source="rightangle",
+                provider="approved bridge",
+                mode="live",
+                available=True,
+                detail="Configured, not verified",
+            ),
+        ]
+
+
+def test_grounding_requires_actual_tool_and_valid_inline_citations():
+    from workshop_lab.research.agent import ResearchSession, finalize_answer
+
+    session = ResearchSession(RegistryDouble())
+    answer = ResearchAnswer(
+        summary="Weather [weather-test].", evidence_ids=["weather-test"], limitations=[]
+    )
+    with pytest.raises(ResearchError, match="did not call"):
+        finalize_answer(session, answer)
+    asyncio.run(session.search("weather", "temperature"))
+    result = finalize_answer(session, answer)
+    assert any("simulated" in note for note in result.limitations)
+    assert any("48-hour" in note for note in result.limitations)
+    with pytest.raises(ResearchError, match="did not retrieve"):
+        finalize_answer(session, answer.model_copy(update={"evidence_ids": ["invented"]}))
+    with pytest.raises(ResearchError, match="inline"):
+        finalize_answer(session, answer.model_copy(update={"summary": "Uncited temperature."}))
+
+
+def test_unavailable_source_is_not_replaced_by_simulated_success():
+    from workshop_lab.research.agent import ResearchSession, finalize_answer, source_statuses
+
+    session = ResearchSession(RegistryDouble())
+    payload = json.loads(asyncio.run(session.search("rightangle", "positions")))
+    assert payload["evidence"] == [] and "unavailable" in payload["error"]
+    assert "private configuration" not in json.dumps(payload)
+    answer = finalize_answer(
+        session, ResearchAnswer(summary="Cannot verify.", evidence_ids=[], limitations=[])
+    )
+    assert any("No evidence" in note for note in answer.limitations)
+    assert not source_statuses(session)[1].available
+
+
+def test_conflicting_comparable_values_are_flagged():
+    from workshop_lab.research.agent import ResearchSession, finalize_answer
+
+    session = ResearchSession(RegistryDouble())
+    asyncio.run(session.search("weather", "temperature"))
+    other = evidence().model_copy(
+        update={
+            "id": "weather-other",
+            "record": {"metric": "temperature", "value": "21", "location": "Houston"},
+        }
+    )
+    session.evidence[other.id] = other
+    answer = finalize_answer(
+        session,
+        ResearchAnswer(
+            summary="Conflicting temperatures [weather-test] [weather-other].",
+            evidence_ids=["weather-test", "weather-other"],
+            limitations=[],
+        ),
+    )
+    assert any("Conflicting observations" in note for note in answer.limitations)
+
+
+def test_real_sdk_protocol_uses_tools_and_typed_answer_without_live_claim(monkeypatch, tmp_path):
+    import workshop_lab.research.agent as module
+
+    requests = []
+    real_client = httpx.AsyncClient
+
+    def respond(request):
+        payload = json.loads(request.content)
+        requests.append(payload)
+        assert str(request.url).endswith("/v1/chat/completions")
+        assert payload["response_format"]["type"] == "json_schema"
+        if not any(message["role"] == "tool" for message in payload["messages"]):
+            message = {
+                "role": "assistant",
+                "content": None,
+                "tool_calls": [
+                    {
+                        "id": "research-call",
+                        "type": "function",
+                        "function": {
+                            "name": "search_source",
+                            "arguments": json.dumps({"source": "weather", "query": "temperature"}),
+                        },
+                    }
+                ],
+            }
+            reason = "tool_calls"
+        else:
+            message = {
+                "role": "assistant",
+                "content": json.dumps(
+                    {
+                        "summary": "Synthetic temperature evidence [weather-test].",
+                        "evidence_ids": ["weather-test"],
+                        "limitations": ["SDK transport double."],
+                    }
+                ),
+            }
+            reason = "stop"
+        return httpx.Response(
+            200,
+            json={
+                "id": "chatcmpl-test",
+                "object": "chat.completion",
+                "created": 0,
+                "model": "test-model",
+                "choices": [{"index": 0, "message": message, "finish_reason": reason}],
+                "usage": {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15},
+            },
+        )
+
+    class LocalClient(real_client):
+        def __init__(self, **kwargs):
+            assert kwargs["follow_redirects"] is False
+            super().__init__(transport=httpx.MockTransport(respond), **kwargs)
+
+    monkeypatch.setattr(module.httpx, "AsyncClient", LocalClient)
+    monkeypatch.setattr(module, "SourceRegistry", RegistryDouble)
+    monkeypatch.setenv("LLM_ENDPOINT", "https://llm.example/v1/")
+    monkeypatch.setenv("LLM_MODEL", "test-model")
+    monkeypatch.setenv("LLM_API_KEY", "test-key")
+    monkeypatch.chdir(tmp_path)
+    result = asyncio.run(module.run_research("Research the weather.", tmp_path))
+    assert len(requests) == 2
+    assert result.answer.evidence_ids == ["weather-test"]
+    assert result.activity[0].tool == "search_source"
+    assert len(result.trace_id) == 32 and int(result.trace_id, 16) > 0
+    assert (tmp_path / "latest-run.json").exists()
+
+
+def test_missing_model_configuration_does_not_fake_an_answer(monkeypatch, tmp_path):
+    from workshop_lab.research.agent import run_research
+
+    monkeypatch.chdir(tmp_path)
+    for key in ("LLM_ENDPOINT", "LLM_MODEL", "LLM_API_KEY"):
+        monkeypatch.delenv(key, raising=False)
+    with pytest.raises(ResearchError, match="real LLM"):
+        asyncio.run(run_research("Research the weather.", tmp_path))

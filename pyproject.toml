@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "agentic-developer-workshop"
-version = "0.4.0"
-description = "A synthetic Supply & Trading position exception agent using Microsoft Agent Framework"
+version = "0.5.0"
+description = "A read-only Trading Analytics & Research agent using Microsoft Agent Framework"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -22,9 +22,22 @@ dependencies = [
 [project.optional-dependencies]
 ui = ["streamlit==1.67.0"]
 dev = ["pytest>=8.3,<10", "ruff>=0.11,<1"]
+research = ["pypdf>=5,<7"]
+snowflake = ["snowflake-connector-python>=3.14,<5"]
+telemetry = [
+  "opentelemetry-exporter-otlp-proto-http>=1.39,<2",
+  "azure-monitor-opentelemetry>=1.8,<2",
+]
+hosted = [
+  "agent-framework-foundry-hosting==1.0.0b261112",
+  "azure-ai-agentserver-core==2.4.0b1",
+  "azure-ai-agentserver-responses==2.5.0b1",
+  "azure-ai-projects==2.11.0",
+]
 
 [project.scripts]
 workshop-lab = "workshop_lab.cli:main"
+workshop-research = "workshop_lab.research.cli:main"
 
 [project.urls]
 Repository = "https://github.com/mitulashah/agentic-developer-workshop"
@@ -32,6 +45,10 @@ Documentation = "https://github.com/mitulashah/agentic-developer-workshop/tree/m
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/workshop_lab"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"fixtures/research" = "workshop_lab/research/data"
+"fixtures/research-evals.json" = "workshop_lab/research/data/evals.json"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
