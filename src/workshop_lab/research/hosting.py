@@ -8,6 +8,7 @@ from pathlib import Path
 from .models import ResearchError
 
 HOSTING_REQUIREMENT = "agent-framework-foundry-hosting==1.0.0b261112"
+_TURNS_KEY = "research_turns"
 
 
 def create_hosted_agent(state_dir: Path):
@@ -29,29 +30,43 @@ def create_hosted_agent(state_dir: Path):
                 description="Read-only research with verified citations and explicit limitations.",
             )
 
-        async def _research(self, messages):
+        async def _research(self, messages, session=None):
             from .agent import run_research
+            from .conversation import MAX_CONTEXT_TURNS, Turn, get_memory_store
 
             users = [message for message in normalize_messages(messages) if message.role == "user"]
             if not users or not users[-1].text.strip():
                 raise ResearchError("Hosted research requires a nonempty user text question.")
-            result = await run_research(users[-1].text, Path(state_dir))
+            question = users[-1].text
+            # history_source="agent": the host sends only this request's input and
+            # persists AgentSession.state for stored conversations.
+            state = session.state if session is not None else {}
+            history = [Turn.model_validate(item) for item in state.get(_TURNS_KEY, [])]
+            memories = get_memory_store(Path(state_dir)).recall(question)
+            result = await run_research(
+                question, Path(state_dir), history=history, memories=memories
+            )
+            if session is not None:
+                turns = [*history, Turn.from_result(result)][-MAX_CONTEXT_TURNS:]
+                session.state[_TURNS_KEY] = [turn.model_dump() for turn in turns]
             return result.model_dump_json()
 
-        async def _respond(self, messages):
-            text = await self._research(messages)
+        async def _respond(self, messages, session):
+            text = await self._research(messages, session)
             return AgentResponse(messages=[Message("assistant", [Content.from_text(text)])])
 
-        async def _stream(self, messages):
+        async def _stream(self, messages, session):
             # Research is validated before any output is released; this is one
             # completed response chunk, not token-by-token model streaming.
-            text = await self._research(messages)
+            text = await self._research(messages, session)
             yield AgentResponseUpdate(role="assistant", contents=[Content.from_text(text)])
 
         def run(self, messages=None, *, stream=False, session=None, **kwargs):
             if stream:
-                return ResponseStream(self._stream(messages), finalizer=AgentResponse.from_updates)
-            return self._respond(messages)
+                return ResponseStream(
+                    self._stream(messages, session), finalizer=AgentResponse.from_updates
+                )
+            return self._respond(messages, session)
 
     return ResearchHostedAgent()
 

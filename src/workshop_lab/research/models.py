@@ -61,6 +61,8 @@ class ResearchResult(BaseModel):
     trace_id: str
     model_verified: bool
     configuration_version: str = "baseline"
+    context_turns: int = 0
+    memories_used: int = 0
 
 
 class ResearchError(RuntimeError):

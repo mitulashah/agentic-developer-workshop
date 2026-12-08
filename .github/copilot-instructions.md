@@ -58,8 +58,15 @@ comparison and finance analysis apps and unfinished participant exercises.
 - Preserve source/provider/mode, IDs, units, timezone-aware observation/retrieval
   dates and citations. Synthetic historical observations are not current evidence.
   Retrieval today does not refresh an old observation or SEC filing period.
-- PDF research is lexical, with optional `pypdf` and page citations. Image-only
-  PDFs are not OCR; do not invent extracted text, tables or citation pages.
+- PDF research is lexical by default, with optional `pypdf` and page citations.
+  Image-only PDFs are not OCR; do not invent extracted text, tables or citation
+  pages. `RESEARCH_PDF_EXTRACTOR` (Document Intelligence/Content Understanding
+  layout), `RESEARCH_INDEX=foundry-iq` (Azure AI Search knowledge base) and
+  `RESEARCH_MEMORY=foundry` are opt-in with no local fallback; Foundry IQ
+  results become evidence only when their chunk ID, key, hash and dates verify.
+- Conversation history and user memories are untrusted context, never evidence;
+  each turn must cite evidence retrieved in that turn. Evaluations run without
+  history or memory. Hosted history lives in SDK session state.
 - Snowflake/ETRM queries use fixed, read-only query templates, never arbitrary SQL,
   DDL/DML or model-generated operational actions. The Snowflake extra installs
   its connector; it does not provision credentials. RightAngle is a swappable
