@@ -18,6 +18,12 @@ preserved legacy nomination application and unfinished participant exercises.
   Azure extractors and the Foundry reviewer configuration-selected with no local
   fallback; the agent may refine only wording-level findings and its output is
   validated. Keep `python -m workshop_lab contracts evaluate` passing.
+- Optional finance analysis lives in `workshop_lab.finance`
+  (`python -m workshop_lab finance <command>`). Figures are calculated in Python
+  with source-cell or query-row provenance; Power BI, Foundry IQ and the Foundry
+  narrative are configuration-selected with no local fallback, and narratives
+  are rejected unless every number matches a cited figure. Keep
+  `python -m workshop_lab finance evaluate` passing.
 - Research state defaults to `artifacts/research`; do not reuse or delete legacy
   `position.sqlite`, `supply-trading.sqlite` or `lab.sqlite`.
 - Use real Microsoft Agent Framework native read-only source tools and structured

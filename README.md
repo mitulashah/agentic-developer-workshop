@@ -73,6 +73,8 @@ The full lab runs 2.5 days. Work through the labs in order.
 | 4, optional | Explore real Foundry SDK hosting; consider future IQ/cloud evaluation without making them blockers. | [Lab 4](docs/lab-4-optional.md) |
 | 5, optional | Run the two-document contract comparison app and its local evaluations. | [Lab 5](docs/lab-5-optional.md) |
 | 6, optional | Swap in Azure Document Intelligence or Content Understanding extraction and a Foundry prompt agent reviewer. | [Lab 6](docs/lab-6-optional.md) |
+| 7, optional | Run the finance analysis app over Excel workbooks, trace every figure to its cells and run its local evaluations. | [Lab 7](docs/lab-7-optional.md) |
+| 8, optional | Swap in a Power BI semantic model through the Fabric IQ MCP server, Foundry IQ context and a Foundry prompt agent narrative. | [Lab 8](docs/lab-8-optional.md) |
 
 Each guide includes objectives, prerequisites, commands, observable outcomes and
 troubleshooting. See also [architecture](docs/architecture.md),
@@ -106,6 +108,12 @@ The optional contract comparison app (Labs 5 and 6) is a separate application:
 with `extract`, `compare`, `evaluate`, `agent-create`, `sample-pdfs` and `ui`.
 Install it with `pip install -e ".[contracts]"`; its state defaults to
 `artifacts\contracts`.
+
+The optional finance analysis app (Labs 7 and 8) is also separate:
+`python -m workshop_lab finance <command>` or `workshop-finance <command>`
+with `load`, `analyze`, `context`, `evaluate`, `agent-create`,
+`sample-workbooks` and `ui`. Install it with `pip install -e ".[finance]"`; its
+state defaults to `artifacts\finance`.
 
 Default research state is **`artifacts\research`**, separate from legacy
 `position.sqlite`, `supply-trading.sqlite` and `lab.sqlite`. Local ingestion,

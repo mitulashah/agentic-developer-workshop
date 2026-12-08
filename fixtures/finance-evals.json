@@ -1,0 +1,78 @@
+{
+  "version": "finance-evals-v1",
+  "description": "Calculated figures, source citations and data issue detection for the sample workbooks.",
+  "cases": [
+    {
+      "id": "summary-q2-actual",
+      "workbook": "northwind-fy2026.xlsx",
+      "analysis": "summary",
+      "parameters": {"period": "2026-Q2", "scenario": "Actual"},
+      "expected": {
+        "summary:2026-Q2:actual:gas-trading:revenue": "USD 4,250,000",
+        "summary:2026-Q2:actual:gas-trading:gross_profit": "USD 1,190,000",
+        "summary:2026-Q2:actual:gas-trading:gross_margin_pct": "28.0%",
+        "summary:2026-Q2:actual:gas-trading:operating_income": "USD 670,000",
+        "summary:2026-Q2:actual:power-trading:gross_margin_pct": "19.4%",
+        "summary:2026-Q2:actual:crude-marketing:operating_income": "USD 35,000",
+        "summary:2026-Q2:actual:all-segments:revenue": "USD 13,450,000",
+        "summary:2026-Q2:actual:all-segments:gross_margin_pct": "20.6%",
+        "summary:2026-Q2:actual:all-segments:operating_income": "USD 1,235,000"
+      },
+      "input_cells": {
+        "summary:2026-Q2:actual:gas-trading:revenue": [
+          "northwind-fy2026.xlsx:Ledger!E16",
+          "northwind-fy2026.xlsx:Ledger!E17"
+        ]
+      },
+      "issues": []
+    },
+    {
+      "id": "variance-q2",
+      "workbook": "northwind-fy2026.xlsx",
+      "analysis": "variance",
+      "parameters": {"period": "2026-Q2"},
+      "expected": {
+        "variance:2026-Q2:delta:gas-trading:revenue": "USD 50,000",
+        "variance:2026-Q2:delta_pct:gas-trading:revenue": "1.2%",
+        "variance:2026-Q2:delta:gas-trading:operating_income": "USD 120,000",
+        "variance:2026-Q2:delta_pct:gas-trading:operating_income": "21.8%",
+        "variance:2026-Q2:delta:crude-marketing:revenue": "USD -250,000",
+        "variance:2026-Q2:delta_pct:crude-marketing:revenue": "-8.3%"
+      },
+      "issues": []
+    },
+    {
+      "id": "trend-gas-revenue",
+      "workbook": "northwind-fy2026.xlsx",
+      "analysis": "trend",
+      "parameters": {"segment": "Gas Trading", "metric": "revenue", "scenario": "Actual"},
+      "expected": {
+        "trend:2026-Q2:gas-trading:revenue_change": "USD 150,000",
+        "trend:2026-Q2:gas-trading:revenue_change_pct": "3.7%",
+        "trend:2026-Q3:gas-trading:revenue_change_pct": "5.9%"
+      },
+      "absent": ["trend:2026-Q4:gas-trading:revenue_change"],
+      "issues": []
+    },
+    {
+      "id": "data-issues-q1",
+      "workbook": "northwind-data-issues.xlsx",
+      "analysis": "summary",
+      "parameters": {"period": "2026-Q1", "scenario": "Actual"},
+      "expected": {
+        "summary:2026-Q1:actual:gas-trading:gross_profit": "USD 300,000",
+        "summary:2026-Q1:actual:gas-trading:gross_margin_pct": "30.0%",
+        "summary:2026-Q1:actual:power-trading:cogs": "USD 1,500,000",
+        "summary:2026-Q1:actual:crude-marketing:revenue": "USD 900,000"
+      },
+      "absent": [
+        "summary:2026-Q1:actual:gas-trading:opex",
+        "summary:2026-Q1:actual:gas-trading:operating_income",
+        "summary:2026-Q1:actual:power-trading:revenue",
+        "summary:2026-Q1:actual:crude-marketing:cogs",
+        "summary:2026-Q1:actual:all-segments:revenue"
+      ],
+      "issues": ["invalid_value", "missing_value", "mixed_currency", "uncached_formula"]
+    }
+  ]
+}

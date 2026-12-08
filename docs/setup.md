@@ -196,3 +196,14 @@ python -m workshop_lab contracts evaluate
 
 **Expected:** 4 of 4 cases pass with local extraction. Azure settings for
 [Lab 6](lab-6-optional.md) are listed, commented out, in `.env.example`.
+
+## Optional: finance analysis
+
+```powershell
+python -m pip install -c requirements.lock -e '.[finance]'
+python -m workshop_lab finance evaluate
+```
+
+**Expected:** 4 of 4 cases pass with the sample workbooks. Power BI, Foundry IQ
+and Foundry agent settings for [Lab 8](lab-8-optional.md) are listed, commented
+out, in `.env.example`.

@@ -41,11 +41,18 @@ contracts = [
   "azure-ai-projects==2.11.0",
   "azure-identity>=1.19,<2",
 ]
+finance = [
+  "openpyxl==3.1.5",
+  "mcp==2.3.0",
+  "azure-ai-projects==2.11.0",
+  "azure-identity>=1.19,<2",
+]
 
 [project.scripts]
 workshop-lab = "workshop_lab.cli:main"
 workshop-research = "workshop_lab.research.cli:main"
 workshop-contracts = "workshop_lab.contracts.cli:main"
+workshop-finance = "workshop_lab.finance.cli:main"
 
 [project.urls]
 Repository = "https://github.com/mitulashah/agentic-developer-workshop"
@@ -59,6 +66,8 @@ packages = ["src/workshop_lab"]
 "fixtures/research-evals.json" = "workshop_lab/research/data/evals.json"
 "fixtures/contracts" = "workshop_lab/contracts/data"
 "fixtures/contracts-evals.json" = "workshop_lab/contracts/data/evals.json"
+"fixtures/finance" = "workshop_lab/finance/data"
+"fixtures/finance-evals.json" = "workshop_lab/finance/data/evals.json"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

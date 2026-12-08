@@ -103,6 +103,19 @@ documents. An optional Foundry prompt agent re-reviews only wording-level
 findings; its output is schema-checked and cannot change different or missing
 findings. Configured Azure options never fall back to local extraction.
 
+## Finance analysis app (optional Labs 7 and 8)
+
+`workshop_lab.finance` is another separate application. A source (`excel` or
+`power-bi`, selected by `FINANCE_SOURCE`) returns ledger facts with a citation
+for each cell or query row, plus data issues such as blank, non-numeric,
+uncalculated-formula or mixed-currency amounts. `calc.py` computes every figure
+in Python with `Decimal` and records its formula and inputs, so any figure can
+be traced to source cells. A narrative, from rules or a Foundry prompt agent, is
+accepted only when every number in it matches a figure it cites. The Power BI
+source calls the Fabric IQ MCP server's `ExecuteQuery` tool; optional Foundry
+IQ context comes from a knowledge base MCP endpoint. Configured services never
+fall back to the local workbooks.
+
 ## Continuous improvement, not autonomous self-modification
 
 Completed runs persist under `runs/<trace_id>.json` in the research state
