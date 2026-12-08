@@ -123,3 +123,16 @@ agent, is accepted only when every number in it matches a figure it cites. The
 Power BI source calls the Fabric IQ MCP server's `ExecuteQuery` tool; optional
 Foundry IQ context comes from a knowledge base MCP endpoint. If a configured
 service fails, the command reports an error.
+
+## Azure deployment (optional Lab 9)
+
+`azure.yaml` has two infrastructure layers. The `foundry` layer, provided by
+the `azure.ai.agents` extension, creates the Foundry project, model deployment,
+registry and Application Insights, and hosts the research agent from
+`deploy/research/Dockerfile`. The `apps` layer (`infra/main.bicep`) creates a
+Container Apps environment with one Container App per UI, built from the shared
+`deploy/apps/Dockerfile`, plus Document Intelligence and Content Understanding
+resources for the contracts lab. `DEPLOY_RESEARCH`, `DEPLOY_CONTRACTS` and
+`DEPLOY_FINANCE` turn each lab's resources on or off. The apps share a
+user-assigned managed identity with AcrPull, Cognitive Services User and Azure AI
+User roles. A `postdeploy` hook creates the contract and finance prompt agents.

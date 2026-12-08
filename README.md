@@ -64,6 +64,7 @@ The full lab runs 2.5 days. Work through the labs in order.
 | 6, optional | Use Azure Document Intelligence or Content Understanding and a Foundry prompt agent reviewer. | [Lab 6](docs/lab-6-optional.md) |
 | 7, optional | Analyze Excel finance workbooks and trace every figure to its cells. | [Lab 7](docs/lab-7-optional.md) |
 | 8, optional | Use a Power BI semantic model through Fabric IQ MCP, Foundry IQ context and a Foundry prompt agent. | [Lab 8](docs/lab-8-optional.md) |
+| 9, optional | Deploy the agent, the prompt agents and all three apps to Azure with azd and Bicep. | [Lab 9](docs/lab-9-optional.md) |
 
 Reference: [setup](docs/setup.md), [architecture](docs/architecture.md),
 [UI](docs/ui.md), [task briefs](docs/task-briefs.md) and

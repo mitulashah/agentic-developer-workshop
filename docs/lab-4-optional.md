@@ -75,29 +75,33 @@ docker run --rm -p127.0.0.1:8088:8088 --env-file .env research-agent:local
 at run time and is not copied into the image. Stop any local server on port 8088
 before starting the container.
 
-Install Azure Developer CLI 1.23 or later and the Foundry agents extension:
+Install Azure Developer CLI 1.27.1 or later and the Foundry agents extension:
 
 ```powershell
 azd auth login
 azd ext install azure.ai.agents
-azd ai agent init
 ```
 
-**Exercise:** review the generated `azure.yaml` with your deployment owner. It
-should define an `azure.ai.agent` service using Responses protocol `2.0.0`, the
-repository root as build context and `deploy/research/Dockerfile`. Set
-`LLM_ENDPOINT`, `LLM_MODEL` and `LLM_API_KEY` as secure runtime settings, not as
-values in the manifest. Set `RESEARCH_HOST=0.0.0.0`, `PORT=8088` and
-`RESEARCH_STATE_DIR=/files/research` for the container. Use `0.0.0.0` only in the
-deployed container, never for your local server. Review the agent identity's
-permissions and source modes before creating resources.
+**Exercise:** read `azure.yaml` at the repository root. The `research-agent`
+service is an `azure.ai.agent` using Responses protocol `2.0.0`, the
+repository root as build context and `deploy/research/Dockerfile`. It reads
+`LLM_ENDPOINT`, `LLM_MODEL` and `LLM_API_KEY` from the azd environment and sets
+`RESEARCH_HOST=0.0.0.0`, `PORT=8088` and `RESEARCH_STATE_DIR=/files/research` for
+the container. Use `0.0.0.0` only in the deployed container, never for your
+local server.
+
+Deploy only the research agent (see [Lab 9](lab-9-optional.md) for every lab):
 
 ```powershell
-azd up
-azd ai agent show
-azd ai agent monitor
+azd env new research
+azd env set DEPLOY_CONTRACTS false
+azd env set DEPLOY_FINANCE false
+azd provision
+azd env set LLM_API_KEY '<key>'
+azd deploy research-agent
+azd ai agent show research-agent
+azd ai agent monitor research-agent
 ```
-
 **Expected:** the hosted agent is running and answers an authenticated request.
 **Exercise:** send one synthetic question and check citations, source activity,
 trace IDs and missing-source handling. Note who will clean up the resources.

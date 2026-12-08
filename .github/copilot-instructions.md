@@ -66,6 +66,11 @@ comparison and finance analysis apps and unfinished participant exercises.
   The custom bridge uses `history_source="agent"` and SDK-required `store=true`;
   retained SDK responses are separate from content-free telemetry. Default
   `AGENTSERVER_STATE_ROOT` stays under research state in `host-sdk`, not home.
+- Azure deployment is `azure.yaml` (azd `foundry` layer from the `azure.ai.agents`
+  extension plus the `apps` Bicep layer in `infra/`). Keep `DEPLOY_*` switches,
+  least-privilege managed-identity roles and no secrets in templates; validate with
+  `az bicep build --file infra/main.bicep` and per-layer `azd provision <layer> --preview`.
+  A what-if preview is not a live deployment.
 
 ## Participant documentation
 

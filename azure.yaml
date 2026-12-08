@@ -1,0 +1,117 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/Azure/azure-dev/main/schemas/v1.0/azure.yaml.json
+
+name: trading-analytics-research-lab
+metadata:
+  template: trading-analytics-research-lab@1.0.0
+
+requiredVersions:
+  azd: ">=1.27.1"
+  extensions:
+    azure.ai.agents: ">=1.0.0-beta.9"
+
+infra:
+  provider: bicep
+  layers:
+    - name: foundry
+      path: infra/foundry
+      provider: microsoft.foundry
+    - name: apps
+      provider: bicep
+      path: infra
+      dependsOn:
+        - foundry
+
+services:
+  ai-project:
+    host: azure.ai.project
+    deployments:
+      - name: gpt-4.1-mini
+        model:
+          format: OpenAI
+          name: gpt-4.1-mini
+          version: "2025-04-14"
+        sku:
+          name: GlobalStandard
+          capacity: 30
+
+  research-agent:
+    host: azure.ai.agent
+    project: .
+    kind: hosted
+    name: research-agent
+    description: Read-only trading analytics and research agent with cited evidence.
+    uses:
+      - ai-project
+    protocols:
+      - protocol: responses
+        version: 2.0.0
+    docker:
+      path: deploy/research/Dockerfile
+      context: .
+      remoteBuild: true
+    container:
+      resources:
+        cpu: "1"
+        memory: 2Gi
+    env:
+      LLM_ENDPOINT: ${LLM_ENDPOINT}
+      LLM_MODEL: ${LLM_MODEL}
+      LLM_API_KEY: ${LLM_API_KEY}
+      RESEARCH_HOST: 0.0.0.0
+      PORT: "8088"
+      RESEARCH_STATE_DIR: /files/research
+
+  research-ui:
+    host: containerapp
+    project: .
+    language: docker
+    resourceGroup: ${APPS_RESOURCE_GROUP}
+    docker:
+      path: deploy/apps/Dockerfile
+      context: .
+      registry: ${APPS_CONTAINER_REGISTRY_ENDPOINT}
+      remoteBuild: true
+      buildArgs:
+        - APP=research
+        - EXTRAS=ui,research,telemetry
+
+  contracts-ui:
+    host: containerapp
+    project: .
+    language: docker
+    resourceGroup: ${APPS_RESOURCE_GROUP}
+    docker:
+      path: deploy/apps/Dockerfile
+      context: .
+      registry: ${APPS_CONTAINER_REGISTRY_ENDPOINT}
+      remoteBuild: true
+      buildArgs:
+        - APP=contracts
+        - EXTRAS=ui,contracts,telemetry
+
+  finance-ui:
+    host: containerapp
+    project: .
+    language: docker
+    resourceGroup: ${APPS_RESOURCE_GROUP}
+    docker:
+      path: deploy/apps/Dockerfile
+      context: .
+      registry: ${APPS_CONTAINER_REGISTRY_ENDPOINT}
+      remoteBuild: true
+      buildArgs:
+        - APP=finance
+        - EXTRAS=ui,finance,telemetry
+
+hooks:
+  postdeploy:
+    windows:
+      shell: pwsh
+      run: ./infra/hooks/create-prompt-agents.ps1
+      continueOnError: false
+      interactive: false
+    posix:
+      shell: sh
+      run: ./infra/hooks/create-prompt-agents.sh
+      continueOnError: false
+      interactive: false

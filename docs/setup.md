@@ -190,3 +190,9 @@ python -m workshop_lab finance evaluate
 **Expected:** 4 of 4 cases pass with the sample workbooks. Power BI, Foundry IQ
 and Foundry agent settings for [Lab 8](lab-8-optional.md) are listed, commented
 out, in `.env.example`.
+
+## Optional: Azure deployment
+
+[Lab 9](lab-9-optional.md) deploys the labs with the Azure Developer CLI. It
+needs `azd` 1.27.1 or later, the `azure.ai.agents` extension and the Azure CLI
+with Bicep. Docker isn't required; images are built in Azure.
