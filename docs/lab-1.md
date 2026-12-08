@@ -4,61 +4,71 @@ In this lab you check which sources are ready, search each source, add a public
 PDF, ask a cross-source question and save a local evaluation baseline. Complete
 [setup](setup.md) before you start. Use only public or synthetic data.
 
-## 1. Check source and model readiness
+## 1. Check the sources
 
-**Objective:** see which sources are available and whether the model is configured.
-**Prerequisites:** the `dev,ui,research` extras installed and a separate state folder.
+**Objective:** see which sources are available and what their evidence looks like.
+**Prerequisites:** setup complete.
 
 ```powershell
-python -m workshop_lab research status --state-dir artifacts\research
+python -m workshop_lab research status
 python -m workshop_lab research preflight
-python -m workshop_lab research evaluate --out artifacts\research\lab1.json
 ```
 
-**Expected:** a list of simulated sources and a local evaluation report.
-Preflight may report missing model settings. You can still do the source steps.
-**Troubleshooting:** a passing local evaluation does not mean the model is
-configured. Fix model settings using [setup](setup.md) before step 5.
+**Expected:** each source listed as simulated and available, and preflight
+reporting your model settings.
+**Troubleshooting:** if preflight reports missing settings, you can still do
+steps 2 to 4; fix the settings using [setup](setup.md) before step 5.
 
 ## 2. Inspect SQL and ETRM evidence
 
 **Objective:** compare results from the Snowflake and RightAngle sources.
-**Prerequisites:** Snowflake and RightAngle in simulated mode (the default).
 
 ```powershell
 python -m workshop_lab research search snowflake "gas" --limit 3
 python -m workshop_lab research search rightangle "gas" --limit 3
 ```
 
-**Expected:** a few synthetic results, each with a source ID, citation, date and units.
+**Expected:** a few synthetic results, each with a source ID, provider, mode,
+citation, date and units.
 **Exercise:** compare location, commodity, period and quantity across the two
 sources. Note any records you cannot safely match. Both sources run fixed query
 templates, so you cannot pass in your own SQL.
-**Troubleshooting:** if a search returns nothing, try another term such as
-"gas". Live mode needs approved read-only credentials.
+**Troubleshooting:** if a search returns nothing, try another term that appears
+in the source. `--limit` accepts 1 to 10. Search matches words, not meaning.
 
 ## 3. Add a public PDF
 
 **Objective:** search a PDF and check results against the original pages.
-**Prerequisites:** a public, text-based PDF saved as
-`artifacts\research\public-report.pdf` that you are allowed to reuse.
+**Prerequisites:** the U.S. EIA
+[Short-Term Energy Outlook](https://www.eia.gov/outlooks/steo/pdf/steo_full.pdf)
+saved as `artifacts\research\steo_full.pdf`.
 
 ```powershell
-python -m workshop_lab research ingest artifacts\research\public-report.pdf
+New-Item -ItemType Directory -Force artifacts\research | Out-Null
+Invoke-WebRequest https://www.eia.gov/outlooks/steo/pdf/steo_full.pdf -OutFile artifacts\research\steo_full.pdf
+python -m workshop_lab research ingest artifacts\research\steo_full.pdf
 python -m workshop_lab research search research "natural gas" --limit 3
 ```
 
-**Expected:** the PDF is indexed and matches include document and page citations.
-**Exercise:** open the cited page and confirm the quoted text. Record the
-publication date and the date you indexed it, and note any tables or symbols
-that did not extract cleanly. Search for a term that is not in the PDF.
-**Troubleshooting:** image-only (scanned) PDFs have no text to extract. Encrypted
-or unsupported PDFs fail with an error.
+**Expected:** ingestion reports the indexed content, and matches carry
+`document://<hash>/steo_full.pdf#page=N&chunk=N` citations with the original
+page numbers.
+**Exercise:** open each cited page in the PDF and confirm the quoted text. Note
+the publication date, the date you indexed it, and any tables or symbols that
+did not extract cleanly. Search for a term that is not in the PDF.
+
+In the UI (`python -m workshop_lab research ui`, then `http://127.0.0.1:8501`),
+open **PDF library**, choose a **Research PDF** and press **Ingest and index
+PDF**. In **Sources & freshness**, select **Source**, enter **Search evidence**
+and press **Search source**.
+
+**Troubleshooting:** scanned (image-only) PDFs have no text to extract; there is
+no OCR. Encrypted or damaged PDFs fail with an error. Limits are 20 MiB, 500
+pages and 2,000 text chunks.
 
 ## 4. Read weather, financials and ERCOT separately
 
 **Objective:** check dates and units for each source before combining them.
-**Prerequisites:** default simulated modes.
 
 ```powershell
 python -m workshop_lab research search weather "Houston" --limit 3
@@ -73,13 +83,11 @@ MMBtu and dollars separate.
 **Troubleshooting:** the retrieval date does not change when a record was
 observed. The weather, ERCOT and operational sample data is dated January 14,
 2027, 14:00 UTC, and the sample financial disclosure is dated September 30, 2026.
-Do not assume sources share the same date or location.
 
 ## 5. Ask a cross-source question
 
 **Objective:** see the agent call source tools and cite its evidence.
-**Prerequisites:** a configured Chat Completions endpoint, model and key from
-[setup](setup.md).
+**Prerequisites:** model settings from [setup](setup.md).
 
 ```powershell
 python -m workshop_lab research ask "Compare Gulf gas position evidence with Houston weather and ERCOT demand. Cite the evidence, preserve units and explain dates, missing links and uncertainty."
@@ -87,24 +95,31 @@ python -m workshop_lab research ask "What can the public research and financial 
 ```
 
 **Expected:** an answer with citations, evidence, limitations and the tools it called.
-**Exercise:** check each cited ID against your search results from steps 2-4 and
-challenge one conclusion the evidence does not support.
-**Troubleshooting:** if the model is not configured or the call fails, the
-command reports an error. Fix the settings in [setup](setup.md) and retry.
+**Exercise:** check each cited ID against your search results from steps 2 to 4
+and challenge one conclusion the evidence does not support. In the UI, enter
+the question in **Research chat**, then open **Citations and evidence** and
+**Run and tool activity**.
+**Troubleshooting:** if the call fails, the command reports an error. Fix the
+settings in [setup](setup.md) and retry.
 
-## 6. Choose your research improvement
+## 6. Save a baseline and choose your improvement
 
-**Objective:** pick one small improvement to build in Labs 2 and 3.
-**Prerequisites:** steps 1-4 complete.
+**Objective:** record a baseline and pick one small improvement to build in
+Labs 2 and 3.
 
 ```powershell
 python -m workshop_lab research evaluate --out artifacts\research\lab1-baseline.json
-git --no-pager diff --stat
 ```
 
-**Expected:** a saved baseline report and a clean or understood diff.
-**Exercise:** read the [research change brief](task-briefs.md#research-change)
-and pick one improvement: page citations, freshness, unit comparability or a new
-fixed query template. Agree the scope, the tests and one failure case before you
-edit any code.
-**Troubleshooting:** leave the Lab 2 comparison and gate exercises until Lab 2.
+**Expected:** a saved local evaluation report. No model call is made.
+**Exercise:** pick **one** improvement and agree the scope, tests and one
+failure case before you edit any code:
+
+- Fix a PDF page-citation or text-extraction edge case.
+- Make a stale observation or mismatched reporting period explicit in the answer.
+- Keep units intact and flag quantities from different sources that cannot be
+  compared.
+- Add one fixed read-only source query template with synthetic positive and
+  negative cases.
+
+**Troubleshooting:** if the change grows too large, pick a smaller case.
