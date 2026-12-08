@@ -247,3 +247,84 @@ def test_missing_model_configuration_does_not_fake_an_answer(monkeypatch, tmp_pa
         monkeypatch.delenv(key, raising=False)
     with pytest.raises(ResearchError, match="real LLM"):
         asyncio.run(run_research("Research the weather.", tmp_path))
+
+
+def test_conversation_and_memory_are_context_not_evidence(monkeypatch, tmp_path):
+    import workshop_lab.research.agent as module
+    from workshop_lab.research.conversation import Turn
+
+    payloads = []
+    real_client = httpx.AsyncClient
+
+    def respond(request):
+        payload = json.loads(request.content)
+        payloads.append(payload)
+        if not any(message["role"] == "tool" for message in payload["messages"]):
+            message = {
+                "role": "assistant",
+                "content": None,
+                "tool_calls": [
+                    {
+                        "id": "call",
+                        "type": "function",
+                        "function": {
+                            "name": "search_source",
+                            "arguments": json.dumps({"source": "weather", "query": "temperature"}),
+                        },
+                    }
+                ],
+            }
+            reason = "tool_calls"
+        else:
+            message = {
+                "role": "assistant",
+                "content": json.dumps(
+                    {
+                        "summary": "Cites old turn evidence [old-evidence] and [weather-test].",
+                        "evidence_ids": ["old-evidence", "weather-test"],
+                        "limitations": [],
+                    }
+                ),
+            }
+            reason = "stop"
+        return httpx.Response(
+            200,
+            json={
+                "id": "chatcmpl-test",
+                "object": "chat.completion",
+                "created": 0,
+                "model": "test-model",
+                "choices": [{"index": 0, "message": message, "finish_reason": reason}],
+            },
+        )
+
+    class LocalClient(real_client):
+        def __init__(self, **kwargs):
+            super().__init__(transport=httpx.MockTransport(respond), **kwargs)
+
+    monkeypatch.setattr(module.httpx, "AsyncClient", LocalClient)
+    monkeypatch.setattr(module, "SourceRegistry", RegistryDouble)
+    monkeypatch.setenv("LLM_MODEL", "test-model")
+    monkeypatch.setenv("LLM_ENDPOINT", "https://llm.example/v1/")
+    monkeypatch.setenv("LLM_API_KEY", "test-key")
+    monkeypatch.delenv("LLM_AUTH", raising=False)
+    history = [
+        Turn(question=f"Question {index}", answer="Earlier [old-evidence].") for index in range(8)
+    ]
+    with pytest.raises(ResearchError):
+        asyncio.run(
+            module.run_research(
+                "And for Houston?",
+                tmp_path,
+                history=history,
+                memories=["Prefer degC."],
+                persist=False,
+            )
+        )
+    sent = json.loads(payloads[0]["messages"][-1]["content"])
+    assert sent["question"] == "And for Houston?"
+    assert [turn["question"] for turn in sent["conversation"]] == [
+        f"Question {index}" for index in range(2, 8)
+    ]
+    assert sent["user_memory"] == ["Prefer degC."]
+    assert "never evidence" in payloads[0]["messages"][0]["content"]

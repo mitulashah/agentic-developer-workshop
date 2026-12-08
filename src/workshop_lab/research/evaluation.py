@@ -379,7 +379,8 @@ def evaluate(state_dir: Path, live: bool = False) -> dict:
         "limitations": [
             "Control doubles measure software safeguards, not live-model quality.",
             "Injection controls measure data/SQL boundaries, not semantic model resistance.",
-            "No Foundry IQ integration or cloud evaluation service is implemented.",
+            "Controls use the local document index; Foundry IQ retrieval and cloud "
+            "evaluation are not exercised.",
         ],
     }
     path = state / "research-evaluation.json"

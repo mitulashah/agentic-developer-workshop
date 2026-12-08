@@ -57,7 +57,7 @@ def test_pdf_preserves_original_pages_hash_and_persists(tmp_path):
     assert str(tmp_path) not in evidence.citation
     assert evidence.observed_at.utcoffset() is not None
     assert evidence.mode == "live"
-    assert "local uploaded document" in evidence.provider
+    assert "local text extraction; lexical index" in evidence.provider
     assert evidence.record["publication_date"] == "unknown"
     assert "not publication time" in evidence.record["observed_at_basis"]
     assert "not fabricated" in evidence.record["content_origin"]
