@@ -239,6 +239,139 @@ def test_entra_sign_in_failure_is_reported_without_fallback(monkeypatch, tmp_pat
     assert not (tmp_path / "latest-run.json").exists()
 
 
+SECRET_KEY = "sk-test-secret-value-1234567890"
+
+
+def _http_failure(status, body):
+    def respond(request):
+        return httpx.Response(status, text=body)
+
+    return respond
+
+
+def _raise(error):
+    def respond(request):
+        raise error
+
+    return respond
+
+
+def _wrapped(error):
+    try:
+        raise error
+    except Exception as cause:
+        try:
+            raise httpx.ConnectError("connection failed") from cause
+        except httpx.ConnectError as wrapped:
+            return wrapped
+
+
+@pytest.mark.parametrize(
+    ("respond", "kind", "fragments"),
+    [
+        (
+            _http_failure(500, '{"error": "upstream broke", "api_key": "' + SECRET_KEY + '"}'),
+            "http",
+            ["HTTP 500", "upstream broke", "[redacted]"],
+        ),
+        (
+            _http_failure(429, "rate limited"),
+            "http",
+            ["HTTP 429", "rate limited"],
+        ),
+        (
+            _http_failure(401, "Access denied due to invalid subscription key."),
+            "authentication",
+            ["HTTP 401", "LLM_API_KEY_HEADER"],
+        ),
+        (_http_failure(403, "forbidden"), "authentication", ["HTTP 403"]),
+        (
+            _raise(httpx.ConnectError("connection refused")),
+            "network",
+            ["connection failure"],
+        ),
+        (_raise(httpx.ReadTimeout("read timed out")), "network", ["timeout"]),
+        (
+            _raise(_wrapped(__import__("socket").gaierror(11001, "getaddrinfo failed"))),
+            "network",
+            ["DNS lookup failure"],
+        ),
+        (
+            _raise(_wrapped(__import__("ssl").SSLError(1, "CERTIFICATE_VERIFY_FAILED"))),
+            "network",
+            ["TLS failure"],
+        ),
+        (_raise(RuntimeError("something odd")), "unknown", ["Unknown model inference failure"]),
+    ],
+    ids=[
+        "http-500",
+        "http-429",
+        "auth-401",
+        "auth-403",
+        "connect",
+        "timeout",
+        "dns",
+        "tls",
+        "unknown",
+    ],
+)
+def test_model_failures_are_classified_without_secrets_or_fallback(
+    respond, kind, fragments, monkeypatch, tmp_path
+):
+    import workshop_lab.research.agent as module
+    from workshop_lab.research.models import ModelInferenceError
+
+    real_client = httpx.AsyncClient
+
+    class FailingClient(real_client):
+        def __init__(self, **kwargs):
+            super().__init__(transport=httpx.MockTransport(respond), **kwargs)
+
+    monkeypatch.setattr(module.httpx, "AsyncClient", FailingClient)
+    monkeypatch.setattr(module, "SourceRegistry", RegistryDouble)
+    monkeypatch.setenv("LLM_ENDPOINT", "https://gateway.example/v1/")
+    monkeypatch.setenv("LLM_MODEL", "test-model")
+    monkeypatch.setenv("LLM_API_KEY", SECRET_KEY)
+    monkeypatch.delenv("LLM_AUTH", raising=False)
+    monkeypatch.delenv("LLM_API_KEY_HEADER", raising=False)
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(ModelInferenceError) as caught:
+        asyncio.run(module.run_research("Research the weather.", tmp_path))
+    message = str(caught.value)
+    assert caught.value.kind == kind
+    assert caught.value.host == "gateway.example" and "gateway.example" in message
+    assert "ChatClientException" not in message or kind == "unknown"
+    assert "No offline fallback" in message
+    assert SECRET_KEY not in message
+    for fragment in fragments:
+        assert fragment in message
+    assert not (tmp_path / "latest-run.json").exists()
+
+
+def test_classifier_walks_context_chain_and_redacts_tokens():
+    from openai import APIStatusError
+
+    from workshop_lab.research.inference_errors import classify_inference_error
+    from workshop_lab.settings import LiveSettings
+
+    request = httpx.Request("POST", "https://apim.example/v1/chat/completions")
+    response = httpx.Response(
+        502, request=request, text="bad gateway Authorization: Bearer abc.def.ghi"
+    )
+    status = APIStatusError("bad gateway", response=response, body=None)
+    try:
+        try:
+            raise status
+        except APIStatusError:
+            raise RuntimeError("outer")
+    except RuntimeError as error:
+        outer = error
+    settings = LiveSettings("https://apim.example/v1/", "m", "key-value", "key", "")
+    failure = classify_inference_error(outer, settings)
+    assert (failure.kind, failure.status, failure.host) == ("http", 502, "apim.example")
+    assert "abc.def.ghi" not in str(failure) and "[redacted]" in str(failure)
+
+
 def test_missing_model_configuration_does_not_fake_an_answer(monkeypatch, tmp_path):
     from workshop_lab.research.agent import run_research
 

@@ -67,3 +67,13 @@ class ResearchResult(BaseModel):
 
 class ResearchError(RuntimeError):
     """An explicit configuration, source, inference or grounding failure."""
+
+
+class ModelInferenceError(ResearchError):
+    """A failed model call, classified as authentication, http, network or unknown."""
+
+    def __init__(self, message: str, *, kind: str, host: str, status: int | None = None):
+        super().__init__(message)
+        self.kind = kind
+        self.host = host
+        self.status = status

@@ -106,8 +106,12 @@ latency.
 **Troubleshooting:**
 
 - `azd ai agent monitor research-agent` shows the hosted agent's logs.
-- An "Entra ID sign-in" error or a 401/403 from the model means that identity
-  lacks model access. For the research UI, run `azd provision apps` again; for
+- Model errors name their type (authentication, HTTP, network or unknown), the
+  endpoint host and a fix; see [model call errors](setup.md#model-call-errors).
+  In `azd ai agent monitor`, a `Network error` usually means the endpoint isn't
+  reachable from Azure, for example a private endpoint without network access.
+- An "Entra ID sign-in" error or `Authentication failed: ... HTTP 401/403`
+  means that identity lacks model access. For the research UI, run `azd provision apps` again; for
   the hosted agent, open the agent in the Foundry portal, copy its agent
   identity and assign it **Azure AI User** on the Foundry account. Role
   assignments can take a few minutes to apply. Alternatively, run
