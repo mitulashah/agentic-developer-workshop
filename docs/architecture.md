@@ -293,9 +293,12 @@ SDK response storage is separate from research telemetry.
 Research model calls use the pinned v1 Chat Completions adapter and `/v1/`
 base URL, even though the outer hosting protocol is Responses. `LLM_*`
 configuration stays server-side. Choose an API key or `LLM_AUTH=entra`, never
-both. Entra uses `DefaultAzureCredential` with
-`https://ai.azure.com/.default` on supported Azure model hosts; authentication
-failure does not trigger a fallback.
+both. The endpoint can be the model or a gateway in front of it, such as API
+Management; it must use `https` (except `localhost`), and redirects are not
+followed. A key goes in `Authorization: Bearer` unless `LLM_API_KEY_HEADER`
+names another header. Entra uses `DefaultAzureCredential` with
+`https://ai.azure.com/.default`; authentication failure does not trigger a
+fallback.
 
 [`azure.yaml`](../azure.yaml) defines the Foundry project/model and hosted
 research service, then the dependent Bicep apps layer. The apps layer provisions

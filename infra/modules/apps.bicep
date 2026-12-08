@@ -7,6 +7,7 @@ param modelDeploymentName string
 param llmEndpoint string
 @secure()
 param llmApiKey string
+param llmApiKeyHeader string = ''
 param deployResearch bool
 param deployContracts bool
 param deployFinance bool
@@ -106,7 +107,8 @@ var researchEnv = concat(
     { name: 'LLM_MODEL', value: modelDeploymentName }
     { name: 'LLM_AUTH', value: hasLlmKey ? 'key' : 'entra' }
   ],
-  hasLlmKey ? [{ name: 'LLM_API_KEY', secretRef: 'llm-api-key' }] : []
+  hasLlmKey ? [{ name: 'LLM_API_KEY', secretRef: 'llm-api-key' }] : [],
+  hasLlmKey && !empty(llmApiKeyHeader) ? [{ name: 'LLM_API_KEY_HEADER', value: llmApiKeyHeader }] : []
 )
 
 var contractsEnv = concat(commonEnv, [
