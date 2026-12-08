@@ -115,6 +115,10 @@ answer is produced or saved.
 | `Network error: connection failure` or `timeout` | The endpoint is unreachable or didn't respond. | Check firewall, proxy and network access, then retry. |
 | `Unknown model inference failure` | Any other failure; the exception types are listed. | Run `python -m workshop_lab research preflight` and check the settings above. |
 
+If `ask` reports `Each evidence citation must appear inline ... not cited inline: <ids>`,
+the model's answer still lacked those inline citations after one corrective retry.
+Ask again; if it repeats, try another model deployment.
+
 ## 3. Smoke test
 
 ```powershell

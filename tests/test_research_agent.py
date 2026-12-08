@@ -371,6 +371,115 @@ def test_entra_sign_in_failure_is_reported_without_fallback(monkeypatch, tmp_pat
     assert not (tmp_path / "latest-run.json").exists()
 
 
+def test_grouped_citations_are_accepted_and_missing_ids_are_named():
+    from workshop_lab.research.agent import ResearchSession, finalize_answer
+    from workshop_lab.research.models import CitationError
+
+    session = ResearchSession(RegistryDouble())
+    asyncio.run(session.search("weather", "temperature"))
+    other = evidence().model_copy(update={"id": "weather-other", "record": {}})
+    session.evidence[other.id] = other
+    ids = ["weather-test", "weather-other"]
+    for summary in (
+        "Mild weather [weather-test, weather-other].",
+        "Mild weather [weather-test; weather-other].",
+        "Mild weather \u3010weather-test\u3011 and [weather-other].",
+    ):
+        finalize_answer(session, ResearchAnswer(summary=summary, evidence_ids=ids, limitations=[]))
+    with pytest.raises(CitationError, match="not cited inline: weather-other"):
+        finalize_answer(
+            session,
+            ResearchAnswer(summary="Mild [weather-test].", evidence_ids=ids, limitations=[]),
+        )
+    with pytest.raises(CitationError, match="unverified inline citation: invented"):
+        finalize_answer(
+            session,
+            ResearchAnswer(
+                summary="Mild [weather-test, invented].",
+                evidence_ids=["weather-test"],
+                limitations=[],
+            ),
+        )
+
+
+def _answer_message(summary, ids):
+    return {
+        "role": "assistant",
+        "content": json.dumps({"summary": summary, "evidence_ids": ids, "limitations": []}),
+    }
+
+
+@pytest.mark.parametrize("fixed", [True, False])
+def test_citation_failure_gets_one_corrective_retry(fixed, monkeypatch, tmp_path):
+    import workshop_lab.research.agent as module
+    from workshop_lab.research.models import CitationError
+
+    requests = []
+    real_client = httpx.AsyncClient
+
+    def respond(request):
+        payload = json.loads(request.content)
+        requests.append(payload)
+        if len(requests) == 1:
+            message = {
+                "role": "assistant",
+                "content": None,
+                "tool_calls": [
+                    {
+                        "id": "call",
+                        "type": "function",
+                        "function": {
+                            "name": "search_source",
+                            "arguments": json.dumps({"source": "weather", "query": "temp"}),
+                        },
+                    }
+                ],
+            }
+            reason = "tool_calls"
+        elif len(requests) == 3 and fixed:
+            message = _answer_message("Mild weather [weather-test].", ["weather-test"])
+            reason = "stop"
+        else:
+            message = _answer_message("Mild weather, see evidence.", ["weather-test"])
+            reason = "stop"
+        return httpx.Response(
+            200,
+            json={
+                "id": "chatcmpl-test",
+                "object": "chat.completion",
+                "created": 0,
+                "model": "test-model",
+                "choices": [{"index": 0, "message": message, "finish_reason": reason}],
+            },
+        )
+
+    class LocalClient(real_client):
+        def __init__(self, **kwargs):
+            super().__init__(transport=httpx.MockTransport(respond), **kwargs)
+
+    monkeypatch.setattr(module.httpx, "AsyncClient", LocalClient)
+    monkeypatch.setattr(module, "SourceRegistry", RegistryDouble)
+    monkeypatch.setenv("LLM_ENDPOINT", "https://llm.example/v1/")
+    monkeypatch.setenv("LLM_MODEL", "test-model")
+    monkeypatch.setenv("LLM_API_KEY", "test-key")
+    for key in ("LLM_AUTH", "LLM_API_KEY_HEADER", "LLM_API", "LLM_REASONING_EFFORT"):
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.chdir(tmp_path)
+    if fixed:
+        result = asyncio.run(module.run_research("Research the weather.", tmp_path))
+        assert result.answer.summary == "Mild weather [weather-test]."
+        assert (tmp_path / "latest-run.json").exists()
+    else:
+        with pytest.raises(CitationError, match="not cited inline: weather-test"):
+            asyncio.run(module.run_research("Research the weather.", tmp_path))
+        assert not (tmp_path / "latest-run.json").exists()
+    # Exactly one retry, and it names the missing ID.
+    assert len(requests) == 3
+    retry = json.loads(requests[2]["messages"][-1]["content"])
+    assert "weather-test" in retry["citation_problem"]
+    assert retry["previous_answer"]["summary"] == "Mild weather, see evidence."
+
+
 SECRET_KEY = "sk-test-secret-value-1234567890"
 
 
