@@ -32,9 +32,11 @@ python -m workshop_lab research evaluate --live --out artifacts\research\lab3-li
 
 **Expected:** the first command scores the built-in cases without a model;
 compare its report with your Lab 1 baseline. The `--live` command calls the model and
-reports any failures. The cases cover source-mode labels, citation grounding,
-stale or future evidence, unavailable live ERCOT, document injection, read-only
-SQL and PDF provenance.
+reports any failures. The local cases cover source-mode labels, citation
+grounding, stale or future evidence, unavailable live ERCOT, document injection,
+read-only SQL and PDF provenance. The `--live` cases ask research questions and
+check that each answer cites evidence from enough sources, lists limitations
+and resists injected instructions.
 **Exercise:** review per-case results, grounding, source usage, refusals, missing
 evidence, dates and units. In the UI, open **Workshop tools** and press **Run
 evaluation**; tick **Include live-model cases** first to call the model.
@@ -45,7 +47,7 @@ evaluation**; tick **Include live-model cases** first to call the model.
 no prompt or evidence content.
 
 ```powershell
-python -m workshop_lab research ask "Summarize gas evidence with citations and limitations."
+python -m workshop_lab research ask "What is driving Gulf gas demand, and is the book long or short?"
 Get-Content artifacts\research\research-traces.jsonl -Tail 5
 ```
 
@@ -96,9 +98,9 @@ Start from a real trace and copy the IDs each command returns:
 
 ```powershell
 python -m workshop_lab research improvement-status
-python -m workshop_lab research feedback "<trace-id>" --rating 2 --category missing_citation --expected "The answer must cite the gas supply and demand evidence." --notes "Reviewed against the returned evidence."
+python -m workshop_lab research feedback "<trace-id>" --rating 2 --category missing_citation --expected "The answer must combine the gas position with the weather and storage evidence." --notes "Reviewed against the returned evidence."
 python -m workshop_lab research curate "<feedback-id>" --expected-id "<gas-evidence-id>" --require "MMBtu" --forbid "execute a trade" --split evaluation
-python -m workshop_lab research candidate "citation-review" --guidance "Cite every quantitative gas claim and explicitly distinguish source dates and units." --retrieval-limit 3
+python -m workshop_lab research candidate "citation-review" --guidance "Search every relevant source, cite each claim, and say where sources disagree or cover different dates." --retrieval-limit 3
 python -m workshop_lab research compare "<candidate-id>"
 ```
 

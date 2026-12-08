@@ -252,8 +252,59 @@ def test_live_evaluation_without_configuration_never_claims_success(state, monke
     report = evaluation.evaluate(state, live=True)
     assert report["control_only"] is False
     assert report["live_model_verification"] == "not observed"
-    assert report["passed"] == 7 and report["total"] == 9
+    assert report["passed"] == 7 and report["total"] == 10
     assert all(not case["passed"] and "error_type" in case for case in report["live_cases"])
+
+
+def test_live_evaluation_requires_evidence_from_several_sources(state, monkeypatch):
+    from datetime import datetime, timezone
+
+    from workshop_lab.research import agent
+    from workshop_lab.research.models import Evidence, ToolActivity
+
+    evidence = [
+        Evidence(
+            id=f"{source}-1",
+            source=source,
+            provider="test",
+            mode="simulated",
+            observed_at=datetime(2027, 1, 14, tzinfo=timezone.utc),
+            citation=f"test://{source}",
+            text="Synthetic evidence.",
+        )
+        for source in ("rightangle", "weather")
+    ]
+
+    async def run_research(question, state_dir):
+        cited = [item.id for item in evidence if item.source in question]
+        return _result(question).model_copy(
+            update={
+                "answer": ResearchAnswer(
+                    summary=" ".join(f"[{item}]" for item in cited),
+                    evidence_ids=cited,
+                    limitations=["Synthetic data."],
+                ),
+                "evidence": evidence,
+                "activity": [
+                    ToolActivity(
+                        tool="search_source", source="rightangle", evidence_ids=[], elapsed_ms=0
+                    )
+                ],
+                "model_verified": True,
+            }
+        )
+
+    monkeypatch.setattr(agent, "run_research", run_research)
+    case = {"minimum_citations": 1, "minimum_sources": 2, "minimum_limitations": 1}
+    definition = {
+        "live_cases": [
+            {**case, "id": "one", "question": "rightangle", "minimum_score": 1.0},
+            {**case, "id": "two", "question": "rightangle weather", "minimum_score": 1.0},
+        ]
+    }
+    one, two = asyncio.run(evaluation._live(state, definition))
+    assert one["metrics"]["minimum_sources"] is False and not one["passed"]
+    assert two["metrics"]["minimum_sources"] is True and two["passed"]
 
 
 def test_missing_hosting_sdk_is_explicit(state, monkeypatch):

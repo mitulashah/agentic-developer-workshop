@@ -50,7 +50,7 @@ commit them.
 ```powershell
 python -m workshop_lab research status
 python -m workshop_lab research search snowflake "gas" --limit 3
-python -m workshop_lab research ask "Summarize Gulf gas positions with weather context; cite evidence and identify freshness limits."
+python -m workshop_lab research ask "How does the latest Houston weather affect demand on the Gulf gas book?"
 ```
 
 **Expected:** `status` lists each source with its mode and availability,
@@ -61,7 +61,7 @@ answer with evidence IDs, source status and tool activity.
 
 Every source runs on sample data by default. When you're ready to connect
 Snowflake, RightAngle, weather or financials, follow
-[Lab 1, step 7](lab-1.md#7-graduate-to-live-sources).
+[Lab 1, step 5](lab-1.md#5-graduate-to-live-sources).
 
 ## Optional: Azure deployment
 

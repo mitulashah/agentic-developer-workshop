@@ -1,13 +1,14 @@
 # Lab 1: build a research baseline
 
-In this lab you check which sources are ready, search each source, add a public
-PDF, ask a cross-source question and save a local evaluation baseline. Complete
-[setup](setup.md) before you start. Use only public or synthetic data in steps 1
-to 6. Step 7 shows how to connect your own systems when you're ready.
+In this lab you check which sources the agent can use, add a public research
+report, ask research questions the agent answers from all of its sources, and
+save a local evaluation baseline. Complete [setup](setup.md) before you start.
+Use only public or synthetic data in steps 1 to 4. Step 5 shows how to connect
+your own systems when you're ready.
 
 ## 1. Check the sources
 
-**Objective:** see which sources are available and what their evidence looks like.
+**Objective:** see which sources the agent can draw on and whether the model is configured.
 **Prerequisites:** setup complete.
 
 ```powershell
@@ -18,28 +19,11 @@ python -m workshop_lab research preflight
 **Expected:** each source listed as simulated and available, and preflight
 reporting your model settings.
 **Troubleshooting:** if preflight reports missing settings, you can still do
-steps 2 to 4; fix the settings using [setup](setup.md) before step 5.
+steps 2 and 4; fix the settings using [setup](setup.md) before step 3.
 
-## 2. Inspect SQL and ETRM evidence
+## 2. Add a public research report
 
-**Objective:** compare results from the Snowflake and RightAngle sources.
-
-```powershell
-python -m workshop_lab research search snowflake "gas" --limit 3
-python -m workshop_lab research search rightangle "gas" --limit 3
-```
-
-**Expected:** a few synthetic results, each with a source ID, provider, mode,
-citation, date and units.
-**Exercise:** compare location, commodity, period and quantity across the two
-sources. Note any records you cannot safely match. Both sources run fixed query
-templates, so you cannot pass in your own SQL.
-**Troubleshooting:** if a search returns nothing, try another term that appears
-in the source. `--limit` accepts 1 to 10. Search matches words, not meaning.
-
-## 3. Add a public PDF
-
-**Objective:** search a PDF and check results against the original pages.
+**Objective:** give the agent a research PDF to draw on alongside its other sources.
 **Prerequisites:** the U.S. EIA
 [Short-Term Energy Outlook](https://www.eia.gov/outlooks/steo/pdf/steo_full.pdf)
 saved as `artifacts\research\steo_full.pdf`.
@@ -54,55 +38,48 @@ python -m workshop_lab research search research "natural gas" --limit 3
 **Expected:** ingestion reports the indexed content, and matches carry
 `document://<hash>/steo_full.pdf#page=N&chunk=N` citations with the original
 page numbers.
-**Exercise:** open each cited page in the PDF and confirm the quoted text. Note
-the publication date, the date you indexed it, and any tables or symbols that
-did not extract cleanly. Search for a term that is not in the PDF.
 
 In the UI (`python -m workshop_lab research ui`, then `http://127.0.0.1:8501`),
 open **Sources**, choose a file under **Research PDFs** and press **Add PDF**.
-Then select **Source**, enter **Search evidence** and press **Search**.
 
 **Troubleshooting:** scanned (image-only) PDFs have no text to extract; there is
 no OCR. Encrypted or damaged PDFs fail with an error. Limits are 20 MiB, 500
 pages and 2,000 text chunks.
 
-## 4. Read weather, financials and ERCOT separately
+## 3. Ask research questions
 
-**Objective:** check dates and units for each source before combining them.
-
-```powershell
-python -m workshop_lab research search weather "Houston" --limit 3
-python -m workshop_lab research search financials "energy" --limit 3
-python -m workshop_lab research search ercot "demand" --limit 3
-```
-
-**Expected:** dated synthetic observations for each source.
-**Exercise:** build a small table with source, provider, mode, observation or
-filing period, retrieval date, location, units and limitations. Keep MW, MWh,
-MMBtu and dollars separate.
-**Troubleshooting:** the retrieval date does not change when a record was
-observed. The weather, ERCOT and operational sample data is dated January 14,
-2027, 14:00 UTC, and the sample financial disclosure is dated September 30, 2026.
-
-## 5. Ask a cross-source question
-
-**Objective:** see the agent call source tools and cite its evidence.
+**Objective:** ask the kind of question an analyst would ask and see the agent
+answer it by combining evidence from its sources.
 **Prerequisites:** model settings from [setup](setup.md).
 
 ```powershell
-python -m workshop_lab research ask "Compare Gulf gas position evidence with Houston weather and ERCOT demand. Cite the evidence, preserve units and explain dates, missing links and uncertainty."
-python -m workshop_lab research ask "What can the public research and financial evidence support about energy demand, and what remains unverified?"
+python -m workshop_lab research ask "How exposed is the Gulf gas book if Houston weather stays mild, and how much of any length could storage absorb?"
+python -m workshop_lab research ask "How tight is Texas power supply in the latest data, and what does the evidence say about power prices?"
+python -m workshop_lab research ask "What does the EIA outlook say about natural gas prices, and how does that bear on our Gulf gas position?"
 ```
 
-**Expected:** an answer with citations, evidence, limitations and the tools it called.
-**Exercise:** check each cited ID against your search results from steps 2 to 4
-and challenge one conclusion the evidence does not support. In the UI, enter
-the question on the **Research** tab, read the cited evidence under the answer,
-then open **Run details** for the trace ID and tool activity.
-**Troubleshooting:** if the call fails, the command reports an error. Fix the
-settings in [setup](setup.md) and retry.
+**Expected:** each answer is a short analysis, not a list of records. The agent
+searches several sources on its own, for example the gas position from
+Snowflake and RightAngle, storage from RightAngle, weather, ERCOT and the PDF
+you added. Each claim cites the evidence it rests on as `[id]`. Quantities keep
+their units (MMBtu, MW, USD/MWh), and the limitations name sample data,
+observation dates and anything the sources could not answer.
 
-## 6. Save a baseline and choose your improvement
+**Exercise:** ask a question of your own that needs more than one source. In
+the UI, enter it on the **Research** tab, read the cited evidence under the
+answer, then open **Run details** to see which sources the agent searched.
+Check one claim against its cited evidence, and challenge one conclusion the
+evidence does not support. To see what a source holds, use
+`python -m workshop_lab research search <source> "<term>"`, or **Sources** in
+the UI.
+
+**Troubleshooting:** if the call fails, the command reports an error. Fix the
+settings in [setup](setup.md) and retry. The sample weather, ERCOT and
+operational data is dated January 14, 2027, 14:00 UTC, and the sample financial
+disclosure is dated September 30, 2026. Answers should say so rather than treat
+it as current.
+
+## 4. Save a baseline and choose your improvement
 
 **Objective:** record a baseline and pick one small improvement to build in
 Labs 2 and 3.
@@ -112,22 +89,21 @@ python -m workshop_lab research evaluate --out artifacts\research\lab1-baseline.
 ```
 
 **Expected:** a saved local evaluation report. No model call is made.
-**Exercise:** pick **one** improvement and agree the scope, tests and one
-failure case before you edit any code:
+**Exercise:** pick **one** improvement based on what you saw in step 3, and
+agree the scope, tests and one failure case before you edit any code:
 
 - Fix a PDF page-citation or text-extraction edge case.
-- Make a stale observation or mismatched reporting period explicit in the answer.
-- Keep units intact and flag quantities from different sources that cannot be
-  compared.
+- Make the answer say when its sources cover different dates or periods.
+- Flag quantities from different sources that cannot be compared or added.
 - Add one fixed read-only source query template with synthetic positive and
   negative cases.
 
 **Troubleshooting:** if the change grows too large, pick a smaller case.
 
-## 7. Graduate to live sources
+## 5. Graduate to live sources
 
 **Objective:** replace sample data with your own systems, one source at a time.
-**Prerequisites:** steps 1 to 6 complete, and access approved by the owner of
+**Prerequisites:** steps 1 to 4 complete, and access approved by the owner of
 each system you connect. Do Labs 2 and 3 with sample data first; their expected
 results assume it.
 
