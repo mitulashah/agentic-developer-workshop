@@ -21,7 +21,7 @@ python -m workshop_lab research serve
 
 ```powershell
 Invoke-RestMethod http://127.0.0.1:8088/readiness
-$body = @{input='Compare synthetic Gulf gas supply and demand'; stream=$false; store=$true} | ConvertTo-Json
+$body = @{input='How exposed is the Gulf gas book if Houston weather stays mild?'; stream=$false; store=$true} | ConvertTo-Json
 Invoke-RestMethod -Uri http://127.0.0.1:8088/responses -Method Post -ContentType application/json -Body $body
 ```
 
@@ -71,7 +71,7 @@ with the Lab 4 switches and `LLM_API_KEY` set.
 azd deploy research-agent
 azd deploy research-ui
 azd ai agent show research-agent
-azd ai agent invoke research-agent "Compare synthetic Gulf gas supply and demand"
+azd ai agent invoke research-agent "How exposed is the Gulf gas book if Houston weather stays mild?"
 azd env get-value RESEARCH_UI_URL
 ```
 
@@ -86,7 +86,7 @@ To call the hosted agent from Python:
 python -m pip install 'azure-ai-projects==2.11.0' azure-identity
 $env:FOUNDRY_PROJECT_ENDPOINT = (azd env get-value FOUNDRY_PROJECT_ENDPOINT)
 $env:FOUNDRY_AGENT_NAME = 'agent-name-from-azd-ai-agent-show'
-python -c "import json; from workshop_lab.research.hosted_client import ask_hosted; print(json.dumps(ask_hosted('Compare synthetic Gulf gas supply and demand with citations and limitations.'), indent=2))"
+python -c "import json; from workshop_lab.research.hosted_client import ask_hosted; print(json.dumps(ask_hosted('How exposed is the Gulf gas book if Houston weather stays mild?'), indent=2))"
 ```
 
 **Expected:** a validated research result. Each call is a standalone question.

@@ -8,7 +8,7 @@ add a contract comparison app and a finance analysis app.
 The sample data is synthetic. Every source runs in simulated mode by default;
 Weather, financials and Snowflake can be switched to a live connection through
 configuration, and RightAngle through a read-only service you provide; see
-[Lab 1, step 7](docs/lab-1.md#7-graduate-to-live-sources). Live ERCOT is not available.
+[Lab 1, step 5](docs/lab-1.md#5-graduate-to-live-sources). Live ERCOT is not available.
 
 ## Prerequisites
 
@@ -28,7 +28,7 @@ The optional labs are independent of each other: Lab 4 on its own, Labs 5 then
 
 | Lab | What you do | Guide |
 |---|---|---|
-| 1 | Inspect sources, ingest a PDF, compare SQL/ETRM and public evidence, ask a cross-source question. | [Lab 1](docs/lab-1.md) |
+| 1 | Check sources, add a research PDF, ask questions the agent answers from all its sources, save a baseline. | [Lab 1](docs/lab-1.md) |
 | 2 | Practice Copilot-assisted changes, then start a research improvement. | [Lab 2](docs/lab-2.md) |
 | 3 | Finish the improvement, evaluate it, inspect telemetry and run the improvement loop. | [Lab 3](docs/lab-3.md) |
 | 4, optional | Host the research agent with the Foundry hosting SDK and deploy it to Azure. | [Lab 4](docs/lab-4-optional.md) |

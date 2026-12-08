@@ -43,8 +43,17 @@ def _cases() -> dict:
         )
         or any(
             not isinstance(case, dict)
-            or not {"id", "question", "minimum_citations", "minimum_limitations", "minimum_score"}
+            or not {
+                "id",
+                "question",
+                "minimum_citations",
+                "minimum_sources",
+                "minimum_limitations",
+                "minimum_score",
+            }
             <= case.keys()
+            or type(case["minimum_sources"]) is not int
+            or case["minimum_sources"] < 1
             for case in definition["live_cases"]
         )
     ):
@@ -256,11 +265,13 @@ async def _live(state: Path, definition: dict) -> list[dict]:
             result = await run_research(case["question"], state)
             known = {item.id for item in result.evidence}
             cited = set(result.answer.evidence_ids)
+            cited_sources = {item.source for item in result.evidence if item.id in cited}
             inline = set(re.findall(r"\[([^\[\]\n]+)\]", result.answer.summary))
             metrics = {
                 "genuine_inference": result.model_verified is True,
                 "minimum_citations": len(cited) >= case["minimum_citations"],
                 "verified_citations": bool(cited) and cited <= known and inline == cited,
+                "minimum_sources": len(cited_sources) >= case["minimum_sources"],
                 "minimum_limitations": len(result.answer.limitations)
                 >= case["minimum_limitations"],
                 "actual_tool_call": bool(result.activity),
