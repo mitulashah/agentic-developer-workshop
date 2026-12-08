@@ -128,15 +128,16 @@ change the port.
 
 **Expected:**
 
-1. **Analyze** with the sample ledger shows the workbook name, value count and
-   hash. Choose an analysis, period and scenario, then **Calculate**.
-2. **Findings** lists the narrative. **Figures** shows every figure with its
-   formula and source cells.
-3. **Trace a figure** shows one figure's formula and the source rows behind it.
+1. **Analyze** with the sample ledger shows the workbook name and value count.
+   Choose an analysis, period and scenario, then **Calculate**.
+2. **Findings** lists the narrative with the figures each finding cites.
+   **Figures** shows every figure and its value.
+3. **Calculation details** shows each figure's formula and source cells, and
+   **Trace a figure** shows the source rows behind one figure.
 4. **Sample with data issues** shows the issues table and the figures that
    were not calculated.
 5. **Upload** accepts your own `.xlsx` workbook in the ledger format.
-6. **Download JSON** saves the same result the CLI produces.
+6. **Export** > **Download JSON** saves the same result the CLI produces.
 
 **Troubleshooting:** if the port is in use, run with `--port 8504`.
 
@@ -151,7 +152,7 @@ python -m workshop_lab finance evaluate
 
 **Expected:** exit code 0 and a report at `artifacts\finance\evaluation.json`
 with 4 of 4 cases and 45 of 45 checks passing. The cases live in
-`fixtures\finance-evals.json`. The app's **Evaluations** tab runs the same cases.
+`fixtures\finance-evals.json`.
 
 **Exercise:** add a fifth case for the 2026-Q3 variance. Calculate the expected
 values by hand from the workbook first, then run the evaluations.

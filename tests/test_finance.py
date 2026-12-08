@@ -306,7 +306,7 @@ class EvaluationAndCliTests(FinanceTestCase):
 
 
 class UiTests(FinanceTestCase):
-    def test_analyze_and_evaluate(self) -> None:
+    def test_analyze_shows_findings_and_clears_stale_results(self) -> None:
         from streamlit.testing.v1 import AppTest
 
         app = AppTest.from_file(str(Path(finance_agent.__file__).with_name("ui.py")),
@@ -316,12 +316,16 @@ class UiTests(FinanceTestCase):
         calculate.click().run()
         self.assertFalse(app.exception)
         self.assertIn("Findings", [h.value for h in app.subheader])
+        self.assertEqual([t.label for t in app.tabs], ["Analyze", "Knowledge base"])
+        self.assertEqual(list(app.dataframe[0].value.columns), ["Figure", "Value"])
+        self.assertTrue({"Calculation details", "Export", "Processing options"}
+                        <= {e.label for e in app.expander})  # fmt: skip
         app.selectbox(key="finance_workbook").select("Sample with data issues").run()
+        self.assertNotIn("finance_analysis_result", app.session_state)
+        self.assertNotIn("Findings", [h.value for h in app.subheader])
         app.selectbox(key="finance_period").select("2026-Q1").run()
         next(b for b in app.button if b.label == "Calculate").click().run()
         self.assertTrue(any("data issues" in w.value for w in app.warning))
-        app.button(key="finance_evaluate").click().run()
-        self.assertTrue(any("4/4 cases" in s.value for s in app.success))
 
 
 if __name__ == "__main__":

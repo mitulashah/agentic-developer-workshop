@@ -36,8 +36,8 @@ reports any failures. The cases cover source-mode labels, citation grounding,
 stale or future evidence, unavailable live ERCOT, document injection, read-only
 SQL and PDF provenance.
 **Exercise:** review per-case results, grounding, source usage, refusals, missing
-evidence, dates and units. In the UI, open **Evaluations** and press **Run
-evaluation**; tick **Run live-model evaluation** first to call the model.
+evidence, dates and units. In the UI, open **Workshop tools** and press **Run
+evaluation**; tick **Include live-model cases** first to call the model.
 
 ## 3. Inspect telemetry (Model)
 
@@ -129,9 +129,9 @@ python -m workshop_lab research rollback "baseline-v1" --actor "workshop-reviewe
 **Expected:** promotion and rollback record the named reviewer and update the
 version history. Promotion is refused without a passing comparison.
 
-In the UI, the **Improvement** tab follows the same order: **Record feedback**,
-**Curate regression expectations**, **Prepare candidate**, **Compare and
-review**, then **Promote or roll back**.
+In the UI, **Report an issue** under an answer records feedback for that
+answer's trace. Curation, candidates, comparison, promotion and rollback use the
+commands above.
 
 **Troubleshooting:** use IDs from the same state directory. Unknown runs, invalid
 ratings or categories and mismatched evidence return errors.

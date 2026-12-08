@@ -306,6 +306,22 @@ def test_ui_compares_sample_pair_and_shows_citations():
     assert "gas-supply-seller.md §6 p.2" in captions
 
 
+def test_ui_clears_results_when_inputs_change_and_reports_all_equivalent():
+    app = AppTest.from_file(str(Path(ui.__file__)), default_timeout=20).run()
+    assert not app.tabs
+    labels = [e.label for e in app.expander]
+    assert "Processing options" in labels
+    next(b for b in app.button if b.label == "Compare").click().run()
+    assert app.metric and "contracts_report" in app.session_state
+    app.selectbox(key="contracts_pair").set_value("Seller form vs reordered copy").run()
+    assert not app.metric and "contracts_report" not in app.session_state
+    next(b for b in app.button if b.label == "Compare").click().run()
+    assert not app.exception
+    assert [s.value for s in app.success] == ["All terms equivalent"]
+    assert {"Document details", "Export"} <= {e.label for e in app.expander}
+    assert "Extraction: Local · Review: Rules" in app.caption[0].value
+
+
 def test_ui_reports_unconfigured_agent(monkeypatch):
     monkeypatch.delenv("FOUNDRY_PROJECT_ENDPOINT", raising=False)
     app = AppTest.from_file(str(Path(ui.__file__)), default_timeout=20).run()

@@ -95,6 +95,7 @@ def evidence_rows(evidence: list[Evidence], now: datetime | None = None) -> list
                 else f"{(current - item.observed_at).total_seconds() / 3600:.1f} hours"
             ),
             "Units": item.units,
+            "Citation": item.citation,
         }
         for item in evidence
     ]
@@ -147,35 +148,78 @@ def source_rows(statuses: list[SourceStatus]) -> list[dict]:
     return rows
 
 
+FEEDBACK_CATEGORIES = {
+    "wrong_source": "Wrong source",
+    "missing_citation": "Missing citation",
+    "stale_data": "Stale data",
+    "calculation_error": "Calculation error",
+    "other": "Other",
+}
+
+
+def improvement_for(state_dir: Path):
+    from workshop_lab.research.improvement import ImprovementStore
+
+    return ImprovementStore(state_dir)
+
+
 def render_evidence(evidence: list[Evidence]) -> None:
     if not evidence:
         st.info("No evidence found.")
         return
     st.dataframe(safe_json(evidence_rows(evidence)), hide_index=True, width="stretch")
+
+
+def render_records(evidence: list[Evidence]) -> None:
     for item in evidence:
-        with st.expander(redact(f"{item.id} · {item.source} · {item.mode}")):
-            st.text(redact(item.citation))
-            st.write(redact(item.text))
-            if item.record:
-                st.json(safe_json(item.record))
+        st.markdown(redact(f"**{item.id}** · {item.source} · {item.mode}"))
+        st.text(redact(item.citation))
+        st.write(redact(item.text))
+        if item.record:
+            st.json(safe_json(item.record), expanded=False)
 
 
-def render_result(result: ResearchResult) -> None:
+def report_issue(result: ResearchResult, state_dir: Path) -> None:
+    with st.popover("Report an issue"):
+        with st.form(f"issue-{result.trace_id}"):
+            category = st.selectbox(
+                "Issue", list(FEEDBACK_CATEGORIES), format_func=FEEDBACK_CATEGORIES.get
+            )
+            rating = st.slider("Rating", min_value=1, max_value=5, value=2)
+            expected = st.text_area("Expected answer")
+            notes = st.text_area("Notes")
+            submitted = st.form_submit_button("Submit")
+        if submitted:
+            try:
+                if not expected.strip():
+                    raise ResearchError("Describe the expected answer.")
+                receipt = improvement_for(state_dir).feedback(
+                    result.trace_id, rating, category, expected.strip(), notes.strip()
+                )
+                st.success(redact(f"Reported · {receipt['id']}"))
+            except Exception as error:
+                st.error(
+                    error_message(
+                        ResearchError(str(error)) if isinstance(error, ValueError) else error
+                    )
+                )
+
+
+def render_result(result: ResearchResult, state_dir: Path | None = None) -> None:
     st.write(redact(result.answer.summary))
-    st.caption(
-        redact(
-            f"Trace ID: {result.trace_id} · "
-            f"Model verification: {'verified call' if result.model_verified else 'not verified'}"
-        )
-    )
-    st.write("Cited evidence IDs:", redact(", ".join(result.answer.evidence_ids)))
     if result.answer.limitations:
-        st.subheader("Limitations")
+        st.markdown("**Limitations**")
         for limitation in result.answer.limitations:
             st.write(redact(f"• {limitation}"))
-    with st.expander("Citations and evidence"):
-        render_evidence(result.evidence)
-    with st.expander("Run and tool activity"):
+    cited = set(result.answer.evidence_ids)
+    render_evidence([item for item in result.evidence if item.id in cited] or result.evidence)
+    with st.expander("Run details"):
+        st.caption(
+            redact(
+                f"Trace ID: {result.trace_id} · "
+                f"Model call: {'verified' if result.model_verified else 'not verified'}"
+            )
+        )
         if result.activity:
             st.dataframe(
                 safe_json([item.model_dump() for item in result.activity]),
@@ -184,10 +228,14 @@ def render_result(result: ResearchResult) -> None:
             )
         else:
             st.info("No tool activity.")
-        st.dataframe(safe_json(source_rows(result.sources)), hide_index=True, width="stretch")
+        if result.sources:
+            st.dataframe(safe_json(source_rows(result.sources)), hide_index=True, width="stretch")
+        render_records(result.evidence)
+    if state_dir is not None:
+        report_issue(result, state_dir)
 
 
-def research_chat(state_dir: Path) -> None:
+def research_view(state_dir: Path) -> None:
     missing = missing_model_settings()
     if missing:
         st.info("Chat unavailable: missing " + ", ".join(missing) + ".")
@@ -196,7 +244,7 @@ def research_chat(state_dir: Path) -> None:
         with st.chat_message("user"):
             st.write(redact(result.question))
         with st.chat_message("assistant"):
-            render_result(result)
+            render_result(result, state_dir)
     question = st.chat_input("Ask a research question", disabled=bool(missing))
     if question:
         with st.chat_message("user"):
@@ -207,13 +255,12 @@ def research_chat(state_dir: Path) -> None:
                     result = ask_research(question, state_dir)
                     status.update(label="Research complete", state="complete", expanded=False)
                 history.append(result)
-                render_result(result)
+                render_result(result, state_dir)
             except Exception as error:
                 st.error(error_message(error))
 
 
-def source_inspection(state_dir: Path) -> None:
-    st.subheader("Source coverage")
+def sources_view(state_dir: Path) -> None:
     try:
         registry = registry_for(state_dir)
         statuses = registry.statuses()
@@ -221,220 +268,96 @@ def source_inspection(state_dir: Path) -> None:
         st.error(error_message(error))
         return
     st.dataframe(safe_json(source_rows(statuses)), hide_index=True, width="stretch")
-    if not statuses:
-        st.info("No sources registered.")
-        return
-    with st.form("source_search"):
-        source = st.selectbox("Source", [item.source for item in statuses])
-        query = st.text_input("Search evidence")
-        submitted = st.form_submit_button("Search source")
-    if submitted:
-        if not query.strip():
-            st.error("Enter a source search query.")
-        else:
-            try:
-                with st.spinner("Searching source…"):
-                    st.session_state["source_evidence"] = registry.search(source, query, limit=5)
-            except Exception as error:
+    if statuses:
+        with st.form("source_search"):
+            left, right = st.columns([1, 3])
+            source = left.selectbox("Source", [item.source for item in statuses])
+            query = right.text_input("Search evidence")
+            submitted = st.form_submit_button("Search", type="primary")
+        if submitted:
+            if not query.strip():
                 st.session_state.pop("source_evidence", None)
-                st.error(error_message(error))
-    if "source_evidence" in st.session_state:
-        render_evidence(st.session_state["source_evidence"])
-
-
-def document_ingestion(state_dir: Path) -> None:
-    st.subheader("Index research PDFs")
-    st.caption("PDF · 20 MiB maximum")
-    uploaded = st.file_uploader("Research PDF", type=["pdf"])
-    if st.button("Ingest and index PDF", disabled=uploaded is None):
+                st.error("Enter a search query.")
+            else:
+                try:
+                    with st.spinner("Searching…"):
+                        st.session_state["source_evidence"] = registry.search(
+                            source, query, limit=5
+                        )
+                except Exception as error:
+                    st.session_state.pop("source_evidence", None)
+                    st.error(error_message(error))
+        if "source_evidence" in st.session_state:
+            evidence = st.session_state["source_evidence"]
+            render_evidence(evidence)
+            if evidence:
+                with st.expander("Records"):
+                    render_records(evidence)
+    st.subheader("Research PDFs")
+    uploaded = st.file_uploader("PDF", type=["pdf"], max_upload_size=20)
+    if st.button("Add PDF", disabled=uploaded is None):
         try:
             if uploaded is None:
-                raise ResearchError("Select a PDF before indexing.")
+                raise ResearchError("Select a PDF.")
             path = save_pdf(state_dir, uploaded.name, uploaded.getvalue())
-            with st.spinner("Extracting and indexing PDF…"):
+            with st.spinner("Indexing…"):
                 receipt = registry_for(state_dir).documents.ingest(path)
-            st.session_state["ingestion_receipt"] = receipt
-            st.success("PDF indexed.")
+            st.session_state["ingestion_receipt"] = {
+                "file": uploaded.name,
+                "pages": receipt.get("pages", 0),
+                "chunks": receipt.get("chunks", 0),
+            }
         except Exception as error:
             st.session_state.pop("ingestion_receipt", None)
             st.error(error_message(error))
-    if "ingestion_receipt" in st.session_state:
-        st.json(safe_json(st.session_state["ingestion_receipt"]))
+    receipt = st.session_state.get("ingestion_receipt")
+    if receipt:
+        message = (
+            f"{receipt['file']} indexed · {receipt['pages']} pages · {receipt['chunks']} chunks"
+        )
+        if receipt["chunks"]:
+            st.success(redact(message))
+        else:
+            st.warning(redact(f"{receipt['file']}: no text found"))
 
 
-def evaluation_viewer(state_dir: Path) -> None:
-    st.subheader("Local evaluations")
+def evaluation_rows(report: dict) -> list[dict]:
+    rows = []
+    for item in [*report.get("controls", []), *report.get("live_cases", [])]:
+        if item.get("passed"):
+            continue
+        failed = [name for name, ok in item.get("metrics", {}).items() if not ok]
+        rows.append(
+            {
+                "Case": item.get("id", ""),
+                "Score": f"{item.get('score', 0):.2f} / {item.get('minimum_score', 0):.2f}",
+                "Failed checks": ", ".join(failed) or item.get("error_type", ""),
+            }
+        )
+    return rows
+
+
+def evaluation_view(state_dir: Path) -> None:
     missing = missing_model_settings()
     if missing:
         st.session_state["live_evaluation"] = False
-    live = st.checkbox("Run live-model evaluation", disabled=bool(missing), key="live_evaluation")
+    live = st.checkbox("Include live-model cases", disabled=bool(missing), key="live_evaluation")
     if st.button("Run evaluation"):
         try:
             if live and missing_model_settings():
-                raise ResearchError(
-                    "Live evaluation requires complete server-side LLM configuration."
-                )
+                raise ResearchError("Live evaluation requires the model settings.")
             with st.spinner("Running evaluation…"):
-                report = run_evaluation(state_dir, live=live)
-            st.session_state["evaluation_report"] = {
-                "requested_mode": "live" if live else "control",
-                "report": report,
-            }
+                st.session_state["evaluation_report"] = run_evaluation(state_dir, live=live)
         except Exception as error:
             st.session_state.pop("evaluation_report", None)
             st.error(error_message(error))
-    if "evaluation_report" in st.session_state:
-        st.json(safe_json(st.session_state["evaluation_report"]))
-    else:
-        st.info("No evaluation results.")
-
-
-def improvement_for(state_dir: Path):
-    from workshop_lab.research.improvement import ImprovementStore
-
-    return ImprovementStore(state_dir)
-
-
-def parse_curated_terms(value: str) -> list[str]:
-    return list(dict.fromkeys(term.strip() for term in re.split(r"[,\n]", value) if term.strip()))
-
-
-def improvement_action(label: str, action) -> None:
-    try:
-        with st.spinner(f"{label}…"):
-            receipt = action()
-        st.session_state["improvement_receipt"] = receipt
-        st.success(label)
-    except Exception as error:
-        st.session_state.pop("improvement_receipt", None)
-        st.error(
-            error_message(ResearchError(str(error)) if isinstance(error, ValueError) else error)
-        )
-
-
-def improvement_viewer(state_dir: Path) -> None:
-    st.subheader("Improvement")
-    try:
-        store = improvement_for(state_dir)
-        status = store.status()
-    except Exception as error:
-        st.error(error_message(error))
-        return
-    history = st.session_state.get("research_history", [])
-    latest_trace = history[-1].trace_id if history else ""
-    with st.expander("Record feedback", expanded=True):
-        existing_ids = [run["trace_id"] for run in status.get("runs", [])]
-        if existing_ids:
-            selected = st.selectbox(
-                "Existing successful run",
-                ["Latest chat run / enter trace ID", *existing_ids],
-            )
-            if selected in existing_ids:
-                latest_trace = selected
-        with st.form("research_feedback"):
-            trace_id = st.text_input("Run trace ID", value=latest_trace)
-            rating = st.slider("Rating", min_value=1, max_value=5, value=3)
-            category = st.selectbox(
-                "Feedback category",
-                ["wrong_source", "missing_citation", "stale_data", "calculation_error", "other"],
-            )
-            expected = st.text_area("Expected behavior")
-            notes = st.text_area("Feedback notes")
-            feedback_submitted = st.form_submit_button("Save feedback")
-        if feedback_submitted:
-            improvement_action(
-                "Feedback saved",
-                lambda: store.feedback(trace_id, rating, category, expected, notes),
-            )
-    with st.expander("Curate regression expectations"):
-        with st.form("curate_research_case"):
-            feedback_id = st.text_input("Feedback ID for curation")
-            expected_ids = st.text_area("Expected evidence IDs (comma-separated or one per line)")
-            required = st.text_area("Required terms (comma-separated or one per line)")
-            forbidden = st.text_area("Forbidden terms (comma-separated or one per line)")
-            split = st.selectbox("Case split", ["evaluation", "tuning"])
-            curate_submitted = st.form_submit_button("Save curated case")
-        if curate_submitted:
-            improvement_action(
-                "Curated case saved",
-                lambda: store.curate(
-                    feedback_id,
-                    parse_curated_terms(expected_ids),
-                    parse_curated_terms(required),
-                    parse_curated_terms(forbidden),
-                    split=split,
-                ),
-            )
-    with st.expander("Prepare candidate"):
-        with st.form("research_candidate"):
-            name = st.text_input("Candidate name")
-            guidance = st.text_area("Candidate guidance")
-            retrieval_limit = st.number_input("Retrieval limit", min_value=1, max_value=10, value=5)
-            tool_description = st.text_area(
-                "Search tool description", value="Search the configured read-only research sources."
-            )
-            candidate_submitted = st.form_submit_button("Save candidate")
-        if candidate_submitted:
-            improvement_action(
-                "Candidate saved",
-                lambda: store.candidate(name, guidance, int(retrieval_limit), tool_description),
-            )
-    with st.expander("Compare and review"):
-        missing = missing_model_settings()
-        if missing:
-            st.info("Comparison unavailable: missing " + ", ".join(missing) + ".")
-        candidate_id = st.text_input("Candidate ID to compare")
-        if st.button("Compare candidate", disabled=bool(missing)):
-            improvement_action(
-                "Comparison complete",
-                lambda: asyncio.run(store.compare(candidate_id)),
-            )
-    with st.expander("Promote or roll back"):
-        with st.form("promote_research_candidate"):
-            promote_candidate = st.text_input("Candidate ID to promote")
-            comparison_id = st.text_input("Comparison ID authorizing promotion")
-            actor = st.text_input("Named human promoting candidate")
-            approve = st.checkbox("I explicitly approve this candidate promotion")
-            promote_submitted = st.form_submit_button("Promote candidate")
-        if promote_submitted:
-            if not actor.strip() or not approve:
-                st.error("Provide a named human and explicit promotion approval.")
-            else:
-                improvement_action(
-                    "Candidate promoted",
-                    lambda: store.promote(promote_candidate, comparison_id, actor.strip(), approve),
-                )
-        with st.form("rollback_research_version"):
-            version = st.text_input("Version ID to restore")
-            rollback_actor = st.text_input("Named human rolling back")
-            rollback_approve = st.checkbox("I explicitly approve this configuration rollback")
-            rollback_submitted = st.form_submit_button("Roll back configuration")
-        if rollback_submitted:
-            if not rollback_actor.strip() or not rollback_approve:
-                st.error("Provide a named human and explicit rollback approval.")
-            else:
-                improvement_action(
-                    "Configuration rolled back",
-                    lambda: store.rollback(version, rollback_actor.strip(), rollback_approve),
-                )
-    if "improvement_receipt" in st.session_state:
-        st.subheader("Latest improvement action")
-        st.json(safe_json(st.session_state["improvement_receipt"]))
-    with st.expander("Runs, active configuration and improvement history"):
-        try:
-            st.json(safe_json(store.status()))
-            if st.button("Prepare history export"):
-                st.session_state["improvement_export"] = safe_json(store.export())
-            if "improvement_export" in st.session_state:
-                st.download_button(
-                    "Download improvement history",
-                    data=json.dumps(st.session_state["improvement_export"], indent=2),
-                    file_name="research-improvement.json",
-                    mime="application/json",
-                )
-        except Exception as error:
-            st.session_state.pop("improvement_export", None)
-            st.error(error_message(error))
+    report = st.session_state.get("evaluation_report")
+    if report:
+        summary = f"{report.get('passed', 0)}/{report.get('total', 0)} cases passed"
+        (st.success if report.get("all_passed") else st.error)(summary)
+        rows = evaluation_rows(report)
+        if rows:
+            st.dataframe(safe_json(rows), hide_index=True, width="stretch")
 
 
 def main() -> None:
@@ -448,8 +371,6 @@ def main() -> None:
             "ingestion_receipt",
             "evaluation_report",
             "tracing_configured",
-            "improvement_receipt",
-            "improvement_export",
         ):
             st.session_state.pop(key, None)
         st.session_state["research_state_directory"] = state_key
@@ -460,19 +381,13 @@ def main() -> None:
             st.session_state["tracing_configured"] = True
         except Exception as error:
             st.warning("Tracing unavailable. " + error_message(error))
-    chat, sources, documents, evaluations, improvement = st.tabs(
-        ["Research chat", "Sources & freshness", "PDF library", "Evaluations", "Improvement"]
-    )
-    with chat:
-        research_chat(state_dir)
+    research, sources = st.tabs(["Research", "Sources"])
+    with research:
+        research_view(state_dir)
     with sources:
-        source_inspection(state_dir)
-    with documents:
-        document_ingestion(state_dir)
-    with evaluations:
-        evaluation_viewer(state_dir)
-    with improvement:
-        improvement_viewer(state_dir)
+        sources_view(state_dir)
+    with st.expander("Workshop tools"):
+        evaluation_view(state_dir)
 
 
 if __name__ == "__main__":

@@ -7,7 +7,7 @@ import streamlit as st
 from dotenv import load_dotenv
 
 from workshop_lab.finance.calc import ALL, METRICS, Calculator, resolve_cells
-from workshop_lab.finance.evaluation import evaluate, run_analysis
+from workshop_lab.finance.evaluation import run_analysis
 from workshop_lab.finance.models import Analysis, Dataset, FinanceError
 from workshop_lab.finance.sources import ExcelSource, FoundryIQContext, PowerBISource, samples_dir
 
@@ -38,9 +38,9 @@ def _dataset() -> Dataset | None:
         "Source", ["Excel", "Power BI"], default="Excel", key="finance_source"
     )
     if source == "Power BI":
-        model = os.getenv("POWERBI_SEMANTIC_MODEL_ID", "").strip()
-        st.caption(f"Semantic model {model}" if model else "Set POWERBI_SEMANTIC_MODEL_ID.")
-        if st.button("Load", key="finance_load_pbi"):
+        configured = bool(os.getenv("POWERBI_SEMANTIC_MODEL_ID", "").strip())
+        st.caption("Power BI · configured" if configured else "Power BI · not configured")
+        if st.button("Load", key="finance_load_pbi", disabled=not configured):
             with st.spinner("Loading"):
                 try:
                     st.session_state["finance_pbi"] = PowerBISource().load()
@@ -120,21 +120,36 @@ def show_issues(analysis: Analysis) -> None:
                 st.text(issue.detail)
 
 
+def finding_references(figure_ids: list[str], analysis: Analysis) -> str:
+    figures = analysis.figure_map()
+    cited = [figures[i] for i in figure_ids if i in figures]
+    if not cited:
+        return ""
+    names = [METRICS.get(f.metric, f.metric) for f in cited]
+    scopes = {(f.segment, f.period) for f in cited}
+    if len(scopes) == 1 and len(set(names)) == len(names):
+        segment, period = scopes.pop()
+        return f"{segment} {period}: " + " · ".join(names)
+    return " · ".join(f.label for f in cited)
+
+
+def dataset_signature(dataset: Dataset) -> str:
+    return f"{dataset.provider}|{dataset.name}|{dataset.sha256}|{len(dataset.facts)}"
+
+
 def show_analysis(analysis: Analysis) -> None:
-    st.caption(
-        f"{analysis.dataset} · {len(analysis.figures)} figures · "
-        f"{len(analysis.facts)} source values · {analysis.id}"
-    )
-    show_issues(analysis)
     narrative = analysis.narrative
+    reviewer = "Foundry agent" if narrative and narrative.reviewer == "foundry-agent" else "Rules"
+    st.caption(f"{analysis.dataset} · Narrative: {reviewer}")
+    show_issues(analysis)
     if narrative is not None:
         st.subheader("Findings")
         if narrative.summary:
             st.write(narrative.summary)
         for finding in narrative.findings:
-            st.markdown(f"- {finding.statement}")
-        if narrative.reviewer == "foundry-agent":
-            st.caption(f"Foundry agent {narrative.agent}")
+            references = finding_references(finding.figure_ids, analysis)
+            suffix = f"  \n  :gray[{references}]" if references else ""
+            st.markdown(f"- {finding.statement}{suffix}")
     st.subheader("Figures")
     order = {
         segment: index
@@ -143,71 +158,80 @@ def show_analysis(analysis: Analysis) -> None:
     order[ALL] = len(order) + 1
     figures = sorted(analysis.figures, key=lambda f: (order[f.segment], f.period))
     st.dataframe(
-        [
-            {
-                "Figure": f.label,
-                "Value": f.display,
-                "Formula": readable(f.formula, analysis),
-                "Source": ", ".join(resolve_cells(analysis, f.id)),
-            }
-            for f in figures
-        ],
+        [{"Figure": f.label, "Value": f.display} for f in figures],
         hide_index=True,
         width="stretch",
     )
-    if figures:
-        selected = st.selectbox(
-            "Trace a figure",
-            [f.id for f in figures],
-            format_func=lambda i: analysis.figure_map()[i].label,
-            key="finance_trace",
-        )
-        figure = analysis.figure_map()[selected]
-        st.markdown(f"**{figure.label}** · {figure.display}")
-        st.code(readable(figure.formula, analysis), language=None)
-        facts = analysis.fact_map()
-        cells = resolve_cells(analysis, figure.id)
+    with st.expander("Calculation details"):
         st.dataframe(
             [
                 {
-                    "Source": fact.citation,
-                    "Scenario": fact.scenario,
-                    "Period": fact.period,
-                    "Segment": fact.segment,
-                    "Account": fact.account,
-                    "Amount": f"{fact.amount:,}",
-                    "Currency": fact.currency,
+                    "Figure": f.label,
+                    "Formula": readable(f.formula, analysis),
+                    "Source": ", ".join(resolve_cells(analysis, f.id)),
                 }
-                for fact in facts.values()
-                if fact.citation in cells
+                for f in figures
             ],
             hide_index=True,
             width="stretch",
         )
-    st.download_button(
-        "Download JSON",
-        json.dumps(analysis.model_dump(mode="json"), indent=2),
-        file_name=f"{analysis.id}.json",
-        mime="application/json",
-    )
+        if figures:
+            selected = st.selectbox(
+                "Trace a figure",
+                [f.id for f in figures],
+                format_func=lambda i: analysis.figure_map()[i].label,
+                key="finance_trace",
+            )
+            figure = analysis.figure_map()[selected]
+            st.markdown(f"**{figure.label}** · {figure.display}")
+            st.code(readable(figure.formula, analysis), language=None)
+            facts = analysis.fact_map()
+            cells = resolve_cells(analysis, figure.id)
+            st.dataframe(
+                [
+                    {
+                        "Source": fact.citation,
+                        "Scenario": fact.scenario,
+                        "Period": fact.period,
+                        "Segment": fact.segment,
+                        "Account": fact.account,
+                        "Amount": f"{fact.amount:,}",
+                        "Currency": fact.currency,
+                    }
+                    for fact in facts.values()
+                    if fact.citation in cells
+                ],
+                hide_index=True,
+                width="stretch",
+            )
+        st.caption(f"{len(analysis.facts)} source values · {analysis.id}")
+    with st.expander("Export"):
+        st.download_button(
+            "Download JSON",
+            json.dumps(analysis.model_dump(mode="json"), indent=2),
+            file_name=f"{analysis.id}.json",
+            mime="application/json",
+        )
 
 
 def analyze_view() -> None:
     dataset = _dataset()
     if dataset is None:
+        st.session_state.pop("finance_analysis_result", None)
         return
-    st.caption(
-        f"{dataset.provider} · {dataset.name} · {len(dataset.facts)} values"
-        + (f" · sha256 {dataset.sha256[:12]}" if dataset.sha256 else "")
-    )
-    left, right = st.columns(2)
-    kind = left.selectbox(
+    st.caption(f"{dataset.provider} · {dataset.name} · {len(dataset.facts)} values")
+    kind = st.selectbox(
         "Analysis", list(ANALYSES), format_func=ANALYSES.get, key="finance_analysis"
     )
-    reviewer = right.selectbox(
-        "Narrative", list(REVIEW_LABELS), format_func=REVIEW_LABELS.get, key="finance_reviewer"
-    )
     parameters = _parameters(dataset, kind)
+    with st.expander("Processing options"):
+        reviewer = st.selectbox(
+            "Narrative", list(REVIEW_LABELS), format_func=REVIEW_LABELS.get, key="finance_reviewer"
+        )
+    signature = (dataset_signature(dataset), kind, sorted(parameters.items()), reviewer)
+    if st.session_state.get("finance_signature") != signature:
+        st.session_state.pop("finance_analysis_result", None)
+        st.session_state["finance_signature"] = signature
     if st.button("Calculate", type="primary", disabled=not parameters):
         with st.spinner("Calculating"):
             try:
@@ -232,10 +256,14 @@ def analyze_view() -> None:
 
 def context_view() -> None:
     configured = bool(os.getenv("KB_MCP_ENDPOINT", "").strip())
+    st.caption("Knowledge base · configured" if configured else "Knowledge base · not configured")
     query = st.text_input("Question", key="finance_context_query")
-    if not configured:
-        st.caption("Set KB_MCP_ENDPOINT to search a Foundry IQ knowledge base.")
-    if st.button("Search", disabled=not configured or not query.strip(), key="finance_search"):
+    if st.button(
+        "Search",
+        type="primary",
+        disabled=not configured or not query.strip(),
+        key="finance_search",
+    ):
         with st.spinner("Searching"):
             try:
                 st.session_state["finance_passages"] = FoundryIQContext().retrieve(query)
@@ -251,55 +279,15 @@ def context_view() -> None:
             st.text(passage.text)
 
 
-def evaluation_view() -> None:
-    if st.button("Run evaluations", key="finance_evaluate"):
-        with st.spinner("Running"):
-            try:
-                st.session_state["finance_evaluation"] = evaluate()
-            except Exception as error:
-                st.session_state.pop("finance_evaluation", None)
-                st.error(error_message(error))
-    result = st.session_state.get("finance_evaluation")
-    if result is None:
-        st.caption("Runs the sample cases against the sample workbooks.")
-        return
-    summary = f"{result['cases_passed']}/{result['cases']} cases · "
-    summary += f"{result['checks_passed']}/{result['checks']} checks"
-    (st.success if result["passed"] else st.error)(summary)
-    st.dataframe(
-        [
-            {
-                "Case": case["id"],
-                "Passed": case["passed"],
-                "Checks": f"{sum(c['passed'] for c in case['checks'])}/{len(case['checks'])}",
-                "Error": case.get("error", ""),
-            }
-            for case in result["results"]
-        ],
-        hide_index=True,
-        width="stretch",
-    )
-    failed = [
-        {"Case": case["id"], **check}
-        for case in result["results"]
-        for check in case["checks"]
-        if not check["passed"]
-    ]
-    if failed:
-        st.dataframe(failed, hide_index=True, width="stretch")
-
-
 def main() -> None:
     load_dotenv()
     st.set_page_config(page_title="Finance analysis", layout="wide")
     st.title("Finance analysis")
-    analyze, context, evaluations = st.tabs(["Analyze", "Knowledge base", "Evaluations"])
+    analyze, context = st.tabs(["Analyze", "Knowledge base"])
     with analyze:
         analyze_view()
     with context:
         context_view()
-    with evaluations:
-        evaluation_view()
 
 
 if __name__ == "__main__":

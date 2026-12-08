@@ -7,7 +7,7 @@ through configuration. It needs an Azure subscription.
 |---|---|---|
 | Extraction | `CONTRACTS_EXTRACTOR=document-intelligence` | Azure AI Document Intelligence, `prebuilt-layout` model |
 | Extraction | `CONTRACTS_EXTRACTOR=content-understanding` | Azure Content Understanding in Foundry Tools, `prebuilt-layout` analyzer |
-| Review | `--reviewer foundry` or **Review: Foundry agent** | A Microsoft Foundry prompt agent named `contract-comparison` |
+| Review | `--reviewer foundry` or **Processing options** > **Review: Foundry agent** | A Microsoft Foundry prompt agent named `contract-comparison` |
 
 Use only the fictional samples or documents you are allowed to send to your
 Azure resources. Azure analysis and model calls may incur charges.
@@ -72,7 +72,7 @@ numbers.
 a custom analyzer you created. An HTTP 404 usually means the analyzer ID or
 region is wrong.
 
-In the app, choose the extractor in **Extraction**. Uploads can then include
+In the app, choose the extractor in **Processing options** > **Extraction**. Uploads can then include
 Word documents and images, which local extraction does not read.
 
 ## 3. Create the Foundry prompt agent
