@@ -68,6 +68,10 @@ def _default_extractor() -> str:
     return configured if configured in EXTRACTOR_LABELS else "local"
 
 
+def _default_reviewer() -> str:
+    return "foundry" if os.getenv("FOUNDRY_PROJECT_ENDPOINT", "").strip() else "rules"
+
+
 def _inputs(extractor: str) -> tuple[tuple[bytes, str] | None, tuple[bytes, str] | None]:
     source = st.segmented_control(
         "Documents", ["Samples", "Upload"], default="Samples", key="contracts_source"
@@ -124,6 +128,8 @@ def show_report(report: ComparisonReport, extractor: str, reviewer: str) -> None
         f"Extraction: {EXTRACTOR_LABELS.get(extractor, extractor)} · "
         f"Review: {REVIEW_LABELS.get(reviewer, reviewer)}"
     )
+    if report.summary:
+        st.write(report.summary)
     columns = st.columns(len(STATUSES))
     for column, status in zip(columns, STATUSES, strict=True):
         column.metric(STATUS_LABELS[status], counts[status])
@@ -183,7 +189,11 @@ def compare_view() -> None:
             key="contracts_extractor",
         )
         reviewer = right.selectbox(
-            "Review", list(REVIEW_LABELS), format_func=REVIEW_LABELS.get, key="contracts_reviewer"
+            "Review",
+            list(REVIEW_LABELS),
+            index=list(REVIEW_LABELS).index(_default_reviewer()),
+            format_func=REVIEW_LABELS.get,
+            key="contracts_reviewer",
         )
     signature = input_signature(a, b, extractor, reviewer)
     if st.session_state.get("contracts_signature") != signature:

@@ -312,6 +312,7 @@ class UiTests(FinanceTestCase):
     def test_analyze_shows_findings_and_clears_stale_results(self) -> None:
         from streamlit.testing.v1 import AppTest
 
+        self.enterContext(mock.patch.dict(os.environ, {"FOUNDRY_PROJECT_ENDPOINT": ""}))
         app = AppTest.from_file(str(Path(finance_agent.__file__).with_name("ui.py")),
                                 default_timeout=60).run()  # fmt: skip
         self.assertFalse(app.exception)
@@ -329,6 +330,25 @@ class UiTests(FinanceTestCase):
         app.selectbox(key="finance_period").select("2026-Q1").run()
         next(b for b in app.button if b.label == "Calculate").click().run()
         self.assertTrue(any("data issues" in w.value for w in app.warning))
+
+    def test_analyze_calls_agent_when_foundry_is_configured(self) -> None:
+        from streamlit.testing.v1 import AppTest
+
+        endpoint = {"FOUNDRY_PROJECT_ENDPOINT": "https://example.invalid/api/projects/p"}
+        self.enterContext(mock.patch.dict(os.environ, endpoint))
+
+        def fake_review(analysis):
+            reviewed = finance_agent.review_with_rules(analysis)
+            narrative = reviewed.narrative.model_copy(update={"reviewer": "foundry-agent"})
+            return reviewed.model_copy(update={"narrative": narrative})
+
+        self.enterContext(mock.patch.object(finance_agent, "review_with_agent", fake_review))
+        app = AppTest.from_file(str(Path(finance_agent.__file__).with_name("ui.py")),
+                                default_timeout=60).run()  # fmt: skip
+        self.assertEqual(app.selectbox(key="finance_reviewer").value, "foundry")
+        next(b for b in app.button if b.label == "Calculate").click().run()
+        self.assertFalse(app.exception)
+        self.assertTrue(any("Narrative: Foundry agent" in c.value for c in app.caption))
 
 
 if __name__ == "__main__":

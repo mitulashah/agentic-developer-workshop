@@ -1,13 +1,13 @@
-# Lab 6, optional: Azure extraction and a Foundry prompt agent
+# Lab 6, optional: Azure extraction, agent evaluation and deployment
 
-This lab swaps the contract comparison app from Lab 5 onto Azure services
-through configuration. It needs an Azure subscription.
+This lab swaps the contract comparison app from Lab 5 onto Azure extraction
+through configuration, evaluates the `contract-comparison` agent and deploys
+the app. It needs an Azure subscription.
 
 | Swap | Setting | Service |
 |---|---|---|
 | Extraction | `CONTRACTS_EXTRACTOR=document-intelligence` | Azure AI Document Intelligence, `prebuilt-layout` model |
 | Extraction | `CONTRACTS_EXTRACTOR=content-understanding` | Azure Content Understanding in Foundry Tools, `prebuilt-layout` analyzer |
-| Review | `--reviewer foundry` or **Processing options** > **Review: Foundry agent** | A Microsoft Foundry prompt agent named `contract-comparison` |
 
 Use only the fictional samples or documents you are allowed to send to your
 Azure resources. Azure analysis and model calls may incur charges.
@@ -75,48 +75,30 @@ region is wrong.
 In the app, choose the extractor in **Processing options** > **Extraction**. Uploads can then include
 Word documents and images, which local extraction does not read.
 
-## 3. Create the Foundry prompt agent
+## 3. Evaluate the agent
 
-**Objective:** create a versioned prompt agent in your Foundry project.
-**Prerequisites:** a Microsoft Foundry project with a deployed chat model;
-`az login` with the **Azure AI User** role on the project.
-
-```powershell
-$env:FOUNDRY_PROJECT_ENDPOINT = 'https://your-resource.services.ai.azure.com/api/projects/your-project'
-$env:CONTRACTS_AGENT_MODEL = 'your-model-deployment'
-python -m workshop_lab contracts agent-create
-```
-
-**Expected:** `{"name": "contract-comparison", "version": "1"}`; running it
-again creates the next version. Inspect the new agent in the Foundry portal.
-`CONTRACTS_AGENT_NAME` changes the agent name.
-
-**Troubleshooting:** `Set CONTRACTS_AGENT_MODEL` means the deployment name is
-missing. A 403 means your identity lacks the project role. A model deployment
-that doesn't support structured outputs fails at creation or first call.
-
-## 4. Review with the agent
-
-**Objective:** let the agent review terms the rules could not settle, and see
-how its output is checked.
-**Prerequisites:** step 3.
+**Objective:** measure the `contract-comparison` agent from Lab 5 against the
+evaluation cases and improve its instructions.
+**Prerequisites:** Lab 5 step 2.
 
 ```powershell
-python -m workshop_lab contracts compare fixtures\contracts\gas-supply-seller.md fixtures\contracts\gas-supply-buyer.md --reviewer foundry
 python -m workshop_lab contracts evaluate --reviewer foundry --out artifacts\contracts\evaluation-agent.json
+python -m workshop_lab contracts evaluate --extractor document-intelligence --reviewer foundry --out artifacts\contracts\evaluation-agent-di.json
 ```
 
-**Expected:** the report has `reviewer: "foundry-agent"` and the agent name.
-Terms the rules could not settle are sent to the agent; in the sample pair
-those are confidentiality and assignment. Agent findings show
-**Reviewed by Foundry agent** in the app, and each cites both documents.
+**Expected:** exit code 0 and 4 of 4 cases passing. Each case also checks that
+the agent returned a summary. Where the rules left a term for review, a case
+may accept more than one status from the agent.
 
-**Troubleshooting:** `Agent response failed validation` names the rule that
-failed; rerun to see whether it is consistent, then adjust the agent
-instructions with `agent-create`. `Agent call failed` usually means the agent
-name doesn't exist in the project.
+**Exercise:** change `INSTRUCTIONS` in `src\workshop_lab\contracts\agent.py`,
+run `python -m workshop_lab contracts agent-create` to publish a new version,
+and evaluate again. Keep the change only if no case regresses.
 
-## 5. Deploy to Azure
+**Troubleshooting:** `Agent response failed validation` names the check that
+failed. If it repeats across runs, tighten the instructions and create a new
+version. A failing `summary` check means the agent returned no summary.
+
+## 4. Deploy to Azure
 
 **Objective:** run the contract comparison app as a Container App with its own
 Document Intelligence and Content Understanding resources and the
@@ -139,8 +121,9 @@ azd env get-value CONTRACTS_UI_URL
 **Expected:** the hook prints the name and version of the `contract-comparison`
 agent. Later `azd deploy`
 runs create a new version. In the app at `CONTRACTS_UI_URL`,
+**Compare** reviews and summarizes with the deployed agent, and
 **Document Intelligence** and **Content Understanding** extract with the
-deployed resources and **Foundry agent** reviews with the deployed agent.
+deployed resources.
 
 **Exercise:** compare the sample pair with **Local** and then with
 **Document Intelligence** extraction. The statuses should match Lab 5.

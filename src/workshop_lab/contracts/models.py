@@ -75,6 +75,7 @@ class ComparisonReport(BaseModel):
     document_b: ExtractedDocument
     reviewer: Reviewer
     agent: str | None = None
+    summary: str = ""
     findings: list[Finding]
 
     _check_time = field_validator("created_at")(_aware)

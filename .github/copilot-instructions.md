@@ -24,8 +24,11 @@ comparison and finance analysis apps and unfinished participant exercises.
 - Optional contract comparison lives in `workshop_lab.contracts`
   (`python -m workshop_lab contracts <command>`), separate from research. Keep
   Azure extractors and the Foundry reviewer configuration-selected with no local
-  fallback; the agent may refine only wording-level findings and its output is
-  validated. Keep `python -m workshop_lab contracts evaluate` passing.
+  fallback; the agent may decide only wording-level findings, always writes a
+  summary of the differences, and its output is validated (summary numbers must
+  appear in its input). Prompt agents are introduced in Labs 5 and 7; the apps
+  call them by default when `FOUNDRY_PROJECT_ENDPOINT` is set. Keep
+  `python -m workshop_lab contracts evaluate` passing.
 - Optional finance analysis lives in `workshop_lab.finance`
   (`python -m workshop_lab finance <command>`). Figures are calculated in Python
   with source-cell or query-row provenance; Power BI, Foundry IQ and the Foundry
