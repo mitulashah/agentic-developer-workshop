@@ -60,7 +60,8 @@ answer with evidence IDs, source status and tool activity.
 ## Optional: connect a live source
 
 Every source runs on sample data by default. When you're ready to connect
-Snowflake, RightAngle, weather or financials, follow
+Snowflake, RightAngle, weather, financials or ERCOT (mock API first, then the
+ERCOT Public API and optional ercot.com search), follow
 [Lab 1, step 5](lab-1.md#5-graduate-to-live-sources).
 
 ## Optional: Azure deployment
