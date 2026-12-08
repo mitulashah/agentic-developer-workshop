@@ -1,122 +1,97 @@
-# Local position-exception UI
+# Local UI: inspect research before trusting an answer
 
-Streamlit runs locally and uses the same Python/SQLite controls as the CLI.
-The LLM endpoint is still real. The operational feeds and nomination gateway
-are mocked. This is functional wiring of the existing UI, not a visual redesign.
+## 1. Launch the research interface
 
-## Start it
-
-From the repository root:
+**Objective:** browse sources and evidence locally.
+**Prerequisites:** [setup](setup.md), installed UI extra; model settings only for
+Ask. Use public/synthetic inputs.
 
 ```powershell
-python -m pip install -c requirements.lock -e ".[dev,ui]"
+python -m workshop_lab research status
+python -m workshop_lab research ui --state-dir artifacts\research
+```
+
+**Expected:** Streamlit launches at `http://127.0.0.1:8501` by default and prints
+its URL. `research ui --port 8502` selects another local port. Open that URL;
+do not expose the unauthenticated lab UI publicly.
+**Exercise:** inspect **Sources & freshness** before using **Research chat**.
+The page title is **Trading Analytics & Research**. The other tabs are
+**PDF library**, **Evaluations** and **Improvement**.
+**Troubleshooting:** missing Streamlit requires `python -m pip install -e '.[ui]'`.
+If the port is occupied, stop only your own process or follow launcher guidance.
+Starting a browser server does not prove source access or model readiness.
+
+## 2. Search, ingest and ask
+
+**Objective:** verify the same backend evidence used by the CLI.
+**Prerequisites:** running UI, a public text PDF if ingesting, model configured
+only for answer generation.
+
+```powershell
+python -m workshop_lab research ingest artifacts\research\public-report.pdf
+python -m workshop_lab research search research "gas" --limit 3
+python -m workshop_lab research ask "Compare gas evidence with weather and ERCOT; cite sources and limitations."
+```
+
+**Expected:** the UI and CLI share research state/source contracts. Source
+inspection remains useful without model credentials; Ask must not silently use an
+offline answer. **Exercise:** select **Source**, enter **Search evidence** and
+press **Search source**. In **PDF library**, use **Research PDF** and **Ingest and
+index PDF**. In **Research chat**, enter **Ask a research question**, then
+inspect **Citations and evidence** and **Run and tool activity**. Check
+provider/mode, observation/retrieval times, age/future-clock warnings, trace ID and
+limitations against original pages. **Run evaluation** defaults to controls;
+**Run live-model evaluation** is explicit.
+The source table shows provider, mode and availability; unavailable sources
+include concise errors, not verbose backend details for available sources.
+**Troubleshooting:** missing model settings disable chat/live evaluation only;
+the chat reports **Chat unavailable: missing LLM_ENDPOINT, LLM_MODEL, LLM_API_KEY.**
+when all three are absent. Source search, PDF ingestion and control evaluation
+remain available. No control grants
+operational-system write permission. Empty PDF text may mean image-only content;
+there is no OCR. Unsupported or unavailable source results must remain visible.
+
+## 3. Review continuous improvement
+
+**Objective:** keep feedback and promotion tied to explicit evidence and a human
+decision. **Prerequisites:** a persisted research run; model credentials only for
+real comparison. Follow the full [Day 3 loop](day-3.md#5-close-the-continuous-improvement-loop).
+
+```powershell
+python -m workshop_lab research improvement-status
+python -m workshop_lab research improvement-export --out artifacts\research\improvement-export.json
+```
+
+**Expected:** the **Improvement** view works with the same stored runs, feedback,
+curated evaluation/tuning cases, candidate/comparison IDs and version history as
+the CLI. **Exercise:** inspect a trace before recording feedback; review frozen
+evidence and genuine comparison results before an explicit human promotion.
+Use **Record feedback** / **Save feedback**, **Curate regression expectations** /
+**Save curated case**, **Prepare candidate** / **Save candidate**, then **Compare
+and review** / **Compare candidate**. In **Promote or roll back**, the named actor
+and explicit approval checkbox are required for **Promote candidate** or **Roll
+back configuration**. Inspect **Runs, active configuration and improvement
+history**, then **Prepare history export** / **Download improvement history**.
+**Troubleshooting:** feedback is not automatic truth, tuning is not held-out
+evaluation, and citation/term checks are not factual/calculation certification.
+Missing model settings disable **Compare candidate** only here; a stored
+previously qualifying genuine comparison may still be reviewed for promotion.
+Missing/failed comparison never qualifies a candidate. Typed actor attribution is
+not authentication. No UI action
+grants trading permission or edits source code autonomously.
+
+## 4. Keep legacy views separate
+
+**Objective:** avoid mistaking the compatibility UI for research.
+**Prerequisites:** understanding that the earlier application is preserved.
+
+```powershell
 python -m workshop_lab ui
 ```
 
-Open **http://127.0.0.1:8501**. Configure `LLM_ENDPOINT`, `LLM_MODEL` and
-`LLM_API_KEY` in local `.env` before requesting the agent. Settings stay
-server-side; never display/paste the API key in a widget. Missing configuration
-disables **agent actions only**, not position inspection, human decisions on
-existing proposals or submission recovery. It must be explicit, not replaced by
-a fake agent response. Deterministic inspection does not establish model
-connectivity.
-
-The server binds to loopback only. For an isolated demo:
-
-```powershell
-python -m workshop_lab ui --port 8502 --state-dir artifacts\position-ui-demo
-```
-
-Stop with Ctrl+C. Restart after changing endpoint configuration or Python code.
-Restarting does **not** reset the nomination clock.
-
-## Inspect the position, not just the answer
-
-Select `scheduler` or `trader` and open `POS-GAS-1001` in **Positions**. The three
-views are **Positions**, **Human approval** and **Submissions**. Inspect:
-
-- **Positions:** book/desk, gas day, current simulated clock, deadline, physical
-  long/short and clear actionable/blocked status.
-- **Evidence:** versioned executed trades, supply, prior/revised demand,
-  nominations, route limits/restrictions, storage, confirmation and indicative
-  cost assumptions, including freshness or missing records.
-- **Alternatives:** feasibility and comparison costs, with indicative sell-excess
-  and out-of-scope leave-imbalance clearly non-executable.
-- **Prepared action:** exact delivery/storage changes, selected `alternative_id`,
-  source versions and immutable fingerprint.
-- **Human approval:** **Approve submission**, **Reject**, **Modify proposal**.
-- **Submissions:** durable local mocked nomination receipts, not exception cases,
-  and **Recover submission** for authorized-pending or submitted work.
-
-Python determines quantities, causes and constraints. The LLM explains evidence
-and recommends; it cannot authorize or submit.
-
-Check that 82,000 available minus revised demand 67,000 is long 15,000 MMBtu.
-The recommended payload changes delivery **82,000 -> 67,000** and storage
-injection **0 -> 15,000**, together. Storage is 40,000/80,000, injection limit
-20,000, storage-route available 15,000 and delivery maximum 90,000.
-
-The invented fee/routing estimate is `15,000 × (0.08 + 0.04) = 1,800`, versus a
-potential `15,000 × 1.60 = 24,000` imbalance penalty. These aren't real rates or
-guaranteed savings. Lowering delivery alone doesn't dispose of purchased gas.
-Submission leaves physical storage inventory at **40,000** and commodity
-inventory exposure at **15,000**.
-
-## Make the named-human decision
-
-1. In **Positions**, click **Prepare action**; **Investigate position** requests
-   an explanation instead. Inspect actual model/tool output; a prepared proposal
-   changes no nomination.
-2. In **Human approval**, inspect the exact payload, fingerprint, evidence
-   versions, costs/constraints and time remaining in **Prepared action**.
-   Check **I reviewed both nomination legs, exposure, deadline and the exact payload.**
-3. Click **Approve submission** as `trader` or `scheduler`. Application code binds
-   authorization to that fingerprint, revalidates latest records/clock/capacity/
-   storage/deadline, then submits atomically to the local mock in that action.
-4. Open **Submissions** to inspect the durable receipt and both nomination changes.
-   Refresh/recovery must return the same receipt, not submit again.
-
-The requesting scheduler can also approve. There is no separate reviewer persona,
-owner-only recording step or compulsory four-eyes policy. Persona selection isn't
-authentication: anyone using this local UI can select a persona.
-
-`analyst` can inspect/request Gulf gas but cannot approve. `other_desk` sees only
-North gas; `guest` sees none. Don't implement these controls only by hiding
-buttons—backend authorization must still deny forbidden operations.
-
-Enter a **Rejection reason**, then use **Reject** to record a decision without
-submitting. Set **Delivery quantity (MMBtu)**, then use **Modify proposal** to
-derive a new unapproved proposal and supersede the old one.
-For delivery 68,000, Python derives storage 14,000 and shows the 1,000 MMBtu
-residual against revised plant demand, allowed only within policy. Inspect and
-approve the **new** fingerprint; prior consent doesn't transfer.
-
-## Show blockers and recovery honestly
-
-Missing confirmation (`POS-GAS-1003`), constrained storage (`POS-GAS-1004`),
-stale/missing/contradictory evidence and a passed deadline prevent an executable
-proposal/submission. `POS-GAS-1002` is healthy; don't manufacture an exception.
-`POS-GAS-2001` is North gas, not a Gulf result.
-
-An uncertain response isn't proof of failure. Recover using the same draft ID
-and **Recover submission**. Authorized-pending work requires the same named
-actor who approved it; a submitted receipt is recoverable by its visible proposal
-owner or a desk authorizer. Normal approval already submits—recovery isn't a
-required second UI step. A completed receipt can be recovered after deadline/
-source changes without a new write.
-
-The [CLI fault walkthrough](setup.md#uncertain-response-and-same-id-recovery)
-uses `approve --fault lost_response` to commit and report uncertainty, then
-`execute` with the same draft ID to recover. No artificial pending-state setup
-is needed.
-
-Default state is `artifacts\position.sqlite` in version 0.4.0; old
-`supply-trading.sqlite` and `lab.sqlite` remain untouched. A fresh state directory
-starts January 14, 2027, 08:45 America/Chicago for the January 15 gas day and
-09:30 CT nomination deadline. Its clock persists and advances with wall time;
-use a new isolated directory for another 45-minute demo.
-
-Keep approval/submission state in Python/SQLite, not widget state. UI and CLI
-must agree after refresh/restart. No real Endur, pipeline, Teams, trade, money or
-physical inventory movement is connected. Don't expose the server or use
-production transactions as workshop data.
+**Expected:** the separate legacy Positions/Human approval/Submissions interface,
+not the research UI. Do not use it as a required step in this lab.
+**Exercise:** identify why its explicit human-authorized mocked nomination flow
+is unrelated to read-only research answers.
+**Troubleshooting:** preserve legacy controls, state and model configuration;
+never point research at legacy SQLite files. No visual-polishing work is required.

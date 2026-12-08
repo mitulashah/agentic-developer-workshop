@@ -1,0 +1,67 @@
+from datetime import datetime, timezone
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+SourceName = Literal["research", "snowflake", "rightangle", "weather", "financials", "ercot"]
+
+
+class Evidence(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    source: SourceName
+    provider: str
+    mode: Literal["live", "simulated"]
+    observed_at: datetime
+    retrieved_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    citation: str
+    text: str
+    units: str = "not applicable"
+    record: dict[str, str] = Field(default_factory=dict)
+
+    @field_validator("observed_at", "retrieved_at")
+    @classmethod
+    def timezone_required(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("Evidence timestamps must include a timezone.")
+        return value
+
+
+class SourceStatus(BaseModel):
+    source: SourceName
+    provider: str
+    mode: Literal["live", "simulated"]
+    available: bool
+    detail: str
+
+
+class ToolActivity(BaseModel):
+    tool: str
+    source: SourceName
+    evidence_ids: list[str]
+    elapsed_ms: float
+    error: str | None = None
+
+
+class ResearchAnswer(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    summary: str
+    evidence_ids: list[str]
+    limitations: list[str]
+
+
+class ResearchResult(BaseModel):
+    question: str
+    answer: ResearchAnswer
+    evidence: list[Evidence]
+    sources: list[SourceStatus]
+    activity: list[ToolActivity]
+    trace_id: str
+    model_verified: bool
+    configuration_version: str = "baseline"
+
+
+class ResearchError(RuntimeError):
+    """An explicit configuration, source, inference or grounding failure."""

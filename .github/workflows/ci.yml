@@ -24,10 +24,12 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python }}
-      - run: python -m pip install -c requirements.lock -e ".[dev,ui]"
+      - run: python -m pip install -c requirements.lock -e ".[dev,ui,research,hosted]"
       - run: python -m ruff check .
       - run: python -m ruff format --check .
       - run: python -m unittest -v
       - run: python -m pytest
       - run: python -m workshop_lab position POS-GAS-1001
       - run: python -m workshop_lab evaluate
+      - run: python -m workshop_lab research status
+      - run: python -m workshop_lab research evaluate

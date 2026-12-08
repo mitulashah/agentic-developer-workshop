@@ -1,0 +1,19 @@
+{
+  "snowflake": [
+    {"id": "sf-gas-20270114", "observed_at": "2027-01-14T14:00:00+00:00", "text": "Synthetic Gulf natural gas demand forecast: 67,000 MMBtu versus 82,000 MMBtu supply; 15,000 MMBtu long exposure.", "units": "MMBtu", "record": {"book": "Gulf gas", "available": "82000", "demand": "67000", "long_exposure": "15000"}},
+    {"id": "sf-power-20270114", "observed_at": "2027-01-14T14:00:00+00:00", "text": "Synthetic Texas power analytics: forecast peak load 52,000 MW. Scenario assumption, not an ERCOT forecast.", "units": "MW", "record": {"region": "Texas", "peak_load": "52000"}}
+  ],
+  "rightangle": [
+    {"id": "ra-gas-20270114", "observed_at": "2027-01-14T14:00:00+00:00", "text": "Synthetic RightAngle gas position: purchased supply 82,000 MMBtu; revised delivery demand 67,000 MMBtu. No trade execution connector.", "units": "MMBtu", "record": {"book": "Gulf gas", "purchased": "82000", "delivery": "67000"}},
+    {"id": "ra-storage-20270114", "observed_at": "2027-01-14T14:00:00+00:00", "text": "Synthetic Gulf gas storage scenario: 15,000 MMBtu injection capacity. Nomination does not sell commodity inventory.", "units": "MMBtu", "record": {"book": "Gulf gas", "injection_capacity": "15000"}}
+  ],
+  "weather": [
+    {"id": "weather-houston-20270114", "observed_at": "2027-01-14T14:00:00+00:00", "text": "Synthetic Houston weather scenario: temperature 12 degrees Celsius; mild conditions reduce heating-driven natural gas demand. Not a live forecast.", "units": "degrees Celsius", "record": {"location": "Houston", "temperature": "12", "scenario": "mild"}}
+  ],
+  "financials": [
+    {"id": "financials-demo-20260930", "observed_at": "2026-09-30T00:00:00+00:00", "text": "Synthetic Gulf Energy Example quarterly financials: revenue USD 240 million, operating cash flow USD 35 million. Fictional company; not an SEC filing.", "units": "USD million", "record": {"company": "Gulf Energy Example (fictional)", "revenue": "240", "operating_cash_flow": "35"}}
+  ],
+  "ercot": [
+    {"id": "ercot-demo-20270114", "observed_at": "2027-01-14T14:00:00+00:00", "text": "Synthetic ERCOT market scenario: Texas system demand 52,000 MW, available capacity 60,000 MW, indicative power price USD 42 per MWh. Not real market data.", "units": "MW; USD/MWh", "record": {"demand": "52000", "available_capacity": "60000", "indicative_price": "42"}}
+  ]
+}

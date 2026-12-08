@@ -1,24 +1,31 @@
-# Keep the task small enough to verify
+# Task briefs: bounded changes with observable acceptance
 
-Use these briefs with Copilot. Ask it to inspect the relevant files and explain
-its plan before editing. You own acceptance and final review.
+Read the brief and relevant tests before editing; state acceptance criteria and
+review scope with Copilot. Keep instructor answers out of the participant checkout.
+Public/synthetic inputs only.
 
 ## Guided lab: comparison
 
-**Outcome:** compare evaluation runs by case ID so an unchanged passing total
-can't hide a regression.
+**Objective:** compare runs by case ID so an unchanged passing total cannot hide a
+regression. **Prerequisites:** `report.py` summary behavior and existing fixtures.
+**Scope:** `report.py` and focused `test_report.py` tests only. Preserve summary and
+validation; don't edit fixtures/acceptance, add dependencies or implement the gate
+yet. This starter feature is unfinished.
 
-**Scope:** `report.py`, focused tests in `test_report.py`. Preserve summary and
-validation. Don't edit fixtures/acceptance, add dependencies, change the position
-agent or implement the policy gate yet. This participant feature starts unfinished.
+Input files are exactly `{"cases": [...]}`. Each case has exactly a unique,
+non-empty string `id`, Boolean `passed` and non-negative integer `latency_ms`;
+Boolean latency is invalid.
 
-**Input:** two JSON files, each exactly `{"cases": [...]}`. Each case has exactly
-a unique non-empty string `id`, Boolean `passed` and non-negative integer
-`latency_ms`. Boolean latency is invalid.
+```powershell
+python report.py --compare fixtures\baseline.json fixtures\candidate.json
+python -m unittest -v
+python acceptance.py --stage compare
+python report.py fixtures\baseline.json
+```
 
-**Command:** `python report.py --compare <baseline> <candidate>`.
-
-**Output:** one JSON object containing exactly these sorted ID lists:
+**Expected after participant implementation:** one JSON object with exactly the
+sorted ID lists below. Exit 1 if regressed/missing is non-empty, 0 otherwise, 2 for
+invalid input/arguments. Errors go to stderr without success JSON.
 
 | Field | Meaning |
 |---|---|
@@ -28,128 +35,85 @@ a unique non-empty string `id`, Boolean `passed` and non-negative integer
 | `missing` | Baseline ID absent from candidate. |
 | `added` | Candidate ID absent from baseline. |
 
-**Exit codes:** 1 if regressed/missing is non-empty; 0 otherwise; 2 for invalid
-input/arguments. Errors go to stderr without success JSON. A pre-existing failure
-isn't a new regression.
-
-**Evidence:**
-
-```powershell
-python -m unittest -v
-python acceptance.py --stage compare
-python report.py fixtures\baseline.json
-```
-
-The summary remains unchanged and exits 1. Test duplicate IDs, malformed
-Booleans, missing IDs and ordering. Generic fixtures remain generic synthetic
-practice data, not live position-agent/model measurements.
+**Exercise:** test duplicate IDs, malformed Booleans, missing IDs and ordering.
+A pre-existing failure is not a new regression. Summary remains unchanged and the
+baseline summary exits 1.
+**Troubleshooting:** comparison acceptance starts **red by design**. Generic
+practice fixtures are not research-agent or live-model measurements; don't rewrite
+them to fit the trading vocabulary.
 
 ## Paired lab: policy gate
 
-**Outcome:** add an explicit testable gate without changing comparison semantics.
+**Objective:** add a testable gate without changing comparison semantics.
+**Prerequisites:** comparison complete; original `policy.json`.
+**Scope:** `report.py` and focused `test_report.py` tests. Preserve comparison and
+summary; don't change fixtures/policy/acceptance or add cloud evaluation.
 
-**Scope:** `report.py`, focused `test_report.py` tests. Preserve comparison and
-summary; don't change fixtures, `policy.json` or acceptance, add cloud calls or
-replace application evaluation. This participant stage also starts red.
-
-**Command:** `python report.py --compare <baseline> <candidate> --policy <policy-file>`.
-
-**Policy:** exactly `{"max_latency_ms": <non-negative integer>}`. Booleans,
-strings, negative values and extra fields are invalid. Policy without comparison
-is invalid.
-
-**Gate:** PASS only if no baseline pass regresses, no baseline ID disappears and
-every candidate case has `latency_ms <= max_latency_ms`.
-
-**Output:** the five comparison lists, `decision` (`PASS`/`FAIL`) and sorted
-unique `reasons`. Collect all applicable codes: `REGRESSION`, `MISSING_CASE`,
-`LATENCY_LIMIT`.
-
-**Exit codes:** 0 PASS, 1 FAIL, 2 invalid input/arguments.
+Policy is exactly `{"max_latency_ms": <non-negative integer>}`. Booleans, strings,
+negative values and extra fields are invalid; policy without comparison is invalid.
+PASS requires no baseline-pass regression, no disappearing baseline ID, and every
+candidate latency at or below the limit.
 
 ```powershell
+python report.py --compare fixtures\baseline.json fixtures\good.json --policy policy.json
 python -m unittest -v
 python acceptance.py --stage gate
 ```
 
-Check 950 versus 949 on `good`, whose maximum latency is 950. An added ID must
-not hide a missing baseline ID. Preserve all failure reasons. Document that the
-gate doesn't establish complete answer quality or production readiness.
+**Expected after participant implementation:** five comparison lists, `decision`
+(`PASS`/`FAIL`) and sorted unique `reasons`, collecting all applicable
+`REGRESSION`, `MISSING_CASE`, `LATENCY_LIMIT`. Exit 0 PASS, 1 FAIL, 2 invalid input.
+**Exercise:** check 950 versus 949 for `good`; an added ID must not hide a missing
+baseline ID. Preserve all reasons and prior summary behavior.
+**Troubleshooting:** this acceptance also starts **red**. A small report gate does
+not establish complete answer quality or production readiness.
 
-## Use-case change
+## Research change
 
-**Outcome:** a trader/scheduler understands one additional physical-position
-cause or constraint and gets a grounded recommendation through the existing
-named-human-authorized mocked nomination path.
+**Objective:** improve one observable evidence-first behavior in the read-only
+Trading Analytics & Research agent.
+**Prerequisites:** Day 1 source inventory and local baseline; an agreed negative
+case and focused test plan.
 
-**Choose one bounded extension:**
+Choose **one**:
 
-- A specific new versioned route/injection restriction or operational cause,
-  with exact feasibility checks and a clear effect on the allowed nomination
-  alternative. Agree new synthetic fields/cases explicitly; don't assume an
-  unfinished extension fixture is already bundled.
-- A **validated synthetic firm-quote comparison**: explicit quantity, price,
-  expiry/version and credit eligibility checks. A quote can become eligible for
-  comparison, but selling remains non-executable without a separately approved
-  market connector. This lab doesn't add that connector.
+- Correct a PDF page-citation/extraction edge case without claiming OCR.
+- Make a stale observation or mismatched reporting period explicit.
+- Preserve units and identify a non-comparable cross-source quantity.
+- Add one bounded read-only source template with synthetic positive/negative cases.
 
-**Scope:** typed synthetic evidence, deterministic domain rule, agent explanation/
-scope wording, focused tests and an evaluation case. Reuse
-`gather -> reconcile_position -> recommend -> prepare_action`, native
-`read_position`/`reconcile_position`, `Plan.alternative_id`, Python-derived
-immutable payloads, exact fingerprints and the local gateway. Keep instructor
-report answers out of the participant checkout.
+**Scope:** relevant research adapter/typed evidence/agent explanation, focused
+tests and one local evaluation case. No arbitrary SQL, source mutations, trading
+execution, private data, production deployment or participant report solutions.
+Legacy commands and controls remain unchanged.
 
-**Preserve the default contract:** `POS-GAS-1001` bought/available 82,000 MMBtu,
-prior demand 82,000, revised demand 67,000, delivery nomination 82,000, storage
-injection zero. Long is 15,000. Recommended action is delivery 67,000 plus storage
-injection 15,000 atomically. Inventory 40,000/max 80,000, injection limit 20,000,
-storage-route availability 15,000, delivery maximum 90,000. Invented
-0.08 + 0.04 gives 1,800 versus potential 24,000 at 1.60.
-
-**Do not add:** cargo contract/terminal rules, broad auto-trading, model-authored
-quantities, invented density conversion, a reviewer-to-owner record sequence,
-compulsory four-eyes, real Endur/pipeline/Teams, market execution, money movement,
-instant storage movement, cloud provisioning or UI visual polishing.
+```powershell
+python -m workshop_lab research status
+python -m workshop_lab research search research "gas" --limit 3
+python -m workshop_lab research evaluate --out artifacts\research\change-baseline.json
+python -m pytest
+python -m workshop_lab research evaluate --out artifacts\research\change-candidate.json
+```
 
 **Accept when:**
 
-1. New evidence is versioned/freshness-labelled; exact Decimal units/quantities
-   are validated. Distinguish an operational cause from contradictory evidence.
-2. Matching/no-change input doesn't manufacture an exception. Missing/stale/
-   contradictory evidence or failed constraints blocks executable proposals.
-3. Native reconciliation actually runs; the LLM cites/explains its result.
-   The structured alternative selection cannot override Python constraints.
-4. A requested action prepares both exact nominations; no write happens before
-   named-human approval. Sell/leave-imbalance aren't silently executable.
-5. Trader OR scheduler can authorize Gulf gas, including their own requested
-   proposal. Analyst cannot authorize, other_desk stays North gas, guest gets none.
-6. Approval binds the exact fingerprint and revalidates latest versions,
-   clock, storage/capacity and deadline before the same-action submission.
-7. Reject submits nothing. Modify supersedes the old draft and produces a fresh
-   unapproved payload; default delivery 68,000 derives storage 14,000 and residual
-   1,000 within policy. Old consent never transfers.
-8. Both nominations/version/receipt commit atomically. `approve --fault
-   lost_response` and same-ID `execute` recovery create one receipt/update only.
-   Pending recovery requires the named approval actor; completed receipts are
-   recoverable by the visible proposal owner or a desk authorizer.
-9. Simulated clock persists/advances across restart. Fresh isolated state resets
-   the demo. Monitor rereads changed fake evidence, avoids unchanged model calls
-   and never approves/submits.
-10. Submission doesn't change physical inventory or eliminate the 15,000
-    commodity long. Costs/rates are clearly invented and indicative.
-11. Healthy `POS-GAS-1002`, missing-confirmation `POS-GAS-1003`,
-    constrained-storage `POS-GAS-1004` and cross-desk `POS-GAS-2001` retain their
-    boundaries.
-12. Existing exact-value, access/history, source-freshness, deadline, approval,
-    atomicity and recovery checks still pass.
+1. Source/provider/mode, evidence ID, timezone-aware dates, units and citation
+   remain inspectable; observations are not relabelled current on retrieval.
+2. The selected positive case and a missing/stale/contradictory or invalid case
+   are covered; empty retrieval does not become an invented factual answer.
+3. Queries remain bounded/read-only, and requested live mode fails explicitly
+   rather than substituting simulated evidence.
+4. Actual agent source-tool activity and valid citations support the answer.
+   Config/inference failure cannot become deterministic success.
+5. PDF content stays page-cited and public; image-only text is not invented.
+   No density conversion or cross-unit aggregation is fabricated.
+6. Research writes only its local artifacts; legacy state and nomination
+   authorization/submission controls are preserved.
+7. Telemetry exports allowlisted metadata, not prompts, source text, secrets or
+   raw exceptions. Focused tests, local evaluation and reviewed diff are recorded.
+8. Real inference is separately observed or marked not run; no Azure deployment
+   or live-source success is claimed from doubles/protocol smoke.
 
-**Evidence:** focused/existing tests, saved per-case control evaluation, actual
-configured endpoint-backed results, exact payload/receipt inspection and SME
-review. Record model inference, deterministic checks and mock submission
-separately. If no genuine model call is available, mark that acceptance not run;
-don't substitute a deterministic test double.
-
-For another approved use case, keep the same brief fields: outcome, actor/data
-boundary, scope, exclusions, acceptance cases, commands, dependencies and
-unresolved production gaps. Use public synthetic inputs.
+**Troubleshooting:** narrow an overlarge slice rather than add hidden fallbacks.
+No Day 4 cloud dependency may block the required lab. Use the emitted evaluation
+schema, not assumed report-exercise compatibility.

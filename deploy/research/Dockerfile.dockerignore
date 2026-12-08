@@ -1,0 +1,32 @@
+# Root build context: include only packaging, application and public fixture inputs.
+**
+!src/
+!src/**
+!fixtures/
+!fixtures/**
+!README.md
+!pyproject.toml
+!requirements*.txt
+!requirements*.lock
+!LICENSE
+!deploy/
+!deploy/research/
+!deploy/research/Dockerfile
+!deploy/research/Dockerfile.dockerignore
+
+# Keep sensitive or generated files excluded even beneath an included directory.
+**/.env
+**/.env.*
+**/.venv*
+**/.venv*/**
+**/.git
+**/.git/**
+**/artifacts
+**/artifacts/**
+**/instructor
+**/instructor/**
+**/secrets
+**/secrets/**
+**/credentials*
+**/*.pem
+**/*.key

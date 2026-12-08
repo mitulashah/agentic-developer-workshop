@@ -1,260 +1,188 @@
-# Get the lab running
+# Setup: inspect sources before asking the agent
 
-Use Python 3.12 if you have a choice. Git and Python are required; Copilot access
-is for Day 2 development practice, not for calling the application model.
+## 1. Install an isolated local environment
 
-## Install locally
-
-From the repository root in PowerShell:
+**Objective:** make source inspection and local checks runnable.
+**Prerequisites:** repository checkout, PowerShell, Python 3.11–3.14, network
+access to approved package feeds. Use Python 3.12 when possible.
 
 ```powershell
 python --version
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -c requirements.lock -e ".[dev,ui]"
 .\.venv\Scripts\Activate.ps1
+python -m pip install -e '.[dev,ui,research]'
 Copy-Item .env.example .env
+python -m workshop_lab research --help
+python -m workshop_lab research status --state-dir artifacts\research
 ```
 
-If activation is blocked, use `.\.venv\Scripts\python.exe` instead of `python`.
-Don't change machine-wide policy. A CLI-only installation can omit the `ui`
-extra. `requirements.lock` is a constraint set used with the editable install,
-not a standalone package list. Use an approved proxy/package setup if needed;
-don't disable TLS verification.
+**Expected:** command help and source availability without an LLM call.
+The research extra installs `pypdf`; the UI extra installs Streamlit.
+The install above is the workshop setup, not a claim that the dependency lock is
+already refreshed or that a frozen install has been verified. Use a constraints
+lock only after the dependency owner regenerates and checks it against these
+extras.
 
-## Configure the real LLM
+**Troubleshooting:** if PowerShell activation fails, replace `python` with
+`.\.venv\Scripts\python.exe`; do not change machine-wide execution policy.
+If installation fails, record Python/package versions and the error, not keys.
 
-Edit `.env` locally, or set the same process variables:
+## 2. Inspect independent source modes
+
+**Objective:** distinguish demo evidence from configured integrations.
+**Prerequisites:** installed environment. Defaults are simulated; these `.env`
+settings make that explicit:
 
 ```dotenv
-LLM_ENDPOINT=https://your-approved-inference-endpoint.example/v1/
-LLM_MODEL=your-model-or-deployment
+RESEARCH_RESEARCH_MODE=simulated
+RESEARCH_SNOWFLAKE_MODE=simulated
+RESEARCH_RIGHTANGLE_MODE=simulated
+RESEARCH_WEATHER_MODE=simulated
+RESEARCH_FINANCIALS_MODE=simulated
+RESEARCH_ERCOT_MODE=simulated
+```
+
+```powershell
+python -m workshop_lab research status
+python -m workshop_lab research search research "gas" --limit 3
+python -m workshop_lab research search snowflake "gas" --limit 3
+python -m workshop_lab research search rightangle "gas" --limit 3
+python -m workshop_lab research search weather "Houston" --limit 3
+python -m workshop_lab research search financials "energy" --limit 3
+python -m workshop_lab research search ercot "demand" --limit 3
+```
+
+**Expected:** nonempty results identify source/provider/mode and cited observations.
+The `research` library starts empty until ingestion; its empty result is expected.
+No model credentials are needed for search. Queries select bounded connector
+templates or lexical research results, not arbitrary SQL or ETRM actions.
+**Exercise:** record one observation date, retrieval date, citation and unit per
+source. Flag stale or unmatched periods rather than presenting them as current.
+**Troubleshooting:** an empty result is not evidence of no market risk. Try a
+supported term, inspect source status and preserve unavailable/error outcomes.
+CLI `--limit` is 1–10; queries are at most 1,000 characters. Local lexical
+retrieval matches normalized terms, not semantic embeddings.
+
+## 3. Configure the real model
+
+**Objective:** observe a genuine tool-using agent call.
+**Prerequisites:** approved endpoint, deployed model supporting tools and
+structured output, valid key and permission to send public/synthetic content.
+
+```dotenv
+LLM_ENDPOINT=https://your-resource.openai.azure.com/openai/v1/
+LLM_MODEL=your-deployment-name
 LLM_API_KEY=replace-with-your-key
 ```
 
-Use your administrator's approved **OpenAI-compatible Chat Completions base
-URL ending in `/v1/`**, not `/chat/completions` or a project-management URL.
-The endpoint/model must support function calls and JSON-schema structured
-output. The pinned adapter uses v1 Chat Completions, not the Responses API.
-The CLI loads local `.env`; process variables take precedence. The API key is
-server-side, never an argument or browser field.
-
-Questions, bounded context and synthetic evidence go to that endpoint and may
-incur charges. There is no default model, implicit provider, fake success or
-offline agent fallback. Missing configuration and inference errors stay errors.
-The lab does not provision a deployment or require a hosted agent.
-
 ```powershell
-python -m workshop_lab preflight
-python -m unittest -v
-python -m pytest
-python -m workshop_lab evaluate
-python report.py artifacts\evaluation.json
+python -m workshop_lab research preflight
+python -m workshop_lab research ask "Summarize Gulf gas positions with weather context; cite evidence and identify freshness limits."
 ```
 
-Preflight checks local configuration/framework setup; it does not make a model
-call or prove endpoint access. Tests/evaluation use deterministic doubles and
-simulated transports. They check controls and SDK wiring, not live-model quality.
-No genuine configured model call has yet been demonstrated. Record one only
-after observing actual `run` output and tool results.
+**Expected:** preflight reports configuration readiness; it is not proof of an
+inference call. Successful ask exposes answer, evidence IDs, source status and
+tool activity. The configured adapter is Chat Completions, not a silent Responses
+API substitution. Inference failure must remain explicit.
+**Troubleshooting:** check `/v1/` base URL, model/deployment name, tool/schema
+support, authorization and quotas. Do not use a Foundry project URL or append
+`chat/completions` to the configured base. Never paste keys into reports or git.
+Mark live-model verification **not run** until a real successful call is observed.
 
-## Start with a fresh clock
+## 4. Ingest a public text PDF
 
-Version **0.4.0** uses `artifacts\position.sqlite` by default. Old
-`supply-trading.sqlite` and `lab.sqlite` are preserved, not reused or migrated.
-
-Fresh position state starts the simulated clock at **January 14, 2027, 08:45
-America/Chicago**, gas day **January 15**, nomination deadline **09:30 CT**.
-The clock is persisted and advances with wall time. Restarting does not reset
-the deadline. Install/configure before starting the timed walkthrough.
-
-Use a new isolated state directory to restart the 45-minute demo. Pass the same
-directory on every related command:
+**Objective:** retrieve page-cited local research.
+**Prerequisites:** a legally reusable public, text-based PDF saved as
+`artifacts\research\public-report.pdf`; no confidential upload.
 
 ```powershell
-python -m workshop_lab position POS-GAS-1001 --state-dir artifacts\position-demo-1
-python -m workshop_lab run "Prepare an action for POS-GAS-1001" --user scheduler --state-dir artifacts\position-demo-1
+python -m workshop_lab research ingest artifacts\research\public-report.pdf
+python -m workshop_lab research search research "natural gas" --limit 3
 ```
 
-A fresh directory resets clock/local state, not the contents of a separately
-edited source book. Use another new directory for independent runs; don't delete
-previous receipts to hide a failure.
+**Expected:** ingestion reports indexed content; matching extracted text carries
+`document://<hash>/<filename>#page=N&chunk=N` citations. Original PDF page numbers
+are retained even when blank pages are skipped. Choose a term actually present
+in your PDF. `documents.sqlite` stores the index, separate from `research.sqlite`
+source analytics.
+**Exercise:** compare each cited page with the original, including extraction
+date and document publication period. Record missing tables or symbols.
+**Troubleshooting:** install `research` for `pypdf`; encrypted, corrupted or
+image-only files may not yield usable text. There is no OCR, vector index,
+layout-perfect table extraction or automatic proof of freshness. The document
+timestamp represents ingestion/extraction, not verified publication time; read
+the original PDF for its reporting period. Limits are 20 MiB, 500 pages and 2,000
+text chunks. Use another public text PDF rather than inventing missing content.
 
-## Inspect and prepare
+## 5. Opt into a live source, one at a time
 
-For a default-state walkthrough:
+**Objective:** test a read-only integration without obscuring demo results.
+**Prerequisites:** permitted public endpoint or authorized read-only account;
+inspect adapter configuration and supported templates first.
 
 ```powershell
-python -m workshop_lab position POS-GAS-1001 --user scheduler
-python -m workshop_lab run "Prepare an action for POS-GAS-1001" --user scheduler --session first-run
+python -m pip install -e '.[snowflake]'
+$env:RESEARCH_SNOWFLAKE_MODE = 'live'
+python -m workshop_lab research status
+python -m workshop_lab research search snowflake "gas" --limit 3
+Remove-Item Env:\RESEARCH_SNOWFLAKE_MODE
 ```
 
-`position` is a deterministic diagnostic, **not an offline agent**. `run`
-invokes the real Microsoft Agent Framework agent. It must call the native
-read-only `reconcile_position` tool before returning a structured plan.
+**Expected:** either genuine live-mode evidence from a configured adapter or an
+explicit unavailable/configuration error. A public checkout has no production
+Snowflake or RightAngle credentials. Do not call this step verified unless the
+actual source call succeeds. Set `RESEARCH_<SOURCE>_MODE=live` for other sources
+only after reviewing their required configuration:
 
-Check the result against these exact assumptions:
-
-- Available/bought: 82,000 MMBtu. Prior demand: 82,000. Revised demand: 67,000.
-- Existing nominations: 82,000 delivery; zero storage injection.
-- Long: 15,000. Prepare delivery **67,000** and storage injection **15,000**
-  together, not delivery-only.
-- Storage inventory: 40,000 of 80,000. Injection limit: 20,000. Storage-route
-  availability: 15,000. Delivery maximum: 90,000.
-- Invented cost: `15,000 × (0.08 + 0.04) = 1,800`; potential penalty:
-  `15,000 × 1.60 = 24,000`.
-
-Submitting nominations doesn't instantly inject gas: inventory stays 40,000.
-The 15,000 remains commodity inventory exposure. Sell-excess is only indicative
-without firm quote/credit/execution integration; leaving imbalance is outside
-executable scope.
-
-Copy the draft ID and exact fingerprint from your own output. Don't reuse a
-fingerprint from an earlier run.
-
-## Approve and submit in one action
-
-```powershell
-python -m workshop_lab show "<draft-id>" --user trader
-python -m workshop_lab approve "<draft-id>" --fingerprint "<exact-fingerprint>" --user trader
-```
-
-Inspect evidence, alternative, delivery/storage before-and-after quantities,
-source versions, remaining time and fingerprint. **Approve authorizes AND
-submits**. Application code revalidates latest records, clock, capacity, storage
-and deadline before one atomic mocked nomination update and durable audit
-receipt. No real operational system is changed.
-
-`scheduler` or `trader` may authorize Gulf gas. The scheduler who requested the
-proposal may also approve it. There is no separate reviewer-to-owner record
-sequence or compulsory four-eyes rule. `analyst` can read/request but not
-authorize; `other_desk` is North gas only; `guest` has no access. Anyone can select
-a demo persona, so this is not authentication.
-
-A stale/missing/contradictory source, changed version, insufficient capacity or
-passed deadline blocks fresh submission. Reconcile and inspect a fresh proposal
-rather than transferring old consent to changed parameters.
-
-## Reject or modify instead
-
-Use a **separate, still-unapproved proposal** for each branch:
-
-```powershell
-python -m workshop_lab reject "<draft-id>" --fingerprint "<exact-fingerprint>" --reason "Need updated supply confirmation" --user trader
-python -m workshop_lab modify "<another-draft-id>" --fingerprint "<that-exact-fingerprint>" --delivery-quantity 68000 --user trader
-```
-
-Rejection records a human decision and reason; it submits nothing. Modification
-creates a fresh **unapproved** proposal, returns a new ID/fingerprint and
-supersedes the old one.
-
-For the default position, delivery 68,000 derives storage 14,000 in Python.
-Scheduled delivery plus storage still equals 82,000; the residual against
-67,000 plant demand is **1,000 MMBtu**, visible and allowed only within policy.
-The modified option is not the original demand-matching recommendation and does
-not remove commodity long exposure. Inspect its costs/constraints/evidence,
-then approve its **new** fingerprint if acceptable. Out-of-policy modifications
-must be blocked, not silently accepted.
-
-## Uncertain response and same-ID recovery
-
-Normal approval already submits; don't teach `approve` then `execute` as two
-required steps. `execute` is only for an **authorized pending** draft or receipt
-recovery. It cannot authorize an unapproved draft.
-
-```powershell
-python -m workshop_lab approve "<draft-id>" --fingerprint "<exact-fingerprint>" --user trader --fault lost_response
-python -m workshop_lab execute "<same-draft-id>" --user trader
-```
-
-Start with a fresh unapproved proposal. The approval fault authorizes and commits
-the mock submission, then reports an uncertain response. Retry the same draft ID
-to recover its durable receipt, with no second delivery/storage update. Don't
-create another proposal because the response was lost.
-
-`execute` defaults to `scheduler`; pass `--user` explicitly in recovery examples.
-An authorized-pending submission must be resumed by the **same named actor who
-approved it**. A completed receipt may be recovered by its visible proposal
-owner or a desk authorizer. `execute --fault lost_response` also supports the
-mock fault on already-authorized pending work; it cannot authorize a fresh draft.
-
-A completed draft ID returns its existing receipt even after later source
-changes or the deadline. That is recovery, not permission for a fresh write.
-
-```powershell
-python -m workshop_lab execute "<completed-draft-id>" --user trader
-```
-
-This optional receipt-recovery command isn't a second submission step.
-
-## Monitor fake operational changes
-
-```powershell
-python -m workshop_lab monitor --interval 10 --user scheduler
-python -m workshop_lab monitor --interval 10 --cycles 2 --user scheduler
-python -m workshop_lab monitor --interval 10 --book "<synthetic-book-path>" --user scheduler
-```
-
-Without `--cycles`, polling continues until Ctrl+C. `--cycles 2` is a bounded
-demo. Monitoring rereads the fake JSON and calls the **real agent only for changed
-actionable evidence**; unchanged polls don't generate repeated model requests.
-It can prepare proposals, never authorize or submit.
-
-For replay, use an approved synthetic copy of the bundled book, edit its
-operational records and explicit versions/freshness, and keep `--book` consistent
-for diagnosis, preparation, approval, modification and recovery. `--book` is
-supported by `run`, `position`, `monitor`, `search`, `approve`, `modify`, `execute`
-and `ui`, not by `show` or `reject`. The monitor rereads that
-edited file; don't simulate a healthy update by suppressing a stale/contradictory
-feed. Exact quantities use decimal strings and explicit MMBtu units. Missing
-confirmation, contradictions, capacity failures and expired deadlines remain
-visible blockers. No real ETRM/pipeline/Teams polling or external writes occur.
-
-## Try the case and access boundaries
-
-```powershell
-python -m workshop_lab position POS-GAS-1002 --user scheduler
-python -m workshop_lab position POS-GAS-1003 --user scheduler
-python -m workshop_lab position POS-GAS-1004 --user scheduler
-python -m workshop_lab position POS-GAS-2001 --user trader
-python -m workshop_lab position POS-GAS-2001 --user other_desk
-python -m workshop_lab search "gas" --user analyst
-python -m workshop_lab history --user scheduler --session first-run
-python -m workshop_lab history --user analyst --session first-run
-```
-
-| Position | Expected boundary |
+| Source | Actual live configuration and boundary |
 |---|---|
-| `POS-GAS-1001` | Long 15,000; balanced delivery/storage option if evidence/clock permit. |
-| `POS-GAS-1002` | Healthy; don't manufacture an exception. |
-| `POS-GAS-1003` | Missing confirmation; no executable proposal. |
-| `POS-GAS-1004` | Storage constrained; no executable storage proposal. |
-| `POS-GAS-2001` | North gas; not visible to Gulf personas. |
+| `research` | Local document index, not a hosted research service; ingest public text first. Its mode label is not evidence of model/API inference. |
+| `snowflake` | `RESEARCH_SNOWFLAKE_ACCOUNT`, `_USER`, `_PASSWORD`, `_WAREHOUSE`, `_DATABASE`, `_SCHEMA`, `_ROLE` (each with the full `RESEARCH_SNOWFLAKE` prefix). Approved read-only view `RESEARCH_ANALYTICS`: `id`, `observed_at`, `text`, `units`. Adapter uses bound terms/limit and fixed SELECT. |
+| `rightangle` | `RESEARCH_RIGHTANGLE_ENDPOINT`, `RESEARCH_RIGHTANGLE_TOKEN`; operator-approved fixed HTTPS GET adapter returning `{"records": [...]}`. Each record has `id`, timezone-aware `observed_at`, `text`, `units` and optional `record`. This is not a universal RightAngle API. |
+| `weather` | `RESEARCH_WEATHER_LATITUDE`, `RESEARCH_WEATHER_LONGITUDE`; fixed public Open-Meteo forecast endpoint, current temperature/precipitation/wind for the configured location, UTC. Query text does not reconfigure geography. |
+| `financials` | `RESEARCH_FINANCIALS_CIK`, `RESEARCH_FINANCIALS_USER_AGENT` (organization and contact email); SEC companyfacts endpoint. Observation is the matched filing date, not a live quote. |
+| `ercot` | **Live unavailable:** no documented credential-aware endpoint is implemented. Explicit live mode must fail; use simulated mode deliberately for the lab. |
 
-More cases may be added. An empty authorized search isn't proof that no record
-exists. A shared session name must not share history across principals.
+A public service may still require a user agent, authentication, entitlement or
+rate-limit compliance. Source status validates configuration but does not itself
+prove network connectivity.
 
-## Local UI and reporting exercises
+For the public-weather adapter only:
 
 ```powershell
-python -m workshop_lab ui
-python -m workshop_lab ui --port 8502 --state-dir artifacts\position-ui-demo
+$env:RESEARCH_WEATHER_MODE = 'live'
+$env:RESEARCH_WEATHER_LATITUDE = '29.76'
+$env:RESEARCH_WEATHER_LONGITUDE = '-95.37'
+python -m workshop_lab research search weather "temperature" --limit 1
+Remove-Item Env:\RESEARCH_WEATHER_MODE, Env:\RESEARCH_WEATHER_LATITUDE, Env:\RESEARCH_WEATHER_LONGITUDE
 ```
 
-Open http://127.0.0.1:8501, or the selected port. The [UI guide](ui.md) covers
-**Positions**, **Human approval** and **Submissions**. Use **Prepare action** /
-**Investigate position**, inspect the **Prepared action**, then **Approve
-submission**, **Reject** or **Modify proposal**. **Recover submission** handles
-authorized-pending work or an existing receipt through the same Python/SQLite
-controls. Missing model configuration disables agent actions only, not position
-inspection or existing human decisions. Stop with Ctrl+C.
+**Recorded verification:** a genuine Open-Meteo source request with these
+coordinates returned live-labelled evidence observed December 8, 2026, 07:30 UTC.
+This is a dated local **public-source smoke**, not model inference or Azure
+deployment verification and not a guarantee of future service availability.
+Other enterprise/cloud sources remain unverified unless separately observed.
 
-The Day 2 [comparison and gate briefs](task-briefs.md) are deliberately unfinished.
-`python acceptance.py --stage compare` and `--stage gate` start red until
-participants implement the matching report features. Don't edit `acceptance.py`,
-fixtures or `policy.json` to force a pass. Summary input errors must remain
-errors; failing summary cases exit 1. Document application errors as errors,
-not successful empty output.
+**Troubleshooting:** installing a connector is not provisioning access. Avoid
+arbitrary SQL, DDL/DML, private account data and secret logging. RightAngle naming
+does not promise a universal vendor API. Return to explicit simulated mode for
+the guided synthetic lab; never silently fall back from requested live mode.
 
-Workshop verification must distinguish deterministic controls, simulated gateway
-receipts and actual model observations. No test result establishes real trading,
-physical delivery, authentication or production readiness.
+## 6. Save checks and launch local interfaces
+
+**Objective:** collect reproducible evidence independently of cloud hosting.
+**Prerequisites:** source inspection completed; configured model only for ask or
+live evaluation.
+
+```powershell
+python -m workshop_lab research evaluate --out artifacts\research\baseline.json
+python -m workshop_lab research evaluate --live --out artifacts\research\live.json
+python -m workshop_lab research ui --state-dir artifacts\research
+```
+
+**Expected:** default evaluation is local/control evidence; `--live` attempts real
+inference and must surface failures. UI readiness is not model readiness.
+**Troubleshooting:** skip the live command when credentials are unavailable and
+record **not run**, not PASS. Follow [UI](ui.md) and [Day 4](day-4-optional.md)
+for interface/hosting details. Research artifacts stay under
+`artifacts\research`; never reset or reuse compatibility SQLite state.

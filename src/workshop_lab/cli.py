@@ -23,9 +23,12 @@ from .telemetry import Telemetry
 
 def parser() -> argparse.ArgumentParser:
     root = argparse.ArgumentParser(
-        description="Synthetic Supply & Trading Position Exception Agent."
+        description="Trading Analytics & Research lab; legacy position commands remain available."
     )
     commands = root.add_subparsers(dest="command", required=True)
+    commands.add_parser(
+        "research", help="Read-only research agent, sources, PDFs, UI and evaluations."
+    )
     for name in (
         "run",
         "position",
@@ -186,6 +189,11 @@ def perform(args: argparse.Namespace) -> tuple[dict[str, object] | list[object],
 
 
 def main(argv: list[str] | None = None) -> int:
+    arguments = sys.argv[1:] if argv is None else argv
+    if arguments and arguments[0] == "research":
+        from .research.cli import main as research_main
+
+        return research_main(arguments[1:])
     args = parser().parse_args(argv)
     try:
         if args.command == "ui":
