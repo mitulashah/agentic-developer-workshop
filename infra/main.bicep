@@ -28,10 +28,10 @@ param llmApiKey string = ''
 @description('Deploy the research workbench (Labs 1 to 4).')
 param deployResearch bool = true
 
-@description('Deploy the contract comparison app and extraction services (Labs 5 and 6).')
+@description('Deploy the contract comparison app and extraction services (Labs 6 and 7).')
 param deployContracts bool = true
 
-@description('Deploy the finance analysis app (Labs 7 and 8).')
+@description('Deploy the finance analysis app (Labs 8 and 9).')
 param deployFinance bool = true
 
 @description('Set by azd once each UI service has been deployed.')

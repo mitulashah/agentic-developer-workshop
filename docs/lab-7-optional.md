@@ -1,222 +1,152 @@
-# Lab 7, optional: finance analysis app and agent
+# Lab 7, optional: Azure extraction, agent evaluation and deployment
 
-Labs 7 and 8 build a finance analysis app over a ledger of actual and budget
-amounts. Each calculated figure shows its formula and the source cells or rows
-it came from. A Microsoft Foundry prompt agent named `finance-analyst` writes
-the narrative: it summarizes the figures and the differences between actual,
-budget and prior periods, and every number it states must match a figure it
-cites. Lab 8 swaps in Power BI through the Fabric IQ MCP server and Foundry IQ
-knowledge base context through configuration.
+This lab swaps the contract comparison app from Lab 6 onto Azure extraction
+through configuration, evaluates the `contract-comparison` agent and deploys
+the app. It needs an Azure subscription.
 
-This lab reads local Excel workbooks. Steps 1 to 3 and 6 run without Azure.
-Steps 4 and 5 use the agent and need a Microsoft Foundry project with a
-deployed chat model that supports structured outputs, and `az login` with the
-**Azure AI User** role on the project. Model calls may incur charges.
+| Swap | Setting | Service |
+|---|---|---|
+| Extraction | `CONTRACTS_EXTRACTOR=document-intelligence` | Azure AI Document Intelligence, `prebuilt-layout` model |
+| Extraction | `CONTRACTS_EXTRACTOR=content-understanding` | Azure Content Understanding in Foundry Tools, `prebuilt-layout` analyzer |
 
-The sample workbooks in `fixtures\finance` describe a fictional company,
-Northwind Energy Trading. All amounts are synthetic.
+Use only the fictional samples or documents you are allowed to send to your
+Azure resources. Azure analysis and model calls may incur charges.
 
-## Ledger format
+## 1. Extract with Document Intelligence
 
-Each source provides rows with six columns:
-
-| Column | Example |
-|---|---|
-| Scenario | `Actual` or `Budget` |
-| Period | `2026-Q2` |
-| Segment | `Gas Trading` |
-| Account | `Revenue`, `COGS` or `Opex` |
-| Amount | `2300000` |
-| Currency | `USD` |
-
-In Excel the header row can be anywhere in the first 10 rows of the sheet named
-by `FINANCE_SHEET` (default `Ledger`). Other columns, such as notes, are
-ignored. Several rows for the same scenario, period, segment and account are
-added together.
-
-Amounts in different currencies are never added together.
-
-## 1. Install and run a summary
-
-**Objective:** calculate a period summary and trace a figure to its cells.
-**Prerequisites:** Lab 1 setup (virtual environment and `.env`).
+**Objective:** extract sections with layout roles and page numbers from Azure.
+**Prerequisites:** Lab 6; an Azure AI Document Intelligence (or Foundry Tools)
+resource; either a key or Entra ID sign-in (`az login`) with the
+**Cognitive Services User** role on the resource.
 
 ```powershell
-python -m pip install -c requirements.lock -e '.[dev,ui,finance]'
-python -m workshop_lab finance analyze summary --period 2026-Q2 --out artifacts\finance\q2-summary.json
+python -m pip install -c requirements.lock -e '.[contracts]'
+$env:DOCUMENTINTELLIGENCE_ENDPOINT = 'https://your-resource.cognitiveservices.azure.com/'
+# Optional; without a key, DefaultAzureCredential is used.
+$env:DOCUMENTINTELLIGENCE_KEY = 'replace-locally'
+python -m workshop_lab contracts sample-pdfs --out artifacts\contracts\samples
+python -m workshop_lab contracts extract artifacts\contracts\samples\gas-supply-seller.pdf --extractor document-intelligence
 ```
 
-`workshop-finance analyze summary ...` is the same command.
+**Expected:** JSON with `provider: "document-intelligence"`, 12 sections and
+page numbers. Page headers, footers and page numbers are skipped.
 
-**Expected:** JSON with 24 figures, the source facts they use and a rules
-narrative. For 2026-Q2 actuals:
-
-| Segment | Revenue | Gross margin | Operating income |
-|---|---|---|---|
-| Crude Marketing | USD 2,750,000 | 12.0% | USD 35,000 |
-| Gas Trading | USD 4,250,000 | 28.0% | USD 670,000 |
-| Power Trading | USD 6,450,000 | 19.4% | USD 530,000 |
-| All segments | USD 13,450,000 | 20.6% | USD 1,235,000 |
-
-Gas Trading revenue has the formula
-`northwind-fy2026.xlsx:Ledger!E16 + northwind-fy2026.xlsx:Ledger!E17`: two rows
-(2,300,000 and 1,950,000) added together.
-
-**Exercise:** open `fixtures\finance\northwind-fy2026.xlsx`, find rows 16 and
-17 and confirm the Gas Trading revenue. Then follow the gross margin figure's
-`inputs` in the JSON back to the same cells.
-
-**Troubleshooting:** `Period '...' not found` lists the periods in the
-workbook. Budget covers 2026-Q1 to Q4; actuals cover Q1 to Q3. `Workbook not
-found` paths are relative to the current directory.
-
-## 2. Compare actual with budget and view a trend
-
-**Objective:** run the other two analyses.
-**Prerequisites:** step 1.
+**Exercise:** compare the pair with Document Intelligence and check the
+statuses against Lab 6.
 
 ```powershell
-python -m workshop_lab finance analyze variance --period 2026-Q2
-python -m workshop_lab finance analyze trend --segment "Gas Trading" --metric revenue
+python -m workshop_lab contracts compare artifacts\contracts\samples\gas-supply-seller.pdf artifacts\contracts\samples\gas-supply-buyer.pdf --extractor document-intelligence
+python -m workshop_lab contracts evaluate --extractor document-intelligence --out artifacts\contracts\evaluation-di.json
 ```
 
-**Expected:**
+Evaluations with an Azure extractor render every case to PDF first.
 
-- Variance: Gas Trading revenue USD 50,000 (1.2%) and operating income
-  USD 120,000 (21.8%) above budget; Crude Marketing operating income
-  USD -115,000 (-76.7%) below budget.
-- Trend: Gas Trading revenue up USD 150,000 (3.7%) in 2026-Q2 and USD 250,000
-  (5.9%) in 2026-Q3.
+**Troubleshooting:** `Set DOCUMENTINTELLIGENCE_ENDPOINT` means the endpoint is
+missing. HTTP 401 or 403 means the key or role assignment is wrong. If the
+service labels a section heading differently, `extract` shows fewer sections;
+compare its output with the local extraction. `CONTRACTS_DI_MODEL` selects a
+different model ID.
 
-**Troubleshooting:** `--metric` accepts `revenue`, `cogs`, `gross_profit`,
-`opex` and `operating_income`. Segment names must match the workbook exactly.
+## 2. Extract with Content Understanding
 
-## 3. Handle data issues
-
-**Objective:** see how incomplete or inconsistent data is reported.
-**Prerequisites:** step 1.
+**Objective:** use the Content Understanding GA API (`2025-11-01`) through the
+`azure-ai-contentunderstanding` SDK.
+**Prerequisites:** a Microsoft Foundry resource in a region that supports
+Content Understanding; a key or **Cognitive Services User** role. Some prebuilt
+analyzers need default model deployments configured on the resource. If the
+service reports missing defaults, follow
+[Content Understanding prerequisites](https://learn.microsoft.com/azure/ai-services/content-understanding/quickstart/use-ai-foundry).
 
 ```powershell
-python -m workshop_lab finance load --workbook fixtures\finance\northwind-data-issues.xlsx
-python -m workshop_lab finance analyze summary --period 2026-Q1 --workbook fixtures\finance\northwind-data-issues.xlsx
+$env:CONTENTUNDERSTANDING_ENDPOINT = 'https://your-resource.services.ai.azure.com/'
+# Optional; without a key, DefaultAzureCredential is used.
+$env:CONTENTUNDERSTANDING_KEY = 'replace-locally'
+python -m workshop_lab contracts extract artifacts\contracts\samples\gas-supply-buyer.pdf --extractor content-understanding
+python -m workshop_lab contracts evaluate --extractor content-understanding --out artifacts\contracts\evaluation-cu.json
 ```
 
-**Expected:** four data issues, each with its cell:
+**Expected:** JSON with `provider: "content-understanding"`, sections and page
+numbers.
 
-| Issue | Cell |
-|---|---|
-| Formula with no calculated value (Gas Trading Opex) | `Ledger!E6` |
-| Rows in EUR and USD (Power Trading Revenue) | `Ledger!E7`, `Ledger!E8` |
-| Blank amount (Crude Marketing COGS) | `Ledger!E12` |
-| `n/a` amount (Crude Marketing Opex) | `Ledger!E13` |
+**Troubleshooting:** `CONTRACTS_CU_ANALYZER` selects another analyzer, such as
+a custom analyzer you created. An HTTP 404 usually means the analyzer ID or
+region is wrong.
 
-Figures that depend on a problem cell, including every all-segments total, are
-listed as not calculated.
+In the app, choose the extractor in **Processing options** > **Extraction**. Uploads can then include
+Word documents and images, which local extraction does not read.
 
-**Exercise:** copy the workbook, open it in Excel, save it and load it again.
-Excel stores calculated values for formulas when it saves, so the formula issue
-disappears.
+## 3. Evaluate the agent
 
-**Troubleshooting:** files written by scripts often store formulas without
-values. Open and save them in Excel before loading.
-
-## 4. Create the analysis agent
-
-**Objective:** create the `finance-analyst` prompt agent in your Foundry
-project and use it to summarize a variance analysis.
-**Prerequisites:** step 1 and the Foundry project described above.
-
-Add the settings to `.env`, or set them in the current shell:
+**Objective:** measure the `contract-comparison` agent from Lab 6 against the
+evaluation cases and improve its instructions.
+**Prerequisites:** Lab 6 step 2.
 
 ```powershell
-$env:FOUNDRY_PROJECT_ENDPOINT = 'https://your-resource.services.ai.azure.com/api/projects/your-project'
-$env:FINANCE_AGENT_MODEL = 'your-model-deployment'
-python -m workshop_lab finance agent-create
-python -m workshop_lab finance analyze variance --period 2026-Q2 --reviewer foundry
+python -m workshop_lab contracts evaluate --reviewer foundry --out artifacts\contracts\evaluation-agent.json
+python -m workshop_lab contracts evaluate --extractor document-intelligence --reviewer foundry --out artifacts\contracts\evaluation-agent-di.json
 ```
 
-**Expected:** `agent-create` prints `{"name": "finance-analyst", "version": "1",
-"knowledge_base": false}`; running it again creates a new version.
-`FINANCE_AGENT_NAME` changes the agent name.
+**Expected:** exit code 0 and 4 of 4 cases passing. Each case also checks that
+the agent returned a summary. Where the rules left a term for review, a case
+may accept more than one status from the agent.
 
-The analysis has a narrative with `reviewer: "foundry-agent"`, the agent name,
-a summary of how actuals differ from budget, and findings that each list the
-figure IDs they rely on. Every number in the narrative matches a figure it
-cites. If the agent states a number that is not a calculated figure, cites an
-unknown figure ID or returns text that is not JSON, the command stops with
-`Narrative failed validation: ...` and nothing is saved.
+**Exercise:** change `INSTRUCTIONS` in `src\workshop_lab\contracts\agent.py`,
+run `python -m workshop_lab contracts agent-create` to publish a new version,
+and evaluate again. Keep the change only if no case regresses.
 
-**Troubleshooting:** `Set FINANCE_AGENT_MODEL` or `Set FOUNDRY_PROJECT_ENDPOINT`
-names the missing setting. `Agent creation failed: HttpResponseError` usually
-means a role or deployment name is wrong. `Agent call failed` means the project
-endpoint, agent name or sign-in is wrong.
+**Troubleshooting:** `Agent response failed validation` names the check that
+failed. If it repeats across runs, tighten the instructions and create a new
+version. A failing `summary` check means the agent returned no summary.
 
-## 5. Use the app
+## 4. Deploy to Azure
 
-**Objective:** run analyses in the browser, with the agent summarizing the
-results, and trace figures.
-**Prerequisites:** step 4. Without step 4 the app writes a rules narrative.
+**Objective:** run the contract comparison app as a Container App with its own
+Document Intelligence and Content Understanding resources and the
+`contract-comparison` prompt agent.
+**Prerequisites:** the [Azure deployment preparation](setup.md#optional-azure-deployment)
+with the Lab 7 switches; the contracts extra installed locally.
+
+Provisioning creates `di-lab-*` and `cu-lab-*` resources with local
+authentication disabled. The app's managed identity has
+**Cognitive Services User** on both and **Azure AI User** on the Foundry
+account. Deploy the app, then create the prompt agent:
 
 ```powershell
-python -m workshop_lab finance ui
+azd deploy contracts-ui
+azd env set CREATE_PROMPT_AGENTS true
+azd hooks run postdeploy
+azd env get-value CONTRACTS_UI_URL
 ```
 
-Open `http://127.0.0.1:8503`. The app binds to loopback only; pass `--port` to
-change the port.
+**Expected:** the hook prints the name and version of the `contract-comparison`
+agent. Later `azd deploy`
+runs create a new version. In the app at `CONTRACTS_UI_URL`,
+**Compare** reviews and summarizes with the deployed agent, and
+**Document Intelligence** and **Content Understanding** extract with the
+deployed resources.
 
-**Expected:**
+**Exercise:** compare the sample pair with **Local** and then with
+**Document Intelligence** extraction. The statuses should match Lab 6.
 
-1. **Analyze** with the sample ledger shows the workbook name and value count.
-   Choose an analysis, period and scenario, then **Calculate**.
-2. **Findings** shows the agent's summary and findings with the figures each
-   finding cites. The caption reads **Narrative: Foundry agent**.
-   **Figures** shows every figure and its value.
-3. **Calculation details** shows each figure's formula and source cells, and
-   **Trace a figure** shows the source rows behind one figure.
-4. **Sample with data issues** shows the issues table and the figures that
-   were not calculated.
-5. **Upload** accepts your own `.xlsx` workbook in the ledger format.
-6. **Processing options** > **Narrative: Rules** writes the narrative without
-   the agent. It is the default when `FOUNDRY_PROJECT_ENDPOINT` is not set.
-7. **Export** > **Download JSON** saves the same result the CLI produces.
-
-**Troubleshooting:** if the port is in use, run with `--port 8504`. `Agent call
-failed` means the agent doesn't exist in the project set by
-`FOUNDRY_PROJECT_ENDPOINT`; run step 4, or choose **Narrative: Rules**.
-
-## 6. Run local evaluations
-
-**Objective:** measure calculation quality against expected results.
-**Prerequisites:** step 1.
+To run the CLI from your machine against the deployed resources, with
+`AZURE_PRINCIPAL_ID` set during preparation. The deployed resource accepts only
+Entra ID sign-in, so clear any key from step 1:
 
 ```powershell
-python -m workshop_lab finance evaluate
+Remove-Item Env:\DOCUMENTINTELLIGENCE_KEY -ErrorAction SilentlyContinue
+$env:DOCUMENTINTELLIGENCE_ENDPOINT = (azd env get-value DOCUMENTINTELLIGENCE_ENDPOINT)
+python -m workshop_lab contracts evaluate --extractor document-intelligence --out artifacts\contracts\evaluation-azure.json
 ```
 
-**Expected:** exit code 0 and a report at `artifacts\finance\evaluation.json`
-with 4 of 4 cases and 45 of 45 checks passing. The cases live in
-`fixtures\finance-evals.json`.
+**Troubleshooting:** HTTP 403 from extraction or the reviewer means a role
+assignment hasn't propagated yet; wait a few minutes. `Set FOUNDRY_PROJECT_ENDPOINT`
+from the hook means provisioning hasn't finished. A UI that shows a placeholder
+page hasn't been deployed yet; run `azd deploy contracts-ui`. When you're done
+with every deployed lab, run `azd down --purge`.
 
-**Exercise:** add a fifth case for the 2026-Q3 variance. Calculate the expected
-values by hand from the workbook first, then run the evaluations.
+## References
 
-**Troubleshooting:** a failing check lists the expected and actual values in the
-report. Fix the workbook or the calculation, not the expected value.
-
-## 7. Read the code
-
-| File | Purpose |
-|---|---|
-| `src\workshop_lab\finance\sources.py` | Excel, Power BI (Fabric IQ MCP) and Foundry IQ adapters. |
-| `src\workshop_lab\finance\calc.py` | Figures, formulas and source tracing. |
-| `src\workshop_lab\finance\agent.py` | Prompt agent creation, rules narrative and narrative validation. |
-| `src\workshop_lab\finance\evaluation.py` | Evaluation runner. |
-| `src\workshop_lab\finance\ui.py` | Streamlit app. |
-| `tests\test_finance.py` | Unit, adapter, CLI and UI tests. |
-
-```powershell
-python -m pytest tests\test_finance.py
-```
-
-Continue to [Lab 8](lab-8-optional.md) to connect Power BI and Foundry IQ,
-evaluate the agent and deploy the app.
+- [Document Intelligence layout model](https://learn.microsoft.com/azure/ai-services/document-intelligence/prebuilt/layout)
+- [Content Understanding overview](https://learn.microsoft.com/azure/ai-services/content-understanding/overview)
+- [Content Understanding Python SDK](https://learn.microsoft.com/python/api/overview/azure/ai-contentunderstanding-readme)
+- [Foundry prompt agents](https://learn.microsoft.com/azure/ai-foundry/agents/overview)

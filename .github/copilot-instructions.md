@@ -26,7 +26,7 @@ comparison and finance analysis apps and unfinished participant exercises.
   Azure extractors and the Foundry reviewer configuration-selected with no local
   fallback; the agent may decide only wording-level findings, always writes a
   summary of the differences, and its output is validated (summary numbers must
-  appear in its input). Prompt agents are introduced in Labs 5 and 7; the apps
+  appear in its input). Prompt agents are introduced in Labs 6 and 8; the apps
   call them by default when `FOUNDRY_PROJECT_ENDPOINT` is set. Keep
   `python -m workshop_lab contracts evaluate` passing.
 - Optional finance analysis lives in `workshop_lab.finance`

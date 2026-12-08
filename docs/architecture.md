@@ -24,7 +24,7 @@ flowchart TB
 ```
 
 The research agent uses Microsoft Agent Framework native tool calls. The
-contract and finance agents are Foundry prompt agents created in Labs 5 and 7.
+contract and finance agents are Foundry prompt agents created in Labs 6 and 8.
 Their UIs select Foundry review by default when `FOUNDRY_PROJECT_ENDPOINT` is
 set; local rules remain an explicit alternative. A failed configured agent call
 does not switch to rules.
@@ -120,7 +120,7 @@ the current turn. Selecting Foundry memory requires a project endpoint and
 store name; errors never fall back to local memory.
 
 Code: [threads and memory](../src/workshop_lab/research/conversation.py).
-Try [Lab 4, step 5](lab-4-optional.md#5-add-conversation-history-memory-and-foundry-iq).
+Try [Lab 5](lab-5-optional.md).
 
 ### Optional Azure document extraction and retrieval
 
@@ -202,8 +202,8 @@ providers and clause/page citations.
 Code: [extractors](../src/workshop_lab/contracts/extraction.py),
 [comparison](../src/workshop_lab/contracts/compare.py),
 [prompt agent and validation](../src/workshop_lab/contracts/agent.py).
-Build and run this track in [Lab 5](lab-5-optional.md) and
-[Lab 6](lab-6-optional.md).
+Build and run this track in [Lab 6](lab-6-optional.md) and
+[Lab 7](lab-7-optional.md).
 
 ## Finance: calculated figures before narrative
 
@@ -243,8 +243,8 @@ knowledge-base or agent failures do not silently substitute local data.
 Code: [source adapters and context](../src/workshop_lab/finance/sources.py),
 [calculations](../src/workshop_lab/finance/calc.py),
 [prompt agent and validation](../src/workshop_lab/finance/agent.py).
-Build and run this track in [Lab 7](lab-7-optional.md) and
-[Lab 8](lab-8-optional.md).
+Build and run this track in [Lab 8](lab-8-optional.md) and
+[Lab 9](lab-9-optional.md).
 
 ## Runtime and Azure deployment
 

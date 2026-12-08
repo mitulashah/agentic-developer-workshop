@@ -1,169 +1,222 @@
-# Lab 8, optional: Power BI, Foundry IQ, agent evaluation and deployment
+# Lab 8, optional: finance analysis app and agent
 
-This lab connects the finance app from Lab 7 to Power BI and Foundry IQ
-through configuration, evaluates the `finance-analyst` agent and deploys the
-app. Skip any part you don't have access to.
+Labs 8 and 9 build a finance analysis app over a ledger of actual and budget
+amounts. Each calculated figure shows its formula and the source cells or rows
+it came from. A Microsoft Foundry prompt agent named `finance-analyst` writes
+the narrative: it summarizes the figures and the differences between actual,
+budget and prior periods, and every number it states must match a figure it
+cites. Lab 9 swaps in Power BI through the Fabric IQ MCP server and Foundry IQ
+knowledge base context through configuration.
 
-| Swap | Setting | Service |
-|---|---|---|
-| Ledger source | `FINANCE_SOURCE=power-bi` or **Source: Power BI** | A Power BI semantic model queried with DAX through the Fabric IQ MCP server's `ExecuteQuery` tool |
-| Context | `KB_MCP_ENDPOINT` | A Foundry IQ knowledge base MCP endpoint (`knowledge_base_retrieve` tool) |
+This lab reads local Excel workbooks. Steps 1 to 3 and 6 run without Azure.
+Steps 4 and 5 use the agent and need a Microsoft Foundry project with a
+deployed chat model that supports structured outputs, and `az login` with the
+**Azure AI User** role on the project. Model calls may incur charges.
 
-Use only the fictional samples or data you are allowed to send to these
-services. Model, search and capacity use may incur charges.
+The sample workbooks in `fixtures\finance` describe a fictional company,
+Northwind Energy Trading. All amounts are synthetic.
 
-## 1. Load the ledger from Power BI
+## Ledger format
 
-**Objective:** run the same analyses over a Power BI semantic model.
-**Prerequisites:** Lab 7; a Power BI semantic model with a `Finance` table
-holding the six ledger columns (import `fixtures\finance\northwind-fy2026.xlsx`
-in Power BI Desktop and publish it, or use your own model); the Fabric IQ MCP
-server enabled for your tenant; build permission on the model; and Azure CLI
-sign-in (`az login`) as a user. The Fabric IQ MCP server uses delegated user
-sign-in with the `Item.Read.All` and `Item.Execute.All` scopes. It does not
-accept service principals.
+Each source provides rows with six columns:
+
+| Column | Example |
+|---|---|
+| Scenario | `Actual` or `Budget` |
+| Period | `2026-Q2` |
+| Segment | `Gas Trading` |
+| Account | `Revenue`, `COGS` or `Opex` |
+| Amount | `2300000` |
+| Currency | `USD` |
+
+In Excel the header row can be anywhere in the first 10 rows of the sheet named
+by `FINANCE_SHEET` (default `Ledger`). Other columns, such as notes, are
+ignored. Several rows for the same scenario, period, segment and account are
+added together.
+
+Amounts in different currencies are never added together.
+
+## 1. Install and run a summary
+
+**Objective:** calculate a period summary and trace a figure to its cells.
+**Prerequisites:** Lab 1 setup (virtual environment and `.env`).
 
 ```powershell
-python -m pip install -c requirements.lock -e '.[finance]'
-$env:POWERBI_SEMANTIC_MODEL_ID = '00000000-0000-0000-0000-000000000000'
-python -m workshop_lab finance load --source power-bi
-python -m workshop_lab finance analyze summary --period 2026-Q2 --source power-bi
+python -m pip install -c requirements.lock -e '.[dev,ui,finance]'
+python -m workshop_lab finance analyze summary --period 2026-Q2 --out artifacts\finance\q2-summary.json
 ```
 
-The app connects to `FABRIC_IQ_MCP_URL` (default
-`https://fabriciq.svc.cloud.microsoft/v1/mcp/fabriciq`) and runs
-`FINANCE_DAX_QUERY` (by default a `SELECTCOLUMNS` over `'Finance'`) through the
-`ExecuteQuery` tool.
+`workshop-finance analyze summary ...` is the same command.
 
-**Expected:** with the sample workbook imported, the same figures as Lab 7.
-Citations change from cells to rows, such as `power-bi:<model-id>:row 12`.
+**Expected:** JSON with 24 figures, the source facts they use and a rules
+narrative. For 2026-Q2 actuals:
 
-**Exercise:** change the DAX query to filter one segment and confirm the
-all-segments totals change.
+| Segment | Revenue | Gross margin | Operating income |
+|---|---|---|---|
+| Crude Marketing | USD 2,750,000 | 12.0% | USD 35,000 |
+| Gas Trading | USD 4,250,000 | 28.0% | USD 670,000 |
+| Power Trading | USD 6,450,000 | 19.4% | USD 530,000 |
+| All segments | USD 13,450,000 | 20.6% | USD 1,235,000 |
+
+Gas Trading revenue has the formula
+`northwind-fy2026.xlsx:Ledger!E16 + northwind-fy2026.xlsx:Ledger!E17`: two rows
+(2,300,000 and 1,950,000) added together.
+
+**Exercise:** open `fixtures\finance\northwind-fy2026.xlsx`, find rows 16 and
+17 and confirm the Gas Trading revenue. Then follow the gross margin figure's
+`inputs` in the JSON back to the same cells.
+
+**Troubleshooting:** `Period '...' not found` lists the periods in the
+workbook. Budget covers 2026-Q1 to Q4; actuals cover Q1 to Q3. `Workbook not
+found` paths are relative to the current directory.
+
+## 2. Compare actual with budget and view a trend
+
+**Objective:** run the other two analyses.
+**Prerequisites:** step 1.
 
 ```powershell
-$env:FINANCE_DAX_QUERY = "EVALUATE FILTER(SELECTCOLUMNS('Finance', ""Scenario"", 'Finance'[Scenario], ""Period"", 'Finance'[Period], ""Segment"", 'Finance'[Segment], ""Account"", 'Finance'[Account], ""Amount"", 'Finance'[Amount], ""Currency"", 'Finance'[Currency]), [Segment] = ""Gas Trading"")"
-python -m workshop_lab finance analyze summary --period 2026-Q2 --source power-bi
+python -m workshop_lab finance analyze variance --period 2026-Q2
+python -m workshop_lab finance analyze trend --segment "Gas Trading" --metric revenue
 ```
 
-**Troubleshooting:**
+**Expected:**
 
-- `Cannot map ExecuteQuery inputs (...)` lists the tool's input names. Set
-  `FINANCE_MCP_ARGS` to a JSON object with the right names, for example
-  `{"semanticModelId": "...", "daxQuery": "..."}`.
-- `MCP server has no ExecuteQuery tool` lists the available tools. Set
-  `FINANCE_MCP_TOOL` if your server names it differently.
-- `Query result is missing columns` means the query does not return all six
-  ledger columns. Column names such as `Finance[Amount]` are accepted.
-- HTTP 401 or 403 means the sign-in, tenant setting or model permission is
-  missing.
+- Variance: Gas Trading revenue USD 50,000 (1.2%) and operating income
+  USD 120,000 (21.8%) above budget; Crude Marketing operating income
+  USD -115,000 (-76.7%) below budget.
+- Trend: Gas Trading revenue up USD 150,000 (3.7%) in 2026-Q2 and USD 250,000
+  (5.9%) in 2026-Q3.
 
-## 2. Retrieve context from a Foundry IQ knowledge base
+**Troubleshooting:** `--metric` accepts `revenue`, `cogs`, `gross_profit`,
+`opex` and `operating_income`. Segment names must match the workbook exactly.
 
-**Objective:** add cited policy or commentary text alongside the figures.
-**Prerequisites:** an Azure AI Search service with a Foundry IQ knowledge base
-(for example, one built over finance policy documents), and either the
-**Search Index Data Reader** role on the search service for your sign-in or an
-admin key for development. A role assigned on the knowledge base alone is not
-enough.
+## 3. Handle data issues
+
+**Objective:** see how incomplete or inconsistent data is reported.
+**Prerequisites:** step 1.
 
 ```powershell
-$env:KB_MCP_ENDPOINT = 'https://your-search.search.windows.net/knowledgebases/your-kb/mcp?api-version=2026-11-01-preview'
-# Optional, development only; without a key, DefaultAzureCredential is used.
-$env:AZURE_SEARCH_API_KEY = 'replace-locally'
-python -m workshop_lab finance context "How should budget variances above 10% be explained?"
+python -m workshop_lab finance load --workbook fixtures\finance\northwind-data-issues.xlsx
+python -m workshop_lab finance analyze summary --period 2026-Q1 --workbook fixtures\finance\northwind-data-issues.xlsx
 ```
 
-**Expected:** JSON with passages cited as `knowledge-base:1`,
-`knowledge-base:2` and so on. The app's **Knowledge base** tab runs the same
-search.
+**Expected:** four data issues, each with its cell:
 
-**Troubleshooting:** `Set KB_MCP_ENDPOINT` means the endpoint is missing. HTTP
-401 or 403 means the key or role is wrong. If no passages come back, check the
-knowledge base sources in the Foundry portal.
+| Issue | Cell |
+|---|---|
+| Formula with no calculated value (Gas Trading Opex) | `Ledger!E6` |
+| Rows in EUR and USD (Power Trading Revenue) | `Ledger!E7`, `Ledger!E8` |
+| Blank amount (Crude Marketing COGS) | `Ledger!E12` |
+| `n/a` amount (Crude Marketing Opex) | `Ledger!E13` |
 
-## 3. Give the agent the knowledge base
+Figures that depend on a problem cell, including every all-segments total, are
+listed as not calculated.
 
-**Objective:** let the `finance-analyst` agent from Lab 7 retrieve knowledge
-base passages while it writes the narrative.
-**Prerequisites:** step 2 and Lab 7 step 4.
+**Exercise:** copy the workbook, open it in Excel, save it and load it again.
+Excel stores calculated values for formulas when it saves, so the formula issue
+disappears.
 
-In the Foundry portal, create a project connection to the knowledge base MCP
-endpoint (the Foundry IQ quickstart names it `knowledge-base-mcp`), then
-publish a new agent version:
+**Troubleshooting:** files written by scripts often store formulas without
+values. Open and save them in Excel before loading.
+
+## 4. Create the analysis agent
+
+**Objective:** create the `finance-analyst` prompt agent in your Foundry
+project and use it to summarize a variance analysis.
+**Prerequisites:** step 1 and the Foundry project described above.
+
+Add the settings to `.env`, or set them in the current shell:
 
 ```powershell
-$env:FINANCE_KB_CONNECTION = 'knowledge-base-mcp'
+$env:FOUNDRY_PROJECT_ENDPOINT = 'https://your-resource.services.ai.azure.com/api/projects/your-project'
+$env:FINANCE_AGENT_MODEL = 'your-model-deployment'
 python -m workshop_lab finance agent-create
+python -m workshop_lab finance analyze variance --period 2026-Q2 --reviewer foundry
 ```
 
-**Expected:** the new version reports `"knowledge_base": true` and has an MCP
-tool limited to `knowledge_base_retrieve`.
+**Expected:** `agent-create` prints `{"name": "finance-analyst", "version": "1",
+"knowledge_base": false}`; running it again creates a new version.
+`FINANCE_AGENT_NAME` changes the agent name.
 
-**Troubleshooting:** `Agent creation failed: HttpResponseError` usually means
-the connection name or a role is wrong.
+The analysis has a narrative with `reviewer: "foundry-agent"`, the agent name,
+a summary of how actuals differ from budget, and findings that each list the
+figure IDs they rely on. Every number in the narrative matches a figure it
+cites. If the agent states a number that is not a calculated figure, cites an
+unknown figure ID or returns text that is not JSON, the command stops with
+`Narrative failed validation: ...` and nothing is saved.
 
-## 4. Evaluate the agent
+**Troubleshooting:** `Set FINANCE_AGENT_MODEL` or `Set FOUNDRY_PROJECT_ENDPOINT`
+names the missing setting. `Agent creation failed: HttpResponseError` usually
+means a role or deployment name is wrong. `Agent call failed` means the project
+endpoint, agent name or sign-in is wrong.
 
-**Objective:** measure the agent's narratives against the evaluation cases and
-see validation reject unsupported numbers.
-**Prerequisites:** Lab 7 step 4.
+## 5. Use the app
+
+**Objective:** run analyses in the browser, with the agent summarizing the
+results, and trace figures.
+**Prerequisites:** step 4. Without step 4 the app writes a rules narrative.
 
 ```powershell
-python -m workshop_lab finance evaluate --reviewer foundry --out artifacts\finance\evaluation-agent.json
+python -m workshop_lab finance ui
 ```
 
-**Expected:** exit code 0 and 4 of 4 cases passing. Every number in each
-narrative matches a figure it cites.
+Open `http://127.0.0.1:8503`. The app binds to loopback only; pass `--port` to
+change the port.
 
-**Exercise:** in the Foundry portal, edit the agent's instructions to ask for a
-forecast of the next quarter, save a new version and run the evaluation again.
-The validation rejects any forecast number because it is not a calculated
-figure. Run `python -m workshop_lab finance agent-create` to restore the
-original instructions as a new version.
+**Expected:**
 
-**Troubleshooting:** `Agent call failed` means the project endpoint, agent name
-(`FINANCE_AGENT_NAME`) or sign-in is wrong. Repeated validation failures mean
-the agent's instructions need tightening.
+1. **Analyze** with the sample ledger shows the workbook name and value count.
+   Choose an analysis, period and scenario, then **Calculate**.
+2. **Findings** shows the agent's summary and findings with the figures each
+   finding cites. The caption reads **Narrative: Foundry agent**.
+   **Figures** shows every figure and its value.
+3. **Calculation details** shows each figure's formula and source cells, and
+   **Trace a figure** shows the source rows behind one figure.
+4. **Sample with data issues** shows the issues table and the figures that
+   were not calculated.
+5. **Upload** accepts your own `.xlsx` workbook in the ledger format.
+6. **Processing options** > **Narrative: Rules** writes the narrative without
+   the agent. It is the default when `FOUNDRY_PROJECT_ENDPOINT` is not set.
+7. **Export** > **Download JSON** saves the same result the CLI produces.
 
-## 5. Deploy to Azure
+**Troubleshooting:** if the port is in use, run with `--port 8504`. `Agent call
+failed` means the agent doesn't exist in the project set by
+`FOUNDRY_PROJECT_ENDPOINT`; run step 4, or choose **Narrative: Rules**.
 
-**Objective:** run the finance analysis app as a Container App with the
-`finance-analyst` prompt agent.
-**Prerequisites:** the [Azure deployment preparation](setup.md#optional-azure-deployment)
-with the Lab 8 switches; the finance extra installed locally.
+## 6. Run local evaluations
 
-The deployed app reads the sample workbooks (`FINANCE_SOURCE=excel`). Its
-managed identity has **Azure AI User** on the Foundry account. Deploy the app,
-then create the prompt agent:
+**Objective:** measure calculation quality against expected results.
+**Prerequisites:** step 1.
 
 ```powershell
-azd deploy finance-ui
-azd env set CREATE_PROMPT_AGENTS true
-azd hooks run postdeploy
-azd env get-value FINANCE_UI_URL
+python -m workshop_lab finance evaluate
 ```
 
-**Expected:** the hook prints the name and version of the `finance-analyst`
-agent. In the app at
-`FINANCE_UI_URL`, the sample workbooks load, and **Calculate** returns a
-narrative from the deployed agent whose numbers match the figures it cites.
+**Expected:** exit code 0 and a report at `artifacts\finance\evaluation.json`
+with 4 of 4 cases and 45 of 45 checks passing. The cases live in
+`fixtures\finance-evals.json`.
 
-**Exercise:** run the step 4 evaluation from your machine against the deployed
-agent:
+**Exercise:** add a fifth case for the 2026-Q3 variance. Calculate the expected
+values by hand from the workbook first, then run the evaluations.
+
+**Troubleshooting:** a failing check lists the expected and actual values in the
+report. Fix the workbook or the calculation, not the expected value.
+
+## 7. Read the code
+
+| File | Purpose |
+|---|---|
+| `src\workshop_lab\finance\sources.py` | Excel, Power BI (Fabric IQ MCP) and Foundry IQ adapters. |
+| `src\workshop_lab\finance\calc.py` | Figures, formulas and source tracing. |
+| `src\workshop_lab\finance\agent.py` | Prompt agent creation, rules narrative and narrative validation. |
+| `src\workshop_lab\finance\evaluation.py` | Evaluation runner. |
+| `src\workshop_lab\finance\ui.py` | Streamlit app. |
+| `tests\test_finance.py` | Unit, adapter, CLI and UI tests. |
 
 ```powershell
-$env:FOUNDRY_PROJECT_ENDPOINT = (azd env get-value FOUNDRY_PROJECT_ENDPOINT)
-python -m workshop_lab finance evaluate --reviewer foundry --out artifacts\finance\evaluation-azure.json
+python -m pytest tests\test_finance.py
 ```
 
-**Troubleshooting:** HTTP 403 from the agent means a role assignment hasn't
-propagated yet; wait a few minutes. A UI that shows a placeholder page hasn't
-been deployed yet; run `azd deploy finance-ui`. When you're done with every
-deployed lab, run `azd down --purge`.
-
-## References
-
-- [Foundry IQ: connect a knowledge base to an agent](https://learn.microsoft.com/azure/foundry/agents/how-to/foundry-iq-connect)
-- [Get started with the Fabric IQ MCP server](https://learn.microsoft.com/fabric/iq/connectors/fabric-iq-mcp)
-- [Microsoft Foundry prompt agents](https://learn.microsoft.com/azure/foundry/agents/overview)
+Continue to [Lab 9](lab-9-optional.md) to connect Power BI and Foundry IQ,
+evaluate the agent and deploy the app.

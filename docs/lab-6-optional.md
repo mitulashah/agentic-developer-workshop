@@ -1,152 +1,174 @@
-# Lab 6, optional: Azure extraction, agent evaluation and deployment
+# Lab 6, optional: contract comparison app and agent
 
-This lab swaps the contract comparison app from Lab 5 onto Azure extraction
-through configuration, evaluates the `contract-comparison` agent and deploys
-the app. It needs an Azure subscription.
+Labs 6 and 7 add a second, separate application: a two-document contract
+comparison app. It is independent of the research agent.
 
-| Swap | Setting | Service |
-|---|---|---|
-| Extraction | `CONTRACTS_EXTRACTOR=document-intelligence` | Azure AI Document Intelligence, `prebuilt-layout` model |
-| Extraction | `CONTRACTS_EXTRACTOR=content-understanding` | Azure Content Understanding in Foundry Tools, `prebuilt-layout` analyzer |
+The app reads two contracts, splits each into numbered sections, aligns sections
+by term (payment, termination, governing law and so on) and labels every term
+**equivalent**, **different**, **missing** or **needs review**. A Microsoft
+Foundry prompt agent named `contract-comparison` reviews the terms the rules
+cannot settle and summarizes how the two documents differ. Every finding cites
+the section number and page in each document with the quoted text. The sample
+contracts in `fixtures\contracts` are fictional. Results are a review aid, not
+legal advice.
 
-Use only the fictional samples or documents you are allowed to send to your
-Azure resources. Azure analysis and model calls may incur charges.
+Steps 1, 4 and 5 run locally without Azure. Steps 2 and 3 use the agent and
+need a Microsoft Foundry project with a deployed chat model that supports
+structured outputs, and `az login` with the **Azure AI User** role on the
+project. Model calls may incur charges.
 
-## 1. Extract with Document Intelligence
+## 1. Install and compare the sample pair
 
-**Objective:** extract sections with layout roles and page numbers from Azure.
-**Prerequisites:** Lab 5; an Azure AI Document Intelligence (or Foundry Tools)
-resource; either a key or Entra ID sign-in (`az login`) with the
-**Cognitive Services User** role on the resource.
+**Objective:** run a comparison from the command line and read the cited output.
+**Prerequisites:** Lab 1 setup (virtual environment and `.env`).
 
 ```powershell
-python -m pip install -c requirements.lock -e '.[contracts]'
-$env:DOCUMENTINTELLIGENCE_ENDPOINT = 'https://your-resource.cognitiveservices.azure.com/'
-# Optional; without a key, DefaultAzureCredential is used.
-$env:DOCUMENTINTELLIGENCE_KEY = 'replace-locally'
+python -m pip install -c requirements.lock -e '.[dev,ui,contracts]'
+python -m workshop_lab contracts compare fixtures\contracts\gas-supply-seller.md fixtures\contracts\gas-supply-buyer.md --out artifacts\contracts\seller-vs-buyer.json
+```
+
+`workshop-contracts compare ...` is the same command.
+
+**Expected:** a JSON report with 13 findings:
+
+- Different: payment terms (20 vs 25 days), termination (30 vs 60 days) and
+  governing law (Texas vs New York).
+- Missing: force majeure (only in Document A) and credit support (only in
+  Document B).
+- Needs review: confidentiality and assignment.
+- Equivalent: the remaining six terms.
+
+Each finding has `a` and `b` citations such as `gas-supply-seller.md §6 p.2`.
+
+**Exercise:** open both sample files and confirm each "different" value and
+each citation against the source text. Then compare the seller form with
+`gas-supply-seller-renumbered.md`. The sections are reordered and renumbered,
+but every term should be equivalent.
+
+**Troubleshooting:** `No numbered sections found` means the file has no
+headings like `## 6. Payment Terms` or `6. Payment Terms`. `File not found`
+paths are relative to the current directory.
+
+## 2. Create the comparison agent
+
+**Objective:** create the `contract-comparison` prompt agent in your Foundry
+project and use it to review and summarize the sample pair.
+**Prerequisites:** step 1 and the Foundry project described above.
+
+Add the settings to `.env`, or set them in the current shell:
+
+```powershell
+$env:FOUNDRY_PROJECT_ENDPOINT = 'https://your-resource.services.ai.azure.com/api/projects/your-project'
+$env:CONTRACTS_AGENT_MODEL = 'your-model-deployment'
+python -m workshop_lab contracts agent-create
+python -m workshop_lab contracts compare fixtures\contracts\gas-supply-seller.md fixtures\contracts\gas-supply-buyer.md --reviewer foundry --out artifacts\contracts\seller-vs-buyer-agent.json
+```
+
+**Expected:** `agent-create` prints `{"name": "contract-comparison", "version": "1"}`;
+running it again creates the next version. Inspect the agent in the Foundry
+portal. `CONTRACTS_AGENT_NAME` changes the agent name.
+
+The comparison report has `reviewer: "foundry-agent"`, the agent name and a
+`summary` of how Document B differs from Document A. The agent decides the
+status of confidentiality and assignment, the two terms the rules could not
+settle, and cites both documents for each. The other statuses match step 1.
+
+**Troubleshooting:** `Set CONTRACTS_AGENT_MODEL` means the deployment name is
+missing. A 403 means your identity lacks the project role. A model deployment
+that doesn't support structured outputs fails at creation or first call.
+`Agent response failed validation` names the check that failed, such as a
+missing citation or a number in the summary that isn't in either document;
+rerun to see whether it is consistent. `Agent call failed` usually means the
+agent name doesn't exist in the project.
+
+## 3. Use the app
+
+**Objective:** compare documents in the browser, with the agent reviewing and
+summarizing the differences.
+**Prerequisites:** step 2. Without step 2 the app compares with rules only.
+
+```powershell
+python -m workshop_lab contracts ui
+```
+
+Open `http://127.0.0.1:8502`. The app binds to loopback only; pass `--port` to
+change the port.
+
+**Expected:**
+
+1. **Compare** with the default sample pair calls the agent and shows its
+   summary of the differences, counts for each status and a list of terms.
+   The caption reads **Review: Foundry agent**. Different, missing and
+   needs-review terms are shown first; select **Equivalent** to include matches.
+2. Expanding a term shows the difference and the quoted text from each document
+   side by side, with section and page citations. Terms the agent decided show
+   **Reviewed by Foundry agent**.
+3. **Processing options** > **Review: Rules** compares without the agent. It
+   is the default when `FOUNDRY_PROJECT_ENDPOINT` is not set.
+4. **Upload** accepts your own pair. Local extraction reads PDF (text layer),
+   Markdown and text files up to 20 MB each. Changing either document clears
+   the previous result.
+5. **Document details** shows each file's hash and section count, and
+   **Export** > **Download JSON** saves the same report the CLI produces.
+
+**Troubleshooting:** if the port is in use, run with `--port 8503`. `Agent call
+failed` means the agent doesn't exist in the project set by
+`FOUNDRY_PROJECT_ENDPOINT`; run step 2, or choose **Review: Rules**. Scanned or
+image-only PDFs have no text layer and local extraction reports an error. Use
+Lab 7's Azure extractors for those files.
+
+## 4. Compare PDFs
+
+**Objective:** confirm page citations survive PDF extraction.
+**Prerequisites:** the `contracts` extra (installs `pypdf`).
+
+```powershell
 python -m workshop_lab contracts sample-pdfs --out artifacts\contracts\samples
-python -m workshop_lab contracts extract artifacts\contracts\samples\gas-supply-seller.pdf --extractor document-intelligence
+python -m workshop_lab contracts compare artifacts\contracts\samples\gas-supply-seller.pdf artifacts\contracts\samples\gas-supply-buyer.pdf
 ```
 
-**Expected:** JSON with `provider: "document-intelligence"`, 12 sections and
-page numbers. Page headers, footers and page numbers are skipped.
+**Expected:** the same statuses as step 1, with citations such as
+`gas-supply-buyer.pdf §6 p.2`.
 
-**Exercise:** compare the pair with Document Intelligence and check the
-statuses against Lab 5.
+**Troubleshooting:** `PDF extraction needs pypdf` means the `contracts` extra is
+not installed.
+
+## 5. Run local evaluations
+
+**Objective:** measure comparison quality against expected results.
+**Prerequisites:** step 1.
 
 ```powershell
-python -m workshop_lab contracts compare artifacts\contracts\samples\gas-supply-seller.pdf artifacts\contracts\samples\gas-supply-buyer.pdf --extractor document-intelligence
-python -m workshop_lab contracts evaluate --extractor document-intelligence --out artifacts\contracts\evaluation-di.json
+python -m workshop_lab contracts evaluate
 ```
 
-Evaluations with an Azure extractor render every case to PDF first.
+**Expected:** exit code 0 and a report at `artifacts\contracts\evaluation.json`
+with 4 of 4 cases passing. The cases live in `fixtures\contracts-evals.json`.
 
-**Troubleshooting:** `Set DOCUMENTINTELLIGENCE_ENDPOINT` means the endpoint is
-missing. HTTP 401 or 403 means the key or role assignment is wrong. If the
-service labels a section heading differently, `extract` shows fewer sections;
-compare its output with the local extraction. `CONTRACTS_DI_MODEL` selects a
-different model ID.
+**Exercise:** write a third sample contract that changes one value the rules
+already detect (for example the contract quantity), add a case for it, and run
+the evaluations. Then add a change the rules cannot see, such as "shall" versus
+"may", and record the result. That gap is what the agent reviews; Lab 7
+evaluates it.
 
-## 2. Extract with Content Understanding
+**Troubleshooting:** a failing check lists the term, expected status and actual
+status in the report. Fix the sample or the rules; do not loosen the expected
+result to make a case pass.
 
-**Objective:** use the Content Understanding GA API (`2025-11-01`) through the
-`azure-ai-contentunderstanding` SDK.
-**Prerequisites:** a Microsoft Foundry resource in a region that supports
-Content Understanding; a key or **Cognitive Services User** role. Some prebuilt
-analyzers need default model deployments configured on the resource. If the
-service reports missing defaults, follow
-[Content Understanding prerequisites](https://learn.microsoft.com/azure/ai-services/content-understanding/quickstart/use-ai-foundry).
+## 6. Read the code
+
+| File | Purpose |
+|---|---|
+| `src\workshop_lab\contracts\extraction.py` | Local, Document Intelligence and Content Understanding extractors behind one `extract(data, filename, side)` interface. |
+| `src\workshop_lab\contracts\compare.py` | Term mapping, value extraction and status rules. |
+| `src\workshop_lab\contracts\agent.py` | Prompt agent creation, the request sent to it, and validation of its findings and summary. |
+| `src\workshop_lab\contracts\evaluation.py` | Evaluation runner. |
+| `src\workshop_lab\contracts\ui.py` | Streamlit app. |
+| `tests\test_contracts.py` | Unit, CLI and UI tests. |
 
 ```powershell
-$env:CONTENTUNDERSTANDING_ENDPOINT = 'https://your-resource.services.ai.azure.com/'
-# Optional; without a key, DefaultAzureCredential is used.
-$env:CONTENTUNDERSTANDING_KEY = 'replace-locally'
-python -m workshop_lab contracts extract artifacts\contracts\samples\gas-supply-buyer.pdf --extractor content-understanding
-python -m workshop_lab contracts evaluate --extractor content-understanding --out artifacts\contracts\evaluation-cu.json
+python -m pytest tests\test_contracts.py
 ```
 
-**Expected:** JSON with `provider: "content-understanding"`, sections and page
-numbers.
-
-**Troubleshooting:** `CONTRACTS_CU_ANALYZER` selects another analyzer, such as
-a custom analyzer you created. An HTTP 404 usually means the analyzer ID or
-region is wrong.
-
-In the app, choose the extractor in **Processing options** > **Extraction**. Uploads can then include
-Word documents and images, which local extraction does not read.
-
-## 3. Evaluate the agent
-
-**Objective:** measure the `contract-comparison` agent from Lab 5 against the
-evaluation cases and improve its instructions.
-**Prerequisites:** Lab 5 step 2.
-
-```powershell
-python -m workshop_lab contracts evaluate --reviewer foundry --out artifacts\contracts\evaluation-agent.json
-python -m workshop_lab contracts evaluate --extractor document-intelligence --reviewer foundry --out artifacts\contracts\evaluation-agent-di.json
-```
-
-**Expected:** exit code 0 and 4 of 4 cases passing. Each case also checks that
-the agent returned a summary. Where the rules left a term for review, a case
-may accept more than one status from the agent.
-
-**Exercise:** change `INSTRUCTIONS` in `src\workshop_lab\contracts\agent.py`,
-run `python -m workshop_lab contracts agent-create` to publish a new version,
-and evaluate again. Keep the change only if no case regresses.
-
-**Troubleshooting:** `Agent response failed validation` names the check that
-failed. If it repeats across runs, tighten the instructions and create a new
-version. A failing `summary` check means the agent returned no summary.
-
-## 4. Deploy to Azure
-
-**Objective:** run the contract comparison app as a Container App with its own
-Document Intelligence and Content Understanding resources and the
-`contract-comparison` prompt agent.
-**Prerequisites:** the [Azure deployment preparation](setup.md#optional-azure-deployment)
-with the Lab 6 switches; the contracts extra installed locally.
-
-Provisioning creates `di-lab-*` and `cu-lab-*` resources with local
-authentication disabled. The app's managed identity has
-**Cognitive Services User** on both and **Azure AI User** on the Foundry
-account. Deploy the app, then create the prompt agent:
-
-```powershell
-azd deploy contracts-ui
-azd env set CREATE_PROMPT_AGENTS true
-azd hooks run postdeploy
-azd env get-value CONTRACTS_UI_URL
-```
-
-**Expected:** the hook prints the name and version of the `contract-comparison`
-agent. Later `azd deploy`
-runs create a new version. In the app at `CONTRACTS_UI_URL`,
-**Compare** reviews and summarizes with the deployed agent, and
-**Document Intelligence** and **Content Understanding** extract with the
-deployed resources.
-
-**Exercise:** compare the sample pair with **Local** and then with
-**Document Intelligence** extraction. The statuses should match Lab 5.
-
-To run the CLI from your machine against the deployed resources, with
-`AZURE_PRINCIPAL_ID` set during preparation. The deployed resource accepts only
-Entra ID sign-in, so clear any key from step 1:
-
-```powershell
-Remove-Item Env:\DOCUMENTINTELLIGENCE_KEY -ErrorAction SilentlyContinue
-$env:DOCUMENTINTELLIGENCE_ENDPOINT = (azd env get-value DOCUMENTINTELLIGENCE_ENDPOINT)
-python -m workshop_lab contracts evaluate --extractor document-intelligence --out artifacts\contracts\evaluation-azure.json
-```
-
-**Troubleshooting:** HTTP 403 from extraction or the reviewer means a role
-assignment hasn't propagated yet; wait a few minutes. `Set FOUNDRY_PROJECT_ENDPOINT`
-from the hook means provisioning hasn't finished. A UI that shows a placeholder
-page hasn't been deployed yet; run `azd deploy contracts-ui`. When you're done
-with every deployed lab, run `azd down --purge`.
-
-## References
-
-- [Document Intelligence layout model](https://learn.microsoft.com/azure/ai-services/document-intelligence/prebuilt/layout)
-- [Content Understanding overview](https://learn.microsoft.com/azure/ai-services/content-understanding/overview)
-- [Content Understanding Python SDK](https://learn.microsoft.com/python/api/overview/azure/ai-contentunderstanding-readme)
-- [Foundry prompt agents](https://learn.microsoft.com/azure/ai-foundry/agents/overview)
+Continue to [Lab 7](lab-7-optional.md) to use Azure extraction, evaluate the
+agent and deploy the app.
