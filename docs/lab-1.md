@@ -1,13 +1,13 @@
-# Lab 1: build an evidence-first research baseline
+# Lab 1: build a research baseline
 
-Lab 1 is required. Finish with a source inventory, page-citation inspection,
-cross-source question and reproducible local baseline. Follow [setup](setup.md)
-before starting; never introduce customer records or private decks.
+In this lab you check which sources are ready, search each source, add a public
+PDF, ask a cross-source question and save a local evaluation baseline. Complete
+[setup](setup.md) before you start. Use only public or synthetic data.
 
-## 1. Establish readiness and the data boundary
+## 1. Check source and model readiness
 
-**Objective:** distinguish source readiness from model readiness.
-**Prerequisites:** installed `dev,ui,research` extras and an isolated state folder.
+**Objective:** see which sources are available and whether the model is configured.
+**Prerequisites:** the `dev,ui,research` extras installed and a separate state folder.
 
 ```powershell
 python -m workshop_lab research status --state-dir artifacts\research
@@ -15,51 +15,50 @@ python -m workshop_lab research preflight
 python -m workshop_lab research evaluate --out artifacts\research\lab1.json
 ```
 
-**Expected:** simulated source inventory and a local evaluation report.
-Preflight may report missing model settings; that does not block source exercises.
-**Exercise:** label each result simulated source, deterministic control, protocol
-smoke, real inference or Azure-deployed verification.
-**Troubleshooting:** local PASS does not resolve a missing model key. Do not
-reinterpret transport doubles as live inference.
+**Expected:** a list of simulated sources and a local evaluation report.
+Preflight may report missing model settings. You can still do the source steps.
+**Troubleshooting:** a passing local evaluation does not mean the model is
+configured. Fix model settings using [setup](setup.md) before step 5.
 
 ## 2. Inspect SQL and ETRM evidence
 
-**Objective:** compare fixed-template source queries without allowing SQL generation.
-**Prerequisites:** simulated Snowflake and RightAngle modes.
+**Objective:** compare results from the Snowflake and RightAngle sources.
+**Prerequisites:** Snowflake and RightAngle in simulated mode (the default).
 
 ```powershell
 python -m workshop_lab research search snowflake "gas" --limit 3
 python -m workshop_lab research search rightangle "gas" --limit 3
 ```
 
-**Expected:** a limited set of synthetic evidence with source IDs, citations, dates and
-units. **Exercise:** compare location, commodity, period and quantities; explicitly
-identify anything that cannot be joined safely. Explain why a template-based
-connector cannot accept arbitrary SQL or book-changing commands.
-**Troubleshooting:** use a supported search term if empty. Do not enable live
-mode merely to get more rows; a real account requires approved read-only access.
+**Expected:** a few synthetic results, each with a source ID, citation, date and units.
+**Exercise:** compare location, commodity, period and quantity across the two
+sources. Note any records you cannot safely match. Both sources run fixed query
+templates, so you cannot pass in your own SQL.
+**Troubleshooting:** if a search returns nothing, try another term such as
+"gas". Live mode needs approved read-only credentials.
 
 ## 3. Add a public PDF
 
-**Objective:** verify research retrieval against original pages.
-**Prerequisites:** a public text PDF at `artifacts\research\public-report.pdf`,
-the research extra and permission to reuse the content.
+**Objective:** search a PDF and check results against the original pages.
+**Prerequisites:** a public, text-based PDF saved as
+`artifacts\research\public-report.pdf` that you are allowed to reuse.
 
 ```powershell
 python -m workshop_lab research ingest artifacts\research\public-report.pdf
 python -m workshop_lab research search research "natural gas" --limit 3
 ```
 
-**Expected:** indexed text and document/page citations for matching terms.
-**Exercise:** open the cited page, verify the quote, record publication and
-extraction dates, and note table/symbol losses. Try a term absent from the PDF.
-**Troubleshooting:** image-only PDFs need OCR outside this lab; encrypted or
-unsupported PDFs may fail explicitly. Do not manufacture page text.
+**Expected:** the PDF is indexed and matches include document and page citations.
+**Exercise:** open the cited page and confirm the quoted text. Record the
+publication date and the date you indexed it, and note any tables or symbols
+that did not extract cleanly. Search for a term that is not in the PDF.
+**Troubleshooting:** image-only (scanned) PDFs have no text to extract. Encrypted
+or unsupported PDFs fail with an error.
 
 ## 4. Read weather, financials and ERCOT separately
 
-**Objective:** avoid misleading cross-source freshness and unit assumptions.
-**Prerequisites:** default simulated modes; no private data.
+**Objective:** check dates and units for each source before combining them.
+**Prerequisites:** default simulated modes.
 
 ```powershell
 python -m workshop_lab research search weather "Houston" --limit 3
@@ -67,48 +66,45 @@ python -m workshop_lab research search financials "energy" --limit 3
 python -m workshop_lab research search ercot "demand" --limit 3
 ```
 
-**Expected:** dated synthetic observations, not current weather, actual SEC
-financial advice or live grid signals. **Exercise:** make a small evidence table
-in your handoff: source, provider, mode, observation/filing period, retrieval
-date, geography, units and limitation. Distinguish MW from MWh, MMBtu and dollars.
-**Troubleshooting:** a fresh retrieval of an old record remains old evidence.
-The synthetic operational/weather/ERCOT scenario is dated January 14, 2027,
-14:00 UTC; the fictional disclosure is dated September 30, 2026. A future-dated
-fixture is a scenario/clock warning, not a forecast generated today. Do not assume
-the same date/location across sources or infer causality.
+**Expected:** dated synthetic observations for each source.
+**Exercise:** build a small table with source, provider, mode, observation or
+filing period, retrieval date, location, units and limitations. Keep MW, MWh,
+MMBtu and dollars separate.
+**Troubleshooting:** the retrieval date does not change when a record was
+observed. The weather, ERCOT and operational sample data is dated January 14,
+2027, 14:00 UTC, and the sample financial disclosure is dated September 30, 2026.
+Do not assume sources share the same date or location.
 
-## 5. Ask and inspect a cross-source answer
+## 5. Ask a cross-source question
 
-**Objective:** observe genuine tool use and grounded synthesis.
-**Prerequisites:** real configured Chat Completions endpoint/model/key from
-[setup](setup.md); public/synthetic evidence only.
+**Objective:** see the agent call source tools and cite its evidence.
+**Prerequisites:** a configured Chat Completions endpoint, model and key from
+[setup](setup.md).
 
 ```powershell
 python -m workshop_lab research ask "Compare Gulf gas position evidence with Houston weather and ERCOT demand. Cite the evidence, preserve units and explain dates, missing links and uncertainty."
 python -m workshop_lab research ask "What can the public research and financial evidence support about energy demand, and what remains unverified?"
 ```
 
-**Expected:** successful inference returns citations, evidence, limitations and
-tool activity. **Exercise:** check every cited ID against retrieval and challenge
-one unsupported conclusion. Do not ask the agent to execute a trade.
-**Troubleshooting:** configuration/inference failure is explicit. Without an
-observed successful configured call, record **real inference: not run** and
-continue the source/control lab; don't fabricate an answer.
+**Expected:** an answer with citations, evidence, limitations and the tools it called.
+**Exercise:** check each cited ID against your search results from steps 2-4 and
+challenge one conclusion the evidence does not support.
+**Troubleshooting:** if the model is not configured or the call fails, the
+command reports an error. Fix the settings in [setup](setup.md) and retry.
 
-## 6. Agree a small, scoped Lab 2–3 build
+## 6. Choose your research improvement
 
-**Objective:** choose one verifiable research improvement, not a new trading
-workflow. **Prerequisites:** completed source inventory and local baseline.
+**Objective:** pick one small improvement to build in Labs 2 and 3.
+**Prerequisites:** steps 1-4 complete.
 
 ```powershell
 python -m workshop_lab research evaluate --out artifacts\research\lab1-baseline.json
 git --no-pager diff --stat
 ```
 
-**Expected:** saved baseline and an understood checkout diff.
-**Exercise:** use the [research change brief](task-briefs.md#research-change) to
-pick a page-citation, freshness, unit-comparability or fixed-template improvement.
-Agree scope, focused tests and a negative case before editing.
-**Troubleshooting:** don't solve the participant comparison/gate exercises early,
-rewrite fixtures or add operational writes. Lab 4 hosting is optional and cannot
-be a prerequisite for completing Labs 1–3.
+**Expected:** a saved baseline report and a clean or understood diff.
+**Exercise:** read the [research change brief](task-briefs.md#research-change)
+and pick one improvement: page citations, freshness, unit comparability or a new
+fixed query template. Agree the scope, the tests and one failure case before you
+edit any code.
+**Troubleshooting:** leave the Lab 2 comparison and gate exercises until Lab 2.

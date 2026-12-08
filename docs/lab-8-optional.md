@@ -1,9 +1,8 @@
 # Lab 8, optional: Power BI, Foundry IQ and a Foundry prompt agent
 
 This lab connects the finance app from Lab 7 to Microsoft services through
-configuration. Skip any part you don't have access to. Nothing here changes the
-local path: `FINANCE_SOURCE=excel` and the **Rules** narrative keep working
-without Azure or Power BI.
+configuration. Skip any part you don't have access to. The Excel source and the
+**Rules** narrative from Lab 7 keep working without Azure or Power BI.
 
 Three independent swaps are available:
 
@@ -13,18 +12,8 @@ Three independent swaps are available:
 | Context | `KB_MCP_ENDPOINT` | A Foundry IQ knowledge base MCP endpoint (`knowledge_base_retrieve` tool) |
 | Narrative | `--reviewer foundry` or **Narrative: Foundry agent** | A Microsoft Foundry prompt agent named `finance-analyst` |
 
-Calculations always stay in Python. The agent only receives calculated figures
-and data issues, and its narrative is rejected unless every number matches a
-figure it cites. A configured service never falls back to local data or the
-rules narrative; missing settings, failed sign-in or service errors stop with
-an error.
-
-> These paths have tests that use MCP and Foundry client doubles; the lab
-> authors have not run them against live Power BI, Foundry IQ or Foundry
-> resources. Treat your first live run as the verification step and compare its
-> results with the Lab 7 evaluations.
-
-Use only the fictional samples or data you are allowed to send to these
+Missing settings, failed sign-in or service errors stop the command with an
+error. Use only the fictional samples or data you are allowed to send to these
 services. Model, search and capacity use may incur charges.
 
 ## 1. Load the ledger from Power BI
@@ -45,12 +34,10 @@ python -m workshop_lab finance load --source power-bi
 python -m workshop_lab finance analyze summary --period 2026-Q2 --source power-bi
 ```
 
-The adapter connects to `FABRIC_IQ_MCP_URL` (default
-`https://fabriciq.svc.cloud.microsoft/v1/mcp/fabriciq`) over streamable HTTP
-with a token for `https://analysis.windows.net/powerbi/api/.default` and the
-`X-Variants: Fabric.Routing.FabricIQ.V2` header. It reads the tool list, maps the
-semantic model ID and DAX query to the `ExecuteQuery` input names and runs
-`FINANCE_DAX_QUERY` (by default a `SELECTCOLUMNS` over `'Finance'`).
+The app connects to `FABRIC_IQ_MCP_URL` (default
+`https://fabriciq.svc.cloud.microsoft/v1/mcp/fabriciq`) and runs
+`FINANCE_DAX_QUERY` (by default a `SELECTCOLUMNS` over `'Finance'`) through the
+`ExecuteQuery` tool.
 
 **Expected:** with the sample workbook imported, the same figures as Lab 7.
 Citations change from cells to rows, such as `power-bi:<model-id>:row 12`.
@@ -159,7 +146,7 @@ validation rejects any forecast number because it is not a calculated figure.
 
 **Troubleshooting:** `Agent call failed` means the project endpoint, agent name
 (`FINANCE_AGENT_NAME`) or sign-in is wrong. Repeated validation failures mean
-the instructions need tightening; do not relax the validation.
+the agent's instructions need tightening.
 
 ## Settings
 

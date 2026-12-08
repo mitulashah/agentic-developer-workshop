@@ -1,10 +1,9 @@
 # Lab 7, optional: finance analysis app
 
-Labs 7 and 8 add a third, separate application: finance analysis over a ledger
-of actual and budget amounts. Python does every calculation; each figure keeps
-its formula and the source cells or rows it came from. A narrative can only
-quote numbers that match a calculated figure. This lab runs entirely on local
-Excel workbooks and needs no model, Azure or Power BI access. Lab 8 swaps in
+Labs 7 and 8 build a finance analysis app over a ledger of actual and budget
+amounts. Each calculated figure shows its formula and the source cells or rows
+it came from. This lab runs on local Excel workbooks and needs no model, Azure
+or Power BI access. Lab 8 swaps in
 Power BI through the Fabric IQ MCP server, Foundry IQ knowledge base context and
 a Microsoft Foundry prompt agent through configuration.
 
@@ -180,8 +179,7 @@ The app's **Evaluations** tab runs the same cases.
 values by hand from the workbook first, then run the evaluations.
 
 **Troubleshooting:** a failing check lists the expected and actual values in the
-report. Fix the workbook or the calculation; do not change an expected value
-just to make a case pass.
+report. Fix the workbook or the calculation, not the expected value.
 
 ## 6. Read the code
 

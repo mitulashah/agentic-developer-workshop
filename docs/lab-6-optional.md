@@ -13,12 +13,9 @@ Two independent swaps are available:
 | Extraction | `CONTRACTS_EXTRACTOR=content-understanding` | Azure Content Understanding in Foundry Tools, `prebuilt-layout` analyzer |
 | Review | `--reviewer foundry` or **Review: Foundry agent** | A Microsoft Foundry prompt agent named `contract-comparison` |
 
-A configured Azure option never falls back to local behavior. Missing settings,
-failed sign-in or service errors stop the comparison with an error.
-
-> These Azure paths have tests that use client doubles; the lab authors have not
-> run them against live Azure resources. Treat your first live run as the
-> verification step and compare its results with the local evaluations.
+When you select an Azure option, missing settings, failed sign-in or service
+errors stop the comparison with an error. Compare your first Azure results with
+the local evaluations.
 
 Use only the fictional samples or documents you are allowed to send to your
 Azure resources. Azure analysis and model calls may incur charges.
@@ -137,8 +134,8 @@ unless it:
 - cites at least one supplied section ID from each document;
 - includes a non-empty summary.
 
-Different and missing results from the rules are never sent, so the agent
-cannot hide a changed value or a missing term. Agent findings show
+Different and missing results from the rules are not sent to the agent. Agent
+findings show
 **Reviewed by Foundry agent** in the app.
 
 The evaluations accept either `equivalent` or `needs_review` for

@@ -76,8 +76,7 @@ change the port.
 4. **Download JSON** saves the same report the CLI produces.
 
 **Troubleshooting:** if the port is in use, run with `--port 8503`. Scanned or
-image-only PDFs have no text layer; local extraction reports this instead of
-guessing. Use Lab 6's Azure extractors for those files.
+image-only PDFs have no text layer and local extraction reports an error. Use Lab 6's Azure extractors for those files.
 
 ## 3. Compare PDFs
 
