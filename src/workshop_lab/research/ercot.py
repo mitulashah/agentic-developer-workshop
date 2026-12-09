@@ -26,6 +26,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 from urllib.request import Request, build_opener
 from zoneinfo import ZoneInfo
 
+from ..prompts import load_prompt
 from .models import ResearchError
 
 API_BASE = "https://api.ercot.com/api/public-reports"
@@ -40,12 +41,7 @@ DEFAULT_SETTLEMENT_POINT = "HB_HOUSTON"
 DEFAULT_WEB_AGENT_NAME = "ercot-web-search"
 CENTRAL = ZoneInfo("America/Chicago")
 MAX_TOKEN_BYTES = 256 * 1024
-WEB_INSTRUCTIONS = (
-    "Search ercot.com with the Bing Custom Search tool and list the most relevant ERCOT "
-    "reports, market notices or press releases for the request. Cite every page you use. "
-    "Do not report prices, loads or other market figures; the caller gets those from the "
-    "ERCOT Public API."
-)
+WEB_INSTRUCTIONS = load_prompt("research", "ercot-web-search")
 
 
 class MockApi:

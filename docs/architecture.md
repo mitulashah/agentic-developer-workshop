@@ -29,6 +29,15 @@ Their UIs select Foundry review by default when `FOUNDRY_PROJECT_ENDPOINT` is
 set; local rules remain an explicit alternative. A failed configured agent call
 does not switch to rules.
 
+Every prompt the models see is a Markdown file under
+[`src/workshop_lab/prompts/<agent>/`](../src/workshop_lab/prompts/), loaded with
+`load_prompt(agent, name)`. The files ship in the package and the hosted
+container, and a missing file fails with its expected path. The research folder
+holds the agent instructions, tool descriptions, the citation correction, the
+reviewed-guidance header, memory extraction, the ERCOT web search agent and the
+answer judge. `deploy/agents/*.json` repeat the contract and finance instructions
+for `azd`, and a test keeps them identical to the prompt files.
+
 ## Research: tools and source swaps
 
 ```mermaid

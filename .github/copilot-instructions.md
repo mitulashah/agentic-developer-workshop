@@ -132,6 +132,9 @@ comparison and finance analysis apps and unfinished participant exercises.
   flags default false. Root down must clean up the companion UI environment.
   Keep deployment prompt JSON instructions/schemas consistent with the Python
   prompt agents; publish exercise instruction changes with agent-create.
+  All model prompt text lives in `src/workshop_lab/prompts/<agent>/*.md`, loaded
+  by `load_prompt`; don't inline prompts in Python. Prompt edits are behavior
+  changes: rerun the evaluations.
   Keep `DEPLOY_*` switches,
   least-privilege managed-identity roles and no secrets in templates; validate with
   `az bicep build --file infra/main.bicep`,
