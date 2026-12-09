@@ -391,10 +391,13 @@ def evaluation_rows(report: dict) -> list[dict]:
                 for problem in (run.get("error_type"), run.get("judge_error"))
                 if problem
             ]
+        score = item.get("score")
         rows.append(
             {
                 "Case": item.get("id", ""),
-                "Score": f"{item.get('score') or 0:.2f} / {item.get('minimum_score', 0):.2f}",
+                "Score": "not scored"
+                if score is None
+                else f"{score:.2f} / {item.get('minimum_score', 0):.2f}",
                 "Failed checks": ", ".join(failed) or item.get("error_type", "precondition"),
             }
         )

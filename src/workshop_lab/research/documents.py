@@ -6,6 +6,7 @@ import hashlib
 import os
 import re
 import sqlite3
+from contextlib import closing
 from datetime import datetime, timezone
 from io import BytesIO
 from pathlib import Path
@@ -157,7 +158,7 @@ class DocumentIndex:
         state_dir = Path(state_dir)
         state_dir.mkdir(parents=True, exist_ok=True)
         self.path = state_dir / "documents.sqlite"
-        with self._connect() as connection:
+        with closing(self._connect()) as connection, connection:
             connection.execute(
                 """CREATE TABLE IF NOT EXISTS chunks (
                 id TEXT PRIMARY KEY, file_hash TEXT NOT NULL, name TEXT NOT NULL,
@@ -237,7 +238,7 @@ class DocumentIndex:
             raise ResearchError(
                 "Document has no extractable text; image-only PDFs require future OCR."
             )
-        with self._connect() as connection:
+        with closing(self._connect()) as connection, connection:
             # Content-addressing makes repeated ingestion idempotent.
             connection.executemany(
                 "INSERT OR IGNORE INTO chunks "
@@ -320,7 +321,7 @@ class DocumentIndex:
             "CASE WHEN lower(text) LIKE ? ESCAPE '\\' THEN 1 ELSE 0 END" for _ in terms
         )
         patterns = [f"%{term}%" for term in terms]
-        with self._connect() as connection:
+        with closing(self._connect()) as connection, connection:
             connection.execute("PRAGMA query_only = ON")
             rows = connection.execute(
                 f"SELECT *, ({scores}) AS score FROM chunks WHERE {predicates} "

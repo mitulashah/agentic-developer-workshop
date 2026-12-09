@@ -44,7 +44,9 @@ sample-source configuration when comparing candidates.
 Each question's expected points, sources and limitations are in
 `fixtures\research-evals.json`. A question passes when every metric is at least
 its `minimum_score`. Answers that make up evidence IDs or skip the source tools
-are not scored. The questions always run against sample data, even if `.env`
+are not scored. If any `--repeat` run fails, the question shows no score rather
+than an average of the runs that worked. The questions always run against fresh
+sample data, even if `.env`
 switches a source to live; a run that returns other evidence is reported as
 incompatible, not scored. The JSON report keeps every answer, each source's mode
 and the reason for each score.
@@ -103,7 +105,8 @@ are listed as improved or regressed in the report's `comparison` section.
 **Exercise:** keep the change only if the targeted metric rises and no other
 metric falls for any question. Otherwise revert the change and try a different
 hypothesis. Unscored answers are not improvements; resolve their errors before
-comparing. Use the same
+comparing. Questions whose sources ran in different modes in the two reports are
+listed under `Not compared (source modes changed)`. Use the same
 `--judge` and `--repeat` options for the baseline and the candidate. When you
 keep a change, make the candidate report your new baseline and repeat steps 3
 and 4.

@@ -161,11 +161,13 @@ python -m workshop_lab research evaluate --live --live-data --out artifacts\rese
 **Expected:** a `Data: configured` line, then scores for the live-data
 questions. These check what the answer covers, such as a price per MWh, the
 observation time and the reporting period, not specific numbers. A question
-whose source is not live, or which returns `mock` or unavailable evidence, is
+whose source is not live, or whose answer uses `mock`, sample or unavailable
+evidence from any source, is
 listed under `Incompatible data (not scored)` with the reason, and the model is
-not called for it. Every report records each source's mode under
-`source_modes`. Don't compare a live-data report with a sample-data baseline;
-the command refuses.
+not called when that is known in advance. Every report records each source's
+configured mode under `configured_source_modes` and the mode actually used under
+`source_modes`, for example `live` and `mock` for ERCOT without credentials.
+Don't compare a live-data report with a sample-data baseline; the command refuses.
 
 | Source | Live option |
 |---|---|

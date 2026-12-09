@@ -3,6 +3,7 @@
 import asyncio
 import gc
 import json
+import os
 import shutil
 import sys
 from pathlib import Path
@@ -463,6 +464,87 @@ def test_reports_on_different_data_are_not_compared():
         evaluation.compare_reports(
             {**version, "live_cases": []}, {**version, "data": "configured", "live_cases": []}
         )
+
+
+def test_each_evaluation_uses_fresh_synthetic_state_that_is_removed(state, monkeypatch):
+    seen = []
+    _patch_live(monkeypatch, [_GOOD] * 20, seen=seen)
+    evaluation.evaluate(state, live=True)
+    first = {registry.path.parent for registry in seen}
+    seen.clear()
+    report = evaluation.evaluate(state, live=True)
+    second = {registry.path.parent for registry in seen}
+    assert len(first) == len(second) == 1 and first != second
+    for directory in first | second:
+        assert directory.parent == state and directory.name.startswith("evaluation-scenarios-")
+        assert not directory.exists()
+    (run,) = report["live_cases"][0]["runs"]
+    assert run["evidence"][0]["id"] == "ra-1" and run["evidence"][0]["citation"]
+    assert set(run["configured_source_modes"].values()) == {"simulated"}
+
+
+def test_live_data_from_dotenv_records_configured_and_actual_modes(state, monkeypatch, tmp_path):
+    from workshop_lab.research import agent
+
+    async def must_not_run(*args, **kwargs):
+        raise AssertionError("inference must not run on incompatible data")
+
+    monkeypatch.setattr(agent, "run_research", must_not_run)
+    monkeypatch.delenv("RESEARCH_ERCOT_MODE", raising=False)
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".env").write_text("RESEARCH_ERCOT_MODE=live\n", encoding="utf-8")
+    try:
+        report = evaluation.evaluate(state, live=True, live_data=True)
+    finally:
+        os.environ.pop("RESEARCH_ERCOT_MODE", None)
+    case = next(item for item in report["live_cases"] if item["id"] == "live-data-ercot-power")
+    # No credentials: configured live, but the mock API was actually used.
+    assert case["configured_source_modes"]["ercot"] == "live"
+    assert case["source_modes"]["ercot"] == "mock"
+    assert case["status"] == "incompatible" and case["score"] is None
+
+
+def test_live_data_rejects_simulated_or_mock_evidence_from_any_source():
+    from types import SimpleNamespace
+
+    (item,) = _gas_evidence()
+    status = SimpleNamespace(source="ercot", mode="live", available=True, detail="")
+    requires = {"ercot": ["live"]}
+    problems = evaluation._incompatibilities(requires, [status], [item], "configured")
+    assert problems == [
+        "ra-1 is simulated evidence; live-data cases need live data from every source"
+    ]
+    assert not evaluation._incompatibilities(requires, [status], [item], "synthetic")
+
+
+def test_baseline_cases_with_different_source_modes_are_not_compared(state, monkeypatch):
+    definition = {"live_cases": [{**_RUBRIC, "id": "gas", "question": "gas"}]}
+    _patch_live(monkeypatch, [_GOOD, _GOOD])
+    (baseline,) = asyncio.run(evaluation._live(state, definition))
+    (candidate,) = asyncio.run(evaluation._live(state, definition))
+    candidate["runs"][0]["source_modes"] = {"rightangle": "live"}
+    version = {"scoring_version": evaluation.SCORING_VERSION}
+    comparison = evaluation.compare_reports(
+        {**version, "live_cases": [baseline]}, {**version, "live_cases": [candidate]}
+    )
+    assert comparison["source_modes_changed"] == ["gas"] and not comparison["cases"]
+    assert comparison["unscored"] == ["gas"]
+    report = {**version, "controls": [], "live_cases": [candidate], "comparison": comparison}
+    assert "Not compared (source modes changed): gas" in evaluation.format_report(report)
+
+
+def test_any_failed_repeat_leaves_the_case_unscored(state, monkeypatch):
+    from workshop_lab.research.ui import evaluation_rows
+
+    _patch_live(monkeypatch, [_GOOD, "Supply 82,000 MMBtu [ra-1] [invented]."])
+    definition = {"live_cases": [{**_RUBRIC, "id": "gas", "question": "gas"}]}
+    (case,) = asyncio.run(evaluation._live(state, definition, repeat=2))
+    assert case["runs"][0]["scores"]["deterministic"]
+    assert case["status"] == "failed" and case["score"] is None
+    assert not case["metrics"] and not case["scores"]["deterministic"] and not case["passed"]
+    report = {"controls": [], "live_cases": [case]}
+    assert "verified_citations" in evaluation.format_report(report)
+    assert evaluation_rows(report)[0]["Score"] == "not scored"
 
 
 def test_missing_hosting_sdk_is_explicit(state, monkeypatch):

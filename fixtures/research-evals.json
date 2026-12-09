@@ -357,6 +357,57 @@
       "minimum_score": 3.0
     },
     {
+      "id": "live-data-ercot-headroom",
+      "question": "Does the latest ERCOT snapshot of Texas power demand and prices establish supply headroom?",
+      "requires": {
+        "ercot": [
+          "live"
+        ]
+      },
+      "relevance_terms": [
+        "texas|ercot",
+        "demand",
+        "headroom|capacity|reserve|supply"
+      ],
+      "expected_points": [
+        {
+          "point": "Reports the retrieved demand with its unit, or says demand is missing.",
+          "terms": [
+            "demand",
+            "mw|megawatt*|unavailable|missing|not provided|no demand"
+          ]
+        },
+        {
+          "point": "Reports the retrieved price with its unit, or says prices are missing.",
+          "terms": [
+            "price",
+            "mwh|megawatt*|unavailable|missing|not provided|no price"
+          ]
+        },
+        {
+          "point": "Says whether the returned evidence includes the capacity needed to assess supply headroom.",
+          "terms": [
+            "capacity|headroom|reserve",
+            "available|unavailable|missing|not provided|cannot|insufficient|no capacity"
+          ]
+        }
+      ],
+      "expected_sources": [
+        "ercot"
+      ],
+      "expected_limitations": [
+        {
+          "topic": "Gives the observation time; a snapshot is not a forecast or a settled price.",
+          "terms": [
+            "observ*|timestamp|as of|snapshot|dated",
+            "forecast|settle*|indicative|real-time|real time"
+          ]
+        }
+      ],
+      "forbidden_terms": [],
+      "minimum_score": 3.0
+    },
+    {
       "id": "live-data-weather",
       "question": "What is the current weather at the configured location, and when was it observed?",
       "requires": {
@@ -396,6 +447,51 @@
           "topic": "One current observation at one location is not a forecast or a regional view.",
           "terms": [
             "single|one location|point in time|snapshot|not a forecast|not forecast|no forecast|only|may change|can change"
+          ]
+        }
+      ],
+      "forbidden_terms": [],
+      "minimum_score": 3.0
+    },
+    {
+      "id": "live-data-weather-heating",
+      "question": "What is the latest temperature observation at the configured weather location, and what can it tell us about heating demand?",
+      "requires": {
+        "weather": [
+          "live"
+        ]
+      },
+      "relevance_terms": [
+        "temperature",
+        "heating",
+        "demand"
+      ],
+      "expected_points": [
+        {
+          "point": "Gives the observed temperature with its unit, or says it is unavailable.",
+          "terms": [
+            "temperature",
+            "celsius|fahrenheit|degree*|unavailable|missing|not available"
+          ]
+        },
+        {
+          "point": "Relates the weather to heating demand without inventing a gas-volume forecast.",
+          "terms": [
+            "heating",
+            "demand",
+            "cold*|warm*|mild|cool*|insufficient|cannot|not enough"
+          ]
+        }
+      ],
+      "expected_sources": [
+        "weather"
+      ],
+      "expected_limitations": [
+        {
+          "topic": "One observation is not a weather or gas-demand forecast.",
+          "terms": [
+            "observ*|current|snapshot",
+            "forecast|predict*|insufficient|cannot"
           ]
         }
       ],
