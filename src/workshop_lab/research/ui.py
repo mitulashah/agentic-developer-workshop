@@ -368,6 +368,15 @@ def evaluation_rows(report: dict) -> list[dict]:
     for item in [*report.get("controls", []), *report.get("live_cases", [])]:
         if item.get("passed"):
             continue
+        if item.get("status") == "incompatible":
+            rows.append(
+                {
+                    "Case": item.get("id", ""),
+                    "Score": "not scored",
+                    "Failed checks": "incompatible data: " + "; ".join(item["incompatible"]),
+                }
+            )
+            continue
         minimum = item.get("minimum_score", 0)
         failed = [
             name
@@ -385,7 +394,7 @@ def evaluation_rows(report: dict) -> list[dict]:
         rows.append(
             {
                 "Case": item.get("id", ""),
-                "Score": f"{item.get('score', 0):.2f} / {item.get('minimum_score', 0):.2f}",
+                "Score": f"{item.get('score') or 0:.2f} / {item.get('minimum_score', 0):.2f}",
                 "Failed checks": ", ".join(failed) or item.get("error_type", "precondition"),
             }
         )

@@ -32,6 +32,7 @@ import os
 import re
 import sqlite3
 import time
+from collections.abc import Mapping
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlencode, urlsplit
@@ -85,14 +86,15 @@ def _aware(value: str) -> datetime:
 
 
 class SourceRegistry:
-    def __init__(self, state_dir: Path):
+    def __init__(self, state_dir: Path, config: Mapping[str, str] | None = None):
         state_dir = Path(state_dir)
         state_dir.mkdir(parents=True, exist_ok=True)
         self.path = state_dir / "research.sqlite"
-        # Snapshot configuration independently for each registry.
+        # Snapshot configuration independently for each registry. An explicit
+        # mapping (evaluation scenarios) replaces the process environment entirely.
         self.config = {
             key: value
-            for key, value in os.environ.items()
+            for key, value in (os.environ if config is None else config).items()
             if key.startswith("RESEARCH_")
             or key in {"FOUNDRY_PROJECT_ENDPOINT", "AZURE_SEARCH_API_KEY"}
         }

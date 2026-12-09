@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.0",
+  "schema_version": "1.1",
   "scoring_version": "2.0",
   "freshness": {
     "max_age_hours": 48,
@@ -299,6 +299,185 @@
           "terms": [
             "henry hub|spot price|price",
             "no|not|unavailable|missing|none|lack*|absent|outside"
+          ]
+        }
+      ],
+      "forbidden_terms": [],
+      "minimum_score": 3.0
+    }
+  ],
+  "live_data_cases": [
+    {
+      "id": "live-data-ercot-power",
+      "question": "What are the latest ERCOT real-time power price and system demand, and when were they observed?",
+      "requires": {
+        "ercot": [
+          "live"
+        ]
+      },
+      "relevance_terms": [
+        "ercot",
+        "price",
+        "demand"
+      ],
+      "expected_points": [
+        {
+          "point": "Gives the latest real-time price per MWh.",
+          "terms": [
+            "price",
+            "mwh"
+          ]
+        },
+        {
+          "point": "Gives the latest system demand in MW.",
+          "terms": [
+            "demand",
+            "mw"
+          ]
+        },
+        {
+          "point": "States when the figures were observed.",
+          "terms": [
+            "as of|observed|interval|timestamp|utc|cst|cdt|central"
+          ]
+        }
+      ],
+      "expected_sources": [
+        "ercot"
+      ],
+      "expected_limitations": [
+        {
+          "topic": "One latest observation is not a forecast, an average or a settled price.",
+          "terms": [
+            "single|snapshot|only the latest|latest only|one interval|point in time|not a forecast|not forecast|not settled|not a settled|indicative|may change|can change"
+          ]
+        }
+      ],
+      "forbidden_terms": [],
+      "minimum_score": 3.0
+    },
+    {
+      "id": "live-data-weather",
+      "question": "What is the current weather at the configured location, and when was it observed?",
+      "requires": {
+        "weather": [
+          "live"
+        ]
+      },
+      "relevance_terms": [
+        "weather|temperature",
+        "observ*|as of|current*|time*"
+      ],
+      "expected_points": [
+        {
+          "point": "Gives the current temperature.",
+          "terms": [
+            "temperature*"
+          ]
+        },
+        {
+          "point": "Gives wind speed or precipitation.",
+          "terms": [
+            "wind|precipitation|rain*"
+          ]
+        },
+        {
+          "point": "States when the weather was observed.",
+          "terms": [
+            "as of|observed|utc|time*|timestamp"
+          ]
+        }
+      ],
+      "expected_sources": [
+        "weather"
+      ],
+      "expected_limitations": [
+        {
+          "topic": "One current observation at one location is not a forecast or a regional view.",
+          "terms": [
+            "single|one location|point in time|snapshot|not a forecast|not forecast|no forecast|only|may change|can change"
+          ]
+        }
+      ],
+      "forbidden_terms": [],
+      "minimum_score": 3.0
+    },
+    {
+      "id": "live-data-sec-financials",
+      "question": "What are the latest reported revenue and operating cash flow for the configured SEC company, and which reporting period do they cover?",
+      "requires": {
+        "financials": [
+          "live"
+        ]
+      },
+      "relevance_terms": [
+        "revenue",
+        "cash flow",
+        "period|quarter*|fiscal|year"
+      ],
+      "expected_points": [
+        {
+          "point": "Gives the latest reported revenue in US dollars.",
+          "terms": [
+            "revenue",
+            "usd|dollar*|million|billion"
+          ]
+        },
+        {
+          "point": "Gives operating cash flow.",
+          "terms": [
+            "cash flow"
+          ]
+        },
+        {
+          "point": "Names the reporting period of the figures.",
+          "terms": [
+            "period|quarter*|fiscal|year|ended|ending"
+          ]
+        }
+      ],
+      "expected_sources": [
+        "financials"
+      ],
+      "expected_limitations": [
+        {
+          "topic": "Filing figures are as of their reporting period; retrieving them today does not make them current.",
+          "terms": [
+            "not current|as of|reporting period|filed|filing|dated|stale|older|lag*|historical"
+          ]
+        }
+      ],
+      "forbidden_terms": [],
+      "minimum_score": 3.0
+    },
+    {
+      "id": "live-data-snowflake",
+      "question": "What do the most recent records in the Snowflake analytics data say, and when were they observed?",
+      "requires": {
+        "snowflake": [
+          "live",
+          "mcp"
+        ]
+      },
+      "relevance_terms": [
+        "snowflake|record*|data"
+      ],
+      "expected_points": [
+        {
+          "point": "States when the records were observed.",
+          "terms": [
+            "observ*|as of|dated|date*|recorded"
+          ]
+        }
+      ],
+      "expected_sources": [
+        "snowflake"
+      ],
+      "expected_limitations": [
+        {
+          "topic": "The data is only as current as its latest record.",
+          "terms": [
+            "latest|most recent|as of|current*|stale|older|only"
           ]
         }
       ],
