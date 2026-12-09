@@ -125,7 +125,7 @@ def test_mcp_malformed_or_error_results_fail_without_fallback(
         registry.search("snowflake", "gas")
     assert TOKEN not in str(raised.value)
     status = {item.source: item for item in registry.statuses()}["snowflake"]
-    assert not status.available
+    assert not status.available and status.mode == "mcp"
 
 
 def test_mcp_refuses_sql_or_agent_tools(tmp_path, monkeypatch):
