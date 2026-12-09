@@ -70,8 +70,10 @@ replaced with the deterministic score.
 1. Start from the lowest score in your Lab 1 notes, as question and metric.
 2. Open the report and read that question's `runs[].answer` and the `reason` for
    the score.
-3. Decide which part of the agent caused it: the instructions in `agent.py`, a
-   tool description, the retrieval limit, or a source adapter in `sources.py`.
+3. Decide which part of the agent caused it: the instructions in
+   `src/workshop_lab/prompts/research/instructions.md`, the tool description in
+   `tool-description.md` beside it, the retrieval limit, or a source adapter in
+   `sources.py`.
 4. Write the hypothesis down, for example "the answer omits storage because the
    instructions do not ask it to check every source".
 

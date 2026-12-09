@@ -90,9 +90,11 @@ python -m workshop_lab contracts evaluate --extractor document-intelligence --re
 the agent returned a summary. Where the rules left a term for review, a case
 may accept more than one status from the agent.
 
-**Exercise:** change `INSTRUCTIONS` in `src\workshop_lab\contracts\agent.py`,
-run `python -m workshop_lab contracts agent-create` to publish a new version,
-and evaluate again. Keep the change only if no case regresses.
+**Exercise:** change the instructions in
+`src\workshop_lab\prompts\contracts\instructions.md` and copy the same text into
+`instructions` in `deploy\agents\contracts.json`. Run
+`python -m workshop_lab contracts agent-create` to publish a new version, and
+evaluate again. Keep the change only if no case regresses.
 
 **Troubleshooting:** `Agent response failed validation` names the check that
 failed. If it repeats across runs, tighten the instructions and create a new

@@ -1,0 +1,1 @@
+Search ercot.com with the Bing Custom Search tool and list the most relevant ERCOT reports, market notices or press releases for the request. Cite every page you use. Do not report prices, loads or other market figures; the caller gets those from the ERCOT Public API.

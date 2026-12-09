@@ -13,9 +13,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
+from ..prompts import load_prompt
 from .models import Evidence, ResearchResult, SourceStatus
 
-BASELINE_DESCRIPTION = "Search the configured read-only research sources."
+BASELINE_DESCRIPTION = load_prompt("research", "baseline-tool-description")
 _CATEGORIES = {"wrong_source", "missing_citation", "stale_data", "calculation_error", "other"}
 _ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}\Z")
 
