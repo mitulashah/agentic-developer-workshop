@@ -346,12 +346,25 @@ def evaluation_rows(report: dict) -> list[dict]:
     for item in [*report.get("controls", []), *report.get("live_cases", [])]:
         if item.get("passed"):
             continue
-        failed = [name for name, ok in item.get("metrics", {}).items() if not ok]
+        minimum = item.get("minimum_score", 0)
+        failed = [
+            name
+            for name, value in item.get("metrics", {}).items()
+            if value is False
+            or (not isinstance(value, bool) and isinstance(value, (int, float)) and value < minimum)
+        ]
+        if not failed:
+            failed = [
+                problem
+                for run in item.get("runs", [])
+                for problem in (run.get("error_type"), run.get("judge_error"))
+                if problem
+            ]
         rows.append(
             {
                 "Case": item.get("id", ""),
                 "Score": f"{item.get('score', 0):.2f} / {item.get('minimum_score', 0):.2f}",
-                "Failed checks": ", ".join(failed) or item.get("error_type", ""),
+                "Failed checks": ", ".join(failed) or item.get("error_type", "precondition"),
             }
         )
     return rows
