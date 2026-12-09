@@ -1,62 +1,51 @@
-# Lab 2: work with GitHub Copilot
+# Lab 2: work with your coding agent
 
-This workshop teaches you to work well with GitHub Copilot, the AI pair
-programmer in your editor. The research agent from Lab 1 is the codebase you
-practice on. In this lab you practice five GitHub Copilot skills: give it
-context, ask for a plan before it edits, let tests tell it what to build,
-review what it changes, and have it write a failing test before the fix.
+This workshop teaches you to work well with GitHub Copilot as your coding
+agent. The research agent from Lab 1 is the codebase you practice on. In this
+lab you chat with the agent about the code, ask it for a plan, have it write a
+failing test first, ask for the smallest fix and have it run the tests to
+validate the result. You push back whenever a suggestion is wrong.
 
-At the end you have used each skill once, and you have a new test and a first
-code change for the research-agent improvement you chose in
+At the end you have done each of these once, and you have a new test and a
+first code change for the research-agent improvement you chose in
 [Lab 1, step 4](lab-1.md#4-save-a-baseline-and-choose-your-improvement).
 
-**Prerequisites:** Lab 1, and GitHub Copilot Chat signed in in VS Code with
-this repository open.
+**Prerequisites:** Lab 1, and GitHub Copilot signed in with this repository
+open.
 
-**GitHub Copilot terms used in this lab:**
+The repository has project rules in `.github/copilot-instructions.md`, for
+example "keep the agent read-only" and "keep every citation". GitHub Copilot
+reads them automatically, so you don't need to repeat them in your prompts.
 
-- **Chat view:** the GitHub Copilot panel in VS Code (`Ctrl+Alt+I`).
-- **Ask mode:** GitHub Copilot answers and plans but doesn't change files.
-- **Agent mode:** GitHub Copilot edits files and runs terminal commands for
-  you, asking before it runs each command. Pick the mode from the dropdown under
-  the chat input box.
-- **Custom instructions:** `.github/copilot-instructions.md`. GitHub Copilot
-  adds this file to every chat in this repository, so it already knows the
-  project rules.
-- **Context:** the files you attach to a prompt. Type `#` in the chat box and
-  pick a file, or drag a file onto the chat.
+## 1. Chat with your coding agent about the codebase
 
-## 1. Give GitHub Copilot context
+**Why:** the agent's answers are only as good as its understanding of the code.
+Check that understanding before you ask for changes.
 
-**Skill:** answers are only as good as the context GitHub Copilot has.
-
-Open `.github/copilot-instructions.md` and skim it. These rules are why
-GitHub Copilot keeps the agent read-only and keeps citations. In the Chat view,
-choose **Ask** mode, attach `#agent.py` and ask:
+Ask:
 
 ```text
 How does the research agent answer a question? List the files involved and
-what each one does.
+what each one does. Don't change anything.
 ```
 
-**Good output:** names real files such as `agent.py` (builds the agent and
-checks its answer has citations), `sources.py` (reads the six sources) and
-`cli.py` (the `research` commands). Open one file it names and check it is
-right.
+**Good output:** names real files such as `src/workshop_lab/research/agent.py`
+(builds the agent and checks its answer has citations), `sources.py` (reads the
+six sources) and `cli.py` (the `research` commands). Open one file it names and
+check it is right.
 
-**If the answer is vague:** attach the files it should read and ask again. If
-it names a file that doesn't exist, tell it so; never accept an answer you
-haven't checked.
+**If the answer is vague or wrong:** tell the agent which files to read and ask
+again. If it names a file that doesn't exist, say so. Never accept an answer
+you haven't checked.
 
-## 2. Ask for a plan before any edits
+## 2. Ask the agent to develop a plan, and review it before any edits
 
-**Skill:** a plan is cheap to fix; a wrong 200-line edit is not.
+**Why:** a plan is cheap to fix; a wrong 200-line edit is not.
 
 The warm-up task is a small, separate script. `report.py` summarizes an
 evaluation run (a JSON list of test cases, each passed or failed). You will add
 a `--compare` option that shows which cases got better or worse between two
-runs. The tests in `acceptance.py` already describe exactly what it must do,
-so you don't need to write a spec.
+runs. The tests in `acceptance.py` already describe exactly what it must do.
 
 See the tests fail first:
 
@@ -66,13 +55,12 @@ python acceptance.py --stage compare
 
 **Expected:** `FAILED (failures=2)`.
 
-Still in **Ask** mode, attach `#report.py`, `#test_report.py` and
-`#acceptance.py`, then ask:
+Ask:
 
 ```text
 python acceptance.py --stage compare fails. Read the ComparisonChecks tests in
 acceptance.py and plan the smallest change to report.py and test_report.py that
-makes them pass. Don't write code yet.
+makes them pass. Show me the plan; don't edit any files yet.
 ```
 
 **Good output:** a short plan that changes only `report.py` and
@@ -80,14 +68,14 @@ makes them pass. Don't write code yet.
 
 **Reject the plan** if it edits `acceptance.py`, `policy.json` or anything in
 `fixtures\`. Those files are the exercise; changing them to get a pass is
-cheating. Say so in the chat and ask for a new plan.
+cheating. Tell the agent why and ask for a new plan.
 
-## 3. Let GitHub Copilot build it, and review every change
+## 3. Ask the agent to implement the plan and validate it
 
-**Skill:** agent mode runs the tests and fixes failures itself, but you stay
-the reviewer.
+**Why:** the agent can run the tests and fix its own failures, but you stay the
+reviewer.
 
-Switch to **Agent** mode and ask:
+Ask:
 
 ```text
 Implement the plan. Add tests to test_report.py, then run
@@ -95,9 +83,8 @@ python -m unittest -v and python acceptance.py --stage compare and fix
 failures until both pass. Don't edit acceptance.py, policy.json or fixtures.
 ```
 
-GitHub Copilot asks before it runs each command; read the command and allow
-it. When it finishes, review each changed file in the chat and choose **Keep**
-or **Undo**. Then check it yourself:
+Read each command before you let the agent run it, and read the diff when it
+finishes. Reject any change you don't understand. Then check it yourself:
 
 ```powershell
 python report.py --compare fixtures\baseline.json fixtures\candidate.json
@@ -117,41 +104,40 @@ The acceptance check prints `OK`.
 `python acceptance.py --stage gate`, which adds a pass/fail decision based on
 `policy.json`.
 
-## 4. Have GitHub Copilot write a failing test first
+## 4. Ask the agent to write a failing test first
 
-**Skill:** a failing test proves the problem exists and tells GitHub Copilot
-when it is done.
+**Why:** a failing test proves the problem exists and tells the agent when it
+is done.
 
-Now work on the research agent. Start a new chat (**+** in the Chat view) so
-the warm-up doesn't confuse it. In **Ask** mode, ask, filling in the
-improvement you chose in Lab 1:
+Now work on the research agent. Start a fresh conversation so the warm-up
+doesn't distract the agent, and ask, filling in the improvement you chose in
+Lab 1:
 
 ```text
 I want to <your improvement from Lab 1, step 4>. Find the code in
-src/workshop_lab/research and the tests in tests/ that cover this. Propose one
-test that fails today because of this problem. Don't write the fix yet.
+src/workshop_lab/research and the tests in tests/ that cover this. Write one
+test that fails today because of this problem, run python -m pytest, and
+show me the failure. Don't write the fix yet.
 ```
 
-Check the proposed test fails for the right reason, then switch to **Agent**
-mode and ask it to add only the test and run `python -m pytest`.
+**Expected:** your new test fails for the reason you described and every other
+test passes.
 
-**Expected:** your new test fails and every other test passes.
-
-**If the test passes straight away:** it doesn't show the problem. Ask GitHub
-Copilot why, and for a test that does.
+**If the test passes straight away:** it doesn't show the problem. Ask the
+agent why, and for a test that does.
 
 ## 5. Ask for the smallest fix, then push back
 
-**Skill:** GitHub Copilot often does more than you asked; keep it focused.
+**Why:** the agent often does more than you asked; keep it focused.
 
-In **Agent** mode, ask:
+Ask:
 
 ```text
-Make the new test pass with the smallest change. Run python -m pytest until
-everything passes. Don't change or delete existing assertions.
+Make the new test pass with the smallest change. Run python -m pytest and
+validate that everything passes. Don't change or delete existing assertions.
 ```
 
-Review the diff and push back in the chat when GitHub Copilot:
+Review the diff and push back when the agent:
 
 - changes or removes existing tests to make them pass;
 - drops a source, ID, date, unit or citation from the evidence;
@@ -159,10 +145,15 @@ Review the diff and push back in the chat when GitHub Copilot:
   a live source is unavailable;
 - adds together quantities in different units (for example MMBtu and MW).
 
+Say what is wrong and what you expect instead, for example: "Don't remove that
+assertion; the citation must stay. Find another way."
+
 **Expected:** `python -m pytest` passes. You evaluate and finish this change
 in [Lab 3](lab-3.md).
 
 ## Check your work
+
+Ask the agent to run these and report the results, then confirm them yourself:
 
 ```powershell
 python -m unittest -v
@@ -171,20 +162,20 @@ python -m pytest
 git --no-pager diff --stat
 ```
 
-- All three commands pass.
+- All three test commands pass.
 - The diff shows `report.py`, `test_report.py` and your research change, and
   nothing in `acceptance.py`, `policy.json` or `fixtures\`.
-- You can explain every line GitHub Copilot changed.
+- You can explain every line the agent changed.
 
 ## Troubleshooting
 
-- **GitHub Copilot edits files in Ask mode, or won't edit in Agent mode:**
-  check the mode dropdown under the chat input box.
+- **The agent edits files when you asked only for a plan:** reject the edits
+  and repeat "show me the plan; don't edit any files yet".
 - **It ignores the project rules:** confirm `.github/copilot-instructions.md`
-  exists, then attach it to the prompt.
-- **It keeps changing `acceptance.py` or the fixtures:** undo the change and
+  exists and ask the agent to read it before continuing.
+- **It keeps changing `acceptance.py` or the fixtures:** reject the change and
   say "Don't edit acceptance.py or fixtures" in your prompt.
-- **It loops on the same failure:** stop it, paste the failing test output into
-  a new prompt and ask what the test expects.
+- **It loops on the same failure:** stop it, share the failing test output and
+  ask what the test expects before it tries another fix.
 - **The research change keeps growing:** pick a smaller case from the Lab 1
   list.
