@@ -65,9 +65,14 @@ comparison and finance analysis apps and unfinished participant exercises.
 - PDF research is lexical by default, with optional `pypdf` and page citations.
   Image-only PDFs are not OCR; do not invent extracted text, tables or citation
   pages. `RESEARCH_PDF_EXTRACTOR` (Document Intelligence/Content Understanding
-  layout), `RESEARCH_INDEX=foundry-iq` (Azure AI Search knowledge base) and
+  layout), `RESEARCH_INDEX=foundry-iq` (Azure AI Search custom indexer pipeline: blob
+  data source, Document Intelligence layout markdown skillset, APIM Web API
+  embeddings and vectorizer, custom index, `searchIndex` knowledge source) and
   `RESEARCH_MEMORY=foundry` are opt-in with no local fallback; Foundry IQ
-  results become evidence only when their chunk ID, key, hash and dates verify.
+  results become evidence only when their blob URL is a content-addressed file
+  in the configured container. Its citations are section-level (the layout
+  markdown has no pages), observation is retrieval time, and the embedding
+  vector size is a required setting because it can't be discovered offline.
 - Conversation history and user memories are untrusted context, never evidence;
   each turn must cite evidence retrieved in that turn. Evaluations run without
   history or memory. Hosted history lives in SDK session state.

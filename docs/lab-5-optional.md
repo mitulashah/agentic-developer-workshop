@@ -1,9 +1,9 @@
 # Lab 5, optional: conversation history, memory and Foundry IQ
 
 In this optional lab you let the research agent follow a conversation, keep
-user preferences across conversations, and index research PDFs with Document
-Intelligence or Content Understanding into Azure AI Search, retrieved through a
-Foundry IQ knowledge base.
+user preferences across conversations, and index research PDFs with an Azure AI Search
+custom indexer (Document Intelligence layout, APIM embeddings), retrieved
+through a Foundry IQ knowledge base.
 
 **Prerequisites:** [Lab 4](lab-4-optional.md), step 1. Steps 2 and 3 need an
 Azure subscription and a Foundry project; step 1 runs locally.
@@ -54,65 +54,123 @@ python -m workshop_lab research memory list
 `RESEARCH_MEMORY_SCOPE` scope (default `workshop-user`). Foundry can only
 forget a whole scope: `research memory forget --all`.
 
-## 3. Document Intelligence or Content Understanding with Foundry IQ
+## 3. Foundry IQ over a custom search indexer
 
-**Objective:** extract research PDFs with an Azure service and retrieve them
-through a Foundry IQ knowledge base.
+**Objective:** index research PDFs with an Azure AI Search custom indexer and
+retrieve them through a Foundry IQ knowledge base.
 
-Create a search service with semantic ranker and give your signed-in identity
-**Search Service Contributor** and **Search Index Data Contributor**:
+`search-setup` creates this pipeline:
+
+1. A blob **data source** on your storage container.
+2. A **skillset**: the Document Intelligence layout skill writes markdown
+   sections (h1, h2), the split skill cuts 5,000-character pages with 500
+   overlap, and a Web API skill embeds each page through your APIM embedding
+   endpoint.
+3. A **custom index** (`id`, `parent_id`, `content`, `title`, `url`,
+   `header_1`, `header_2`, `discipline`, `content_vector`) with a Web API
+   vectorizer that calls the same APIM endpoint for query vectors.
+4. An **indexer** that reads the PDFs and projects one search document per page
+   chunk.
+5. A **search index knowledge source** on that index and a **knowledge base**.
+
+You need:
+
+- an Azure AI Search service (Basic or higher) with semantic ranker;
+- a storage account and container for the PDFs;
+- an Azure AI Services (Foundry) resource for Document Intelligence layout;
+- an APIM embedding endpoint protected by a Microsoft Entra app, and the
+  embedding model's vector size.
+
+Turn on the search service's managed identity and give it access:
 
 ```powershell
-az search service create -g <resource-group> -n <search-name> --sku basic --semantic-search free
+az search service update -g <resource-group> -n <search-name> --identity-type SystemAssigned --semantic-search free --auth-options aadOrApiKey --aad-auth-failure-mode http401WithBearerChallenge
+$searchMi = az search service show -g <resource-group> -n <search-name> --query identity.principalId -o tsv
+$storage = az storage account show -g <resource-group> -n <storage-name> --query id -o tsv
+$aiServices = az cognitiveservices account show -g <resource-group> -n <ai-services-name> --query id -o tsv
+az role assignment create --assignee $searchMi --role "Storage Blob Data Reader" --scope $storage
+az role assignment create --assignee $searchMi --role "Cognitive Services User" --scope $aiServices
+```
+
+| Identity | Needs |
+| --- | --- |
+| Search managed identity | **Storage Blob Data Reader** on the storage account (data source) |
+| Search managed identity | **Cognitive Services User** on the AI Services resource (layout skill) |
+| Search managed identity | A token for the APIM app ID URI that APIM accepts. If the Entra app requires assignment, assign an app role to the search identity. |
+| You | **Search Service Contributor** and **Search Index Data Reader** on the search service |
+| You | **Storage Blob Data Contributor** on the container (`ingest` uploads PDFs) |
+
+```powershell
 $search = az search service show -g <resource-group> -n <search-name> --query id -o tsv
 $me = az ad signed-in-user show --query id -o tsv
 az role assignment create --assignee $me --role "Search Service Contributor" --scope $search
-az role assignment create --assignee $me --role "Search Index Data Contributor" --scope $search
-az search service update -g <resource-group> -n <search-name> --auth-options aadOrApiKey --aad-auth-failure-mode http401WithBearerChallenge
+az role assignment create --assignee $me --role "Search Index Data Reader" --scope $search
+az role assignment create --assignee $me --role "Storage Blob Data Contributor" --scope $storage
+az storage container create --account-name <storage-name> -n research-reports --auth-mode login
 ```
 
-Set the extractor and index, then create the index, knowledge source and
-knowledge base:
+Configure and create the pipeline (example values shown; use your own):
 
 ```powershell
-python -m pip install -e '.[contracts]'
-$env:RESEARCH_PDF_EXTRACTOR = 'document-intelligence'   # or content-understanding
-$env:DOCUMENTINTELLIGENCE_ENDPOINT = 'https://<resource>.cognitiveservices.azure.com/'
 $env:RESEARCH_INDEX = 'foundry-iq'
 $env:RESEARCH_SEARCH_ENDPOINT = 'https://<search-name>.search.windows.net'
+$env:RESEARCH_SEARCH_STORAGE_RESOURCE_ID = $storage
+$env:RESEARCH_SEARCH_STORAGE_CONTAINER = 'research-reports'
+$env:RESEARCH_SEARCH_EMBEDDING_URL = 'https://apim-aigovernancehub-dev-me2-001.azure-api.net/foundry-apim/search-embedding'
+$env:RESEARCH_SEARCH_EMBEDDING_AUTH_RESOURCE_ID = 'api://6f3ed4ee-e178-4e10-90a0-7b14c3a888ce/.default'
+$env:RESEARCH_SEARCH_EMBEDDING_DIMENSIONS = '<vector size of the APIM embedding model>'
+$env:RESEARCH_SEARCH_AI_SERVICES_URL = 'https://foundry-aigw-dev-me2-aaird5a1.cognitiveservices.azure.com/'
+$env:RESEARCH_SEARCH_INDEX = 'wells-standards-index'
+$env:RESEARCH_SEARCH_SKILLSET = 'wells-standards-skillset'
+$env:RESEARCH_KNOWLEDGE_SOURCE = 'wells-standards-ks'
 python -m workshop_lab research search-setup
 python -m workshop_lab research ingest path\to\report.pdf
+python -m workshop_lab research search-status
 python -m workshop_lab research ask "What do the research reports say about Gulf gas storage?"
 ```
 
-For Content Understanding, set `CONTENTUNDERSTANDING_ENDPOINT` instead of
-`DOCUMENTINTELLIGENCE_ENDPOINT`. Both services use Entra ID unless you set
-their `_KEY` variables; your identity needs **Cognitive Services User** on the
-resource.
+Optional names: `RESEARCH_SEARCH_DATA_SOURCE`, `RESEARCH_SEARCH_INDEXER`,
+`RESEARCH_KNOWLEDGE_BASE` and `RESEARCH_SEARCH_DISCIPLINE` (default
+`research`).
 
 **Expected:**
 
-- `search-setup` reports the index (`research-chunks`), knowledge source
-  (`research-ks`), knowledge base (`research-kb`) and `auth`.
-- `ingest` reports `extractor` as the selected service and `retrieval` as
-  `foundry-iq`. Page headers, footers and page numbers are not indexed.
-- Research citations keep the `document://<hash>/<name>#page=<n>&chunk=<n>`
-  form, and evidence shows `retrieved_via` as the Foundry IQ knowledge base.
-- `research status` shows the extractor and Foundry IQ in the research
+- `search-setup` reports the data source, index, skillset, indexer, knowledge
+  source and knowledge base names, `embedding_dimensions` and `auth`.
+- `ingest` uploads the PDF to `<container>/<sha256>/<name>` with `title`, `url`
+  and `discipline` blob metadata, then reports `indexer_run` as `requested` or
+  `already running`.
+- `search-status` shows the last indexer run as `success` and
+  `items_processed` of at least 1. Wait for this before you ask.
+- Citations use `document://<hash>/<name>#section=<h1 > h2>&chunk=<id>`. The
+  layout skill's markdown has no page numbers, so evidence shows `page` as not
+  available, and the observation time is the retrieval time.
+- `research status` shows the layout skill and Foundry IQ in the research
   provider.
 
 **Troubleshooting:**
 
-- Text-only files (`.txt`, `.md`) are always extracted locally.
-- An extraction, sign-in, search or memory error never falls back to the local
-  extractor, index or memory. Unset `RESEARCH_PDF_EXTRACTOR`,
-  `RESEARCH_INDEX` or `RESEARCH_MEMORY` to return to the local defaults.
-- HTTP 403 from search means a role is missing or hasn't applied yet; HTTP 400
-  from `search-setup` usually means semantic ranker isn't enabled.
-- Documents ingested before you switched to `foundry-iq` aren't in Azure AI
-  Search; ingest them again.
+- Only PDFs can be ingested with `foundry-iq`. `RESEARCH_PDF_EXTRACTOR`
+  applies to the local index only; the skillset does the extraction here.
+- `search-setup` fails before calling Azure when a setting is missing or
+  malformed. `RESEARCH_SEARCH_EMBEDDING_DIMENSIONS` must match the model's
+  vector size exactly; if it was wrong, delete the index and run setup again.
+- `search-status` errors from `embed-content` mean APIM rejected the search
+  identity's token or returned a different shape. The skill and vectorizer
+  send `values[].data.text` and expect `values[].data.vector`.
+- Errors from `LayoutSkill` usually mean the search identity lacks
+  **Cognitive Services User** or the AI Services URL is wrong.
+- HTTP 403 from search or storage means a role is missing or hasn't applied
+  yet. HTTP 400 from `search-setup` usually means semantic ranker or the
+  managed identity isn't enabled.
+- Extraction, sign-in, search and memory errors never fall back to the local
+  extractor, index or memory. Unset `RESEARCH_INDEX` or `RESEARCH_MEMORY` to
+  return to the local defaults.
+- Documents ingested into the local index aren't in Azure AI Search; ingest
+  them again.
 - Research state in a container resets when it restarts, including local
   threads and memories.
 
 When you're finished, delete the search service with
-`az search service delete -g <resource-group> -n <search-name>`.
+`az search service delete -g <resource-group> -n <search-name>` and the
+container's PDFs.

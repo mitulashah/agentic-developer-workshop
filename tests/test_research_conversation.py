@@ -1,7 +1,6 @@
 import asyncio
 import hashlib
 import json
-from datetime import datetime, timezone
 from types import SimpleNamespace
 
 import httpx
@@ -11,8 +10,9 @@ from workshop_lab.research import conversation
 from workshop_lab.research.azure_search import (
     API_VERSION,
     SEARCH_SCOPE,
+    STORAGE_SCOPE,
     ResearchSearch,
-    search_key,
+    SearchPipeline,
     verified_chunk,
 )
 from workshop_lab.research.conversation import (
@@ -212,53 +212,212 @@ def test_content_understanding_pages_use_paragraph_spans():
     assert azure_pages(b"%PDF", "content-understanding", client) == ["Page one", "Page two"]
 
 
-def _search_transport(requests, retrieve_response=None):
+STORAGE_ID = (
+    "/subscriptions/0000/resourceGroups/rg/providers/Microsoft.Storage/storageAccounts/demostore"
+)
+CONTAINER_URL = "https://demostore.blob.core.windows.net/research-reports"
+EMBEDDING_URL = "https://apim-demo.azure-api.net/foundry-apim/search-embedding"
+EMBEDDING_APP = "api://6f3ed4ee-e178-4e10-90a0-7b14c3a888ce/.default"
+AI_SERVICES = "https://foundry-demo.cognitiveservices.azure.com/"
+SEARCH_ENV = {
+    "RESEARCH_SEARCH_ENDPOINT": "https://demo.search.windows.net",
+    "RESEARCH_SEARCH_STORAGE_RESOURCE_ID": STORAGE_ID,
+    "RESEARCH_SEARCH_EMBEDDING_URL": EMBEDDING_URL,
+    "RESEARCH_SEARCH_EMBEDDING_AUTH_RESOURCE_ID": EMBEDDING_APP,
+    "RESEARCH_SEARCH_EMBEDDING_DIMENSIONS": "1536",
+    "RESEARCH_SEARCH_AI_SERVICES_URL": AI_SERVICES,
+    "RESEARCH_SEARCH_INDEX": "wells-standards-index",
+    "RESEARCH_SEARCH_SKILLSET": "wells-standards-skillset",
+    "RESEARCH_KNOWLEDGE_SOURCE": "wells-standards-ks",
+}
+
+
+def _search_transport(requests, retrieve_response=None, status=None):
     def respond(request):
-        body = json.loads(request.content)
+        body = json.loads(request.content) if request.content.startswith(b"{") else None
         requests.append((request.method, request.url, dict(request.headers), body))
         if request.url.path.endswith("/retrieve"):
             return httpx.Response(200, json=retrieve_response or {"references": []})
+        if request.url.path.endswith("/run"):
+            return httpx.Response(status or 202)
         return httpx.Response(201, json={})
 
     return httpx.MockTransport(respond)
 
 
-def test_search_setup_and_upload_use_ga_api_and_api_key():
+def _user_skillset():
+    # The user's required skillset (etag dropped, chat-mangled `*` paths restored).
+    sections = "/document/markdownDocument/*"
+    pages = f"{sections}/pages/*"
+
+    def field(name, source):
+        return {"name": name, "source": source, "inputs": []}
+
+    return {
+        "skills": [
+            {
+                "@odata.type": "#Microsoft.Skills.Util.DocumentIntelligenceLayoutSkill",
+                "name": "LayoutSkill",
+                "description": "Extract markdown sections via Document Intelligence layout",
+                "context": "/document",
+                "outputMode": "oneToMany",
+                "markdownHeaderDepth": "h2",
+                "outputFormat": "markdown",
+                "extractionOptions": [],
+                "inputs": [field("file_data", "/document/file_data")],
+                "outputs": [{"name": "markdown_document", "targetName": "markdownDocument"}],
+            },
+            {
+                "@odata.type": "#Microsoft.Skills.Text.SplitSkill",
+                "name": "SplitSkill",
+                "description": "Split document content into chunks",
+                "context": sections,
+                "defaultLanguageCode": "en",
+                "textSplitMode": "pages",
+                "maximumPageLength": 5000,
+                "pageOverlapLength": 500,
+                "maximumPagesToTake": 0,
+                "unit": "characters",
+                "inputs": [field("text", f"{sections}/content")],
+                "outputs": [{"name": "textItems", "targetName": "pages"}],
+            },
+            {
+                "@odata.type": "#Microsoft.Skills.Custom.WebApiSkill",
+                "name": "embed-content",
+                "description": "Embed each chunk via the custom-skill embedding endpoint.",
+                "context": pages,
+                "uri": EMBEDDING_URL,
+                "httpMethod": "POST",
+                "timeout": "PT30S",
+                "batchSize": 1,
+                "authResourceId": EMBEDDING_APP,
+                "inputs": [field("text", pages)],
+                "outputs": [{"name": "vector", "targetName": "text_vector"}],
+                "httpHeaders": {},
+            },
+        ],
+        "cognitiveServices": {
+            "@odata.type": "#Microsoft.Azure.Search.AIServicesByIdentity",
+            "subdomainUrl": AI_SERVICES,
+        },
+        "indexProjections": {
+            "selectors": [
+                {
+                    "targetIndexName": "wells-standards-index",
+                    "parentKeyFieldName": "parent_id",
+                    "sourceContext": pages,
+                    "mappings": [
+                        field("content", pages),
+                        field("title", "/document/title"),
+                        field("url", "/document/url"),
+                        field("header_1", f"{sections}/sections/h1"),
+                        field("header_2", f"{sections}/sections/h2"),
+                        field("discipline", "/document/discipline"),
+                        field("content_vector", f"{pages}/text_vector"),
+                    ],
+                }
+            ],
+            "parameters": {"projectionMode": "skipIndexingParentDocuments"},
+        },
+    }
+
+
+def test_search_setup_creates_custom_indexer_pipeline_in_order():
     requests = []
-    search = ResearchSearch(
-        "https://demo.search.windows.net/",
-        api_key="search-key",
+    search = ResearchSearch.from_environment(
+        {**SEARCH_ENV, "AZURE_SEARCH_API_KEY": "search-key"},
         transport=_search_transport(requests),
     )
     receipt = search.setup()
-    assert receipt["auth"] == "api-key" and receipt["api_version"] == API_VERSION
-    paths = [(method, url.path) for method, url, _, _ in requests]
-    assert paths == [
-        ("PUT", "/indexes('research-chunks')"),
-        ("PUT", "/knowledgesources/research-ks"),
+    assert receipt["auth"] == "api-key" and receipt["embedding_dimensions"] == 1536
+    assert [(method, url.path) for method, url, _, _ in requests] == [
+        ("PUT", "/datasources('research-blobs')"),
+        ("PUT", "/indexes('wells-standards-index')"),
+        ("PUT", "/skillsets('wells-standards-skillset')"),
+        ("PUT", "/indexers('research-indexer')"),
+        ("PUT", "/knowledgesources('wells-standards-ks')"),
         ("PUT", "/knowledgebases('research-kb')"),
     ]
     assert all(url.params["api-version"] == API_VERSION for _, url, _, _ in requests)
     assert all(headers["api-key"] == "search-key" for _, _, headers, _ in requests)
-    assert requests[2][3]["knowledgeSources"] == [{"name": "research-ks"}]
-    requests.clear()
-    assert search.upload([{"key": f"k{index}"} for index in range(501)]) == 501
-    assert [len(body["value"]) for _, _, _, body in requests] == [500, 1]
-    assert requests[0][3]["value"][0]["@search.action"] == "mergeOrUpload"
+    source, index, skillset, indexer, knowledge_source, knowledge_base = [
+        body for _, _, _, body in requests
+    ]
+    assert source["type"] == "azureblob"
+    assert source["credentials"]["connectionString"] == f"ResourceId={STORAGE_ID};"
+    assert source["container"] == {"name": "research-reports"}
+    assert {key: value for key, value in skillset.items() if key in _user_skillset()} == (
+        _user_skillset()
+    )
+    fields = {field["name"]: field for field in index["fields"]}
+    assert list(fields) == [
+        "id",
+        "parent_id",
+        "content",
+        "title",
+        "url",
+        "header_1",
+        "header_2",
+        "discipline",
+        "content_vector",
+    ]
+    assert fields["id"]["key"] and fields["id"]["analyzer"] == "keyword"
+    assert fields["parent_id"]["filterable"]
+    assert fields["content_vector"]["dimensions"] == 1536
+    vectorizer = index["vectorSearch"]["vectorizers"][0]
+    assert vectorizer["kind"] == "customWebApi"
+    assert vectorizer["customWebApiParameters"]["uri"] == EMBEDDING_URL
+    assert vectorizer["customWebApiParameters"]["authResourceId"] == EMBEDDING_APP
+    profile = index["vectorSearch"]["profiles"][0]
+    assert fields["content_vector"]["vectorSearchProfile"] == profile["name"]
+    assert profile["vectorizer"] == vectorizer["name"]
+    assert indexer["skillsetName"] == "wells-standards-skillset"
+    assert indexer["parameters"]["configuration"]["allowSkillsetToReadFileData"] is True
+    assert knowledge_source["kind"] == "searchIndex"
+    parameters = knowledge_source["searchIndexParameters"]
+    assert parameters["searchIndexName"] == "wells-standards-index"
+    assert parameters["semanticConfigurationName"] == index["semantic"]["defaultConfiguration"]
+    assert knowledge_base["knowledgeSources"] == [{"name": "wells-standards-ks"}]
+
+
+def test_upload_document_writes_blob_metadata_and_runs_indexer():
+    requests = []
+    scopes = []
+    search = ResearchSearch.from_environment(
+        SEARCH_ENV,
+        token_provider=lambda scope: scopes.append(scope) or f"token-for-{scope}",
+        transport=_search_transport(requests, status=409),
+    )
+    file_hash = hashlib.sha256(b"%PDF-1.7").hexdigest()
+    receipt = search.upload_document(b"%PDF-1.7", "report.pdf", file_hash)
+    blob, run = requests
+    assert blob[0] == "PUT" and str(blob[1]) == f"{CONTAINER_URL}/{file_hash}/report.pdf"
+    headers = blob[2]
+    assert headers["authorization"] == f"Bearer token-for-{STORAGE_SCOPE}"
+    assert headers["x-ms-blob-type"] == "BlockBlob"
+    assert headers["x-ms-meta-url"] == receipt["blob_url"]
+    assert headers["x-ms-meta-title"] == "report.pdf"
+    assert headers["x-ms-meta-discipline"] == "research"
+    assert run[0] == "POST" and run[1].path == "/indexers('research-indexer')/run"
+    assert run[2]["authorization"] == f"Bearer token-for-{SEARCH_SCOPE}"
+    assert receipt["indexer_run"] == "already running"
+    assert scopes == [STORAGE_SCOPE, SEARCH_SCOPE]
+    with pytest.raises(ResearchError):
+        search.upload_document(b"x", "../escape.pdf", file_hash)
 
 
 def test_search_uses_entra_scope_and_rejects_bad_configuration():
     requests = []
-    scopes = []
-    search = ResearchSearch(
-        "https://demo.search.windows.net",
-        token_provider=lambda: scopes.append(SEARCH_SCOPE) or "search-token",
+    search = ResearchSearch.from_environment(
+        SEARCH_ENV,
+        token_provider=lambda scope: f"token-for-{scope}",
         transport=_search_transport(requests),
     )
     search.retrieve("storage", 3)
-    assert requests[0][2]["authorization"] == "Bearer search-token"
+    assert requests[0][2]["authorization"] == f"Bearer token-for-{SEARCH_SCOPE}"
     body = requests[0][3]
     assert body["intents"] == [{"type": "semantic", "search": "storage"}]
+    assert body["knowledgeSourceParams"][0]["knowledgeSourceName"] == "wells-standards-ks"
     assert body["knowledgeSourceParams"][0]["includeReferenceSourceData"] is True
     assert body["knowledgeSourceParams"][0]["maxOutputDocuments"] >= 50
     for endpoint in ("http://demo.search.windows.net", "https://attacker.example"):
@@ -266,83 +425,107 @@ def test_search_uses_entra_scope_and_rejects_bad_configuration():
             ResearchSearch(endpoint)
     with pytest.raises(ResearchError):
         ResearchSearch("https://demo.search.windows.net", index="Bad Index")
+    for override in (
+        {"RESEARCH_SEARCH_EMBEDDING_DIMENSIONS": ""},
+        {"RESEARCH_SEARCH_EMBEDDING_URL": "http://apim-demo.azure-api.net/embed"},
+        {"RESEARCH_SEARCH_EMBEDDING_AUTH_RESOURCE_ID": "https://evil.example"},
+        {"RESEARCH_SEARCH_AI_SERVICES_URL": "https://attacker.example/"},
+        {"RESEARCH_SEARCH_STORAGE_RESOURCE_ID": "demostore"},
+    ):
+        with pytest.raises(ResearchError):
+            ResearchSearch.from_environment({**SEARCH_ENV, **override}).definitions()
 
-    def failed_sign_in():
+    def failed_sign_in(scope):
         raise RuntimeError("credential detail")
 
     with pytest.raises(ResearchError, match="no fallback"):
-        ResearchSearch(
-            "https://demo.search.windows.net",
-            token_provider=failed_sign_in,
-            transport=_search_transport([]),
+        ResearchSearch.from_environment(
+            SEARCH_ENV, token_provider=failed_sign_in, transport=_search_transport([])
         ).retrieve("storage", 1)
     with pytest.raises(ResearchError):
         ResearchSearch.from_environment({})
 
 
-def _chunk(text="Gas storage rose 4%.", page=2, chunk=1):
+def _chunk(text="Gas storage rose 4%.", search_id="parent_pages_0"):
     file_hash = hashlib.sha256(text.encode()).hexdigest()
     return {
-        "key": search_key(file_hash, page, chunk),
-        "evidence_id": f"document:{file_hash}:p{page}:c{chunk}",
-        "file_hash": file_hash,
-        "name": "report.pdf",
-        "page": page,
-        "chunk": chunk,
-        "observed_at": "2026-01-05T00:00:00Z",
-        "extractor": "document-intelligence",
+        "id": search_id,
+        "parent_id": "parent",
         "content": text,
+        "title": "report.pdf",
+        "url": f"{CONTAINER_URL}/{file_hash}/report.pdf",
+        "header_1": "Storage",
+        "header_2": "Gulf",
+        "discipline": "research",
     }
 
 
-def test_verified_chunk_rejects_inconsistent_source_data():
-    assert verified_chunk(_chunk())["observed_at"].tzinfo is not None
-    assert verified_chunk({**_chunk(), "evidence_id": "document:other:p1:c1"}) is None
-    assert verified_chunk({**_chunk(), "key": "other"}) is None
-    assert verified_chunk({**_chunk(), "observed_at": "2026-01-05T00:00:00"}) is None
-    assert verified_chunk({**_chunk(), "file_hash": "short"}) is None
-    assert verified_chunk({"content": "missing fields"}) is None
+def test_verified_chunk_rejects_references_outside_the_container():
+    chunk = verified_chunk(_chunk(), CONTAINER_URL)
+    assert chunk["section"] == "Storage > Gulf" and chunk["name"] == "report.pdf"
+    assert chunk["retrieved_at"].tzinfo is not None
+    assert chunk["id"].startswith(f"document:{chunk['file_hash']}:s")
+    other = "https://other.blob.core.windows.net/research-reports"
+    assert (
+        verified_chunk(
+            {**_chunk(), "url": _chunk()["url"].replace(CONTAINER_URL, other)}, CONTAINER_URL
+        )
+        is None
+    )
+    assert verified_chunk({**_chunk(), "url": f"{CONTAINER_URL}/report.pdf"}, CONTAINER_URL) is None
+    assert verified_chunk({**_chunk(), "content": "  "}, CONTAINER_URL) is None
+    assert verified_chunk({"content": "missing fields"}, CONTAINER_URL) is None
 
 
 class FakeSearch:
     def __init__(self, references=()):
         self.uploaded = []
         self.references = list(references)
+        self.pipeline = SearchPipeline(storage_resource_id=STORAGE_ID)
 
-    def upload(self, chunks):
-        self.uploaded.extend(chunks)
-        return len(chunks)
+    def upload_document(self, data, name, file_hash):
+        self.uploaded.append((name, file_hash))
+        return {"blob_url": f"{CONTAINER_URL}/{file_hash}/{name}", "indexer_run": "requested"}
 
     def retrieve(self, query, limit):
         return self.references[:limit]
 
 
-def test_foundry_iq_index_uploads_chunks_and_cites_verified_references(tmp_path):
+def test_foundry_iq_ingest_uploads_pdf_and_cites_section_references(tmp_path):
     environ = {"RESEARCH_INDEX": "foundry-iq"}
     good = _chunk()
-    search = FakeSearch([good, {**good, "evidence_id": "forged"}])
+    forged = {**good, "url": "https://attacker.example/x/report.pdf"}
+    search = FakeSearch([good, forged, good])
     index = DocumentIndex(tmp_path, environ, search=search)
-    document = tmp_path / "note.md"
-    document.write_text("Storage note for the desk.", encoding="utf-8")
+    document = tmp_path / "report.pdf"
+    document.write_bytes(b"%PDF-1.7 storage")
     receipt = index.ingest(document)
-    assert receipt["retrieval"] == "foundry-iq" and receipt["extractor"] == "local"
-    assert search.uploaded[0]["evidence_id"] == receipt["chunk_ids"][0]
-    assert ":" not in search.uploaded[0]["key"]
+    assert receipt["retrieval"] == "foundry-iq" and receipt["chunks"] is None
+    assert receipt["extractor"] == "document-layout-skill"
+    assert search.uploaded == [("report.pdf", receipt["file_hash"])]
     evidence = index.search("storage")
-    assert [item.id for item in evidence] == [good["evidence_id"]]
-    assert evidence[0].citation.endswith("report.pdf#page=2&chunk=1")
+    assert len(evidence) == 1
+    assert "#section=Storage%20%3E%20Gulf&chunk=s" in evidence[0].citation
     assert evidence[0].record["retrieved_via"].startswith("Foundry IQ")
+    assert "not available" in evidence[0].record["page"]
     assert "Foundry IQ knowledge base" in evidence[0].provider
-    assert evidence[0].observed_at == datetime(2026, 1, 5, tzinfo=timezone.utc)
+    assert evidence[0].observed_at.tzinfo is not None
+    note = tmp_path / "note.md"
+    note.write_text("Storage note.", encoding="utf-8")
+    with pytest.raises(ResearchError, match="PDF"):
+        index.ingest(note)
 
 
 def test_research_status_reports_foundry_iq_configuration(tmp_path, monkeypatch):
     monkeypatch.setenv("RESEARCH_INDEX", "foundry-iq")
     monkeypatch.delenv("RESEARCH_SEARCH_ENDPOINT", raising=False)
+    monkeypatch.delenv("RESEARCH_SEARCH_STORAGE_RESOURCE_ID", raising=False)
     status = next(s for s in SourceRegistry(tmp_path).statuses() if s.source == "research")
     assert not status.available
     monkeypatch.setenv("RESEARCH_SEARCH_ENDPOINT", "https://demo.search.windows.net")
-    monkeypatch.setenv("RESEARCH_PDF_EXTRACTOR", "document-intelligence")
+    status = next(s for s in SourceRegistry(tmp_path).statuses() if s.source == "research")
+    assert not status.available and "STORAGE_RESOURCE_ID" in status.detail
+    monkeypatch.setenv("RESEARCH_SEARCH_STORAGE_RESOURCE_ID", STORAGE_ID)
     status = next(s for s in SourceRegistry(tmp_path).statuses() if s.source == "research")
     assert status.available
     assert "Document Intelligence" in status.provider

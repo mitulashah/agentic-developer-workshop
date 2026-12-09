@@ -147,22 +147,30 @@ class SourceRegistry:
                 extractor, index = document_settings(self.config)
             except ResearchError as error:
                 return False, str(error)
-            if index == "foundry-iq" and not self.config.get("RESEARCH_SEARCH_ENDPOINT"):
-                return False, "RESEARCH_INDEX=foundry-iq requires RESEARCH_SEARCH_ENDPOINT."
             if index == "foundry-iq":
+                missing = [
+                    name
+                    for name in (
+                        "RESEARCH_SEARCH_ENDPOINT",
+                        "RESEARCH_SEARCH_STORAGE_RESOURCE_ID",
+                    )
+                    if not self.config.get(name, "").strip()
+                ]
+                if missing:
+                    return False, f"RESEARCH_INDEX=foundry-iq requires {', '.join(missing)}."
                 detail = (
-                    f"Uploaded document text ({extractor} extraction) retrieved through the "
-                    "Foundry IQ knowledge base on Azure AI Search; no local fallback. "
+                    "PDFs indexed by the custom Azure AI Search indexer (Document "
+                    "Intelligence layout skill, APIM embeddings) and retrieved through the "
+                    "Foundry IQ knowledge base; section citations, no page numbers; no local "
+                    "fallback. Observation is retrieval time, not publication time; "
                 )
             else:
                 detail = (
                     f"Uploaded document text ({extractor} extraction); local lexical "
-                    "retrieval, no OCR or embeddings. "
+                    "retrieval, no OCR or embeddings. Observation is extraction time, not "
+                    "publication time; "
                 )
-            detail += (
-                "Observation is extraction time, not publication time; publication/currentness "
-                "unknown."
-            )
+            detail += "publication/currentness unknown."
             if mode == "simulated":
                 detail += (
                     " Simulated labels the local lab provider, not fabricated document content."

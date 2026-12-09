@@ -129,7 +129,8 @@ Try [Lab 5](lab-5-optional.md).
 
 ```mermaid
 flowchart TB
-    P["Research PDF"] --> X["Extractor selection"]
+    P["Research PDF"] --> I["Index selection"]
+    I --> X["Extractor selection"]
     X --> L["Local text extraction"]
     X -. selected .-> DI["Document Intelligence"]
     X -. selected .-> CU["Content Understanding"]
@@ -137,12 +138,12 @@ flowchart TB
     DI --> C
     CU --> C
     C --> DB["Local chunk index"]
-    C -. upload when selected .-> AI["Azure AI Search index"]
-    SET["Explicit search-setup"] --> AI
-    SET --> KS["Search knowledge source"]
-    SET --> KB["Foundry IQ knowledge base"]
-    KS --> AI
-    KB --> KS
+    I -. foundry-iq .-> BL["Blob container"]
+    BL --> IX["Custom indexer"]
+    IX --> SK["Skillset: layout markdown, split, APIM embeddings"]
+    SK --> AI["Custom search index + APIM vectorizer"]
+    KS["searchIndex knowledge source"] --> AI
+    KB["Foundry IQ knowledge base"] --> KS
     T["search_source: research"] --> R["Retrieval selection"]
     R --> DB
     R -. selected .-> KB
@@ -150,21 +151,30 @@ flowchart TB
     DB --> V
 ```
 
-`RESEARCH_PDF_EXTRACTOR` selects `local`, `document-intelligence` or
-`content-understanding`; TXT/Markdown extraction always stays local.
-`RESEARCH_INDEX` independently selects `local` lexical retrieval or `foundry-iq`.
-Azure layout extraction preserves page numbers and omits page furniture.
-Ingestion stores content-addressed chunks locally and, when selected, uploads
-them to Azure AI Search. Explicit `search-setup` creates the index, knowledge
-source and knowledge base; these optional resources are configured separately
-from the default app deployment.
+`RESEARCH_INDEX` selects `local` lexical retrieval or `foundry-iq`. With
+`local`, `RESEARCH_PDF_EXTRACTOR` selects `local`, `document-intelligence` or
+`content-understanding`; Azure layout extraction preserves page numbers and
+omits page furniture.
+
+With `foundry-iq`, `ingest` uploads the PDF to a blob container as
+`<sha256>/<name>` with `title`, `url` and `discipline` metadata and runs the
+indexer; nothing is extracted locally. Explicit `search-setup` creates the blob
+data source, a skillset (Document Intelligence layout skill to markdown h1/h2
+sections, 5,000-character split pages with 500 overlap, Web API embeddings
+through APIM with `authResourceId`, `AIServicesByIdentity`, index projections
+that skip parent documents), the custom index with a Web API vectorizer on the
+same APIM endpoint, the indexer (`allowSkillsetToReadFileData`), a
+`searchIndex` knowledge source and a knowledge base. The search service's
+managed identity reads storage, calls Document Intelligence and gets tokens
+for the APIM app. These optional resources are configured separately from the
+default app deployment.
 
 Research Foundry IQ retrieval uses the Azure AI Search REST API, not the
-finance track's MCP connection. Evidence is built only from returned references
-whose source data consistently identifies a chunk: file hash, page, chunk, key
-and evidence ID. Citations retain `document://...#page=...&chunk=...`.
-Extraction, authentication and retrieval errors never switch to a local
-extractor or index, even though a local chunk copy exists.
+finance track's MCP connection. Evidence is built only from references whose
+`url` is a content-addressed blob in the configured container. Citations use
+`document://<hash>/<name>#section=...&chunk=...`; the layout markdown has no
+page numbers. Extraction, authentication and retrieval errors never switch to
+the local extractor or index.
 
 Code: [document ingestion](../src/workshop_lab/research/documents.py),
 [Azure Search and reference checks](../src/workshop_lab/research/azure_search.py).

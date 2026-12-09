@@ -38,6 +38,7 @@ def parser() -> argparse.ArgumentParser:
         "threads",
         "memory",
         "search-setup",
+        "search-status",
     ):
         command = commands.add_parser(name)
         command.add_argument("--state-dir", type=Path, default=Path("artifacts") / "research")
@@ -162,6 +163,10 @@ def main(argv: list[str] | None = None) -> int:
             from .azure_search import ResearchSearch
 
             result = ResearchSearch.from_environment().setup()
+        elif args.command == "search-status":
+            from .azure_search import ResearchSearch
+
+            result = ResearchSearch.from_environment().indexer_status()
         elif args.command == "evaluate":
             from .evaluation import evaluate
 
