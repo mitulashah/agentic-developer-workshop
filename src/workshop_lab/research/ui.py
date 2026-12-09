@@ -322,17 +322,19 @@ def sources_view(state_dir: Path) -> None:
                 "pages": receipt.get("pages", 0),
                 "chunks": receipt.get("chunks", 0),
                 "retrieval": receipt.get("retrieval", "lexical"),
+                "indexer_run": receipt.get("indexer_run", ""),
             }
         except Exception as error:
             st.session_state.pop("ingestion_receipt", None)
             st.error(error_message(error))
     receipt = st.session_state.get("ingestion_receipt")
-    if receipt:
+    if receipt and receipt.get("retrieval") == "foundry-iq":
+        run = receipt.get("indexer_run") or "requested"
+        st.success(redact(f"{receipt['file']} uploaded · indexer run {run} · Foundry IQ"))
+    elif receipt:
         message = (
             f"{receipt['file']} indexed · {receipt['pages']} pages · {receipt['chunks']} chunks"
         )
-        if receipt.get("retrieval") == "foundry-iq":
-            message += " · Foundry IQ"
         if receipt["chunks"]:
             st.success(redact(message))
         else:

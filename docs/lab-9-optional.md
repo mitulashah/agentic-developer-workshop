@@ -62,7 +62,9 @@ python -m workshop_lab finance analyze summary --period 2026-Q2 --source power-b
 
 **Objective:** add cited policy or commentary text alongside the figures.
 **Prerequisites:** an Azure AI Search service with a Foundry IQ knowledge base
-(for example, one built over finance policy documents), and either the
+whose knowledge source is a custom search index built by an indexer and
+skillset, as in [Lab 5](lab-5-optional.md), step 3 (for example, over finance
+policy documents), and either the
 **Search Index Data Reader** role on the search service for your sign-in or an
 admin key for development. A role assigned on the knowledge base alone is not
 enough.

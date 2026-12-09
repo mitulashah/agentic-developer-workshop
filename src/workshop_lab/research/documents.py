@@ -62,8 +62,13 @@ def document_settings(environ=None) -> tuple[str, str]:
 
 
 def provider_label(extractor: str, index: str) -> str:
-    retrieval = "Foundry IQ knowledge base" if index == "foundry-iq" else "lexical index"
-    return f"uploaded documents ({_EXTRACTOR_LABELS[extractor]}; {retrieval})"
+    if index == "foundry-iq":
+        # The search indexer's skillset extracts PDFs; RESEARCH_PDF_EXTRACTOR is local-only.
+        return (
+            "uploaded documents (Document Intelligence layout skill in Azure AI Search; "
+            "Foundry IQ knowledge base)"
+        )
+    return f"uploaded documents ({_EXTRACTOR_LABELS[extractor]}; lexical index)"
 
 
 def azure_pages(data: bytes, extractor: str, client=None) -> list[str]:
@@ -143,7 +148,7 @@ def azure_pages(data: bytes, extractor: str, client=None) -> list[str]:
 
 
 class DocumentIndex:
-    """SQLite lexical index, optionally mirrored to Azure AI Search for Foundry IQ."""
+    """SQLite lexical index, or a Foundry IQ knowledge base over the custom search index."""
 
     def __init__(self, state_dir: Path, environ=None, *, layout_client=None, search=None):
         self._environ = os.environ if environ is None else environ
@@ -199,9 +204,10 @@ class DocumentIndex:
         file_hash = hashlib.sha256(data).hexdigest()
         name = _safe_name(path)
         suffix = path.suffix.lower()
+        if index == "foundry-iq":
+            return self._index_remotely(data, name, file_hash, suffix)
         # Layout services are used for PDFs; TXT and Markdown are decoded locally.
         used = extractor if suffix == ".pdf" else "local"
-        remote = self._remote() if index == "foundry-iq" else None
         pages = (
             self._pages(data, suffix)
             if used == "local"
@@ -239,25 +245,6 @@ class DocumentIndex:
                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                 rows,
             )
-        if remote is not None:
-            from .azure_search import search_key
-
-            remote.upload(
-                [
-                    {
-                        "key": search_key(row[1], row[3], row[4]),
-                        "evidence_id": row[0],
-                        "file_hash": row[1],
-                        "name": row[2],
-                        "page": row[3],
-                        "chunk": row[4],
-                        "observed_at": row[5],
-                        "content": row[6],
-                        "extractor": row[7],
-                    }
-                    for row in rows
-                ]
-            )
         return {
             "file_hash": file_hash,
             "name": name,
@@ -266,7 +253,26 @@ class DocumentIndex:
             "chunk_ids": [row[0] for row in rows],
             "extractor": used,
             "index": index,
-            "retrieval": "foundry-iq" if index == "foundry-iq" else "lexical",
+            "retrieval": "lexical",
+        }
+
+    def _index_remotely(self, data: bytes, name: str, file_hash: str, suffix: str) -> dict:
+        # The search indexer extracts, chunks and embeds; nothing is stored locally.
+        if suffix != ".pdf":
+            raise ResearchError(
+                "RESEARCH_INDEX=foundry-iq indexes PDFs; the search skillset extracts them."
+            )
+        receipt = self._remote().upload_document(data, name, file_hash)
+        return {
+            "file_hash": file_hash,
+            "name": name,
+            "pages": None,
+            "chunks": None,
+            "chunk_ids": [],
+            "extractor": "document-layout-skill",
+            "index": "foundry-iq",
+            "retrieval": "foundry-iq",
+            **receipt,
         }
 
     @staticmethod
@@ -350,43 +356,47 @@ class DocumentIndex:
         ]
 
     def _knowledge_base_search(self, query: str, limit: int, extractor: str) -> list[Evidence]:
-        from .azure_search import search_key, verified_chunk
+        from urllib.parse import quote
+
+        from .azure_search import verified_chunk
 
         if not query.strip():
             return []
+        remote = self._remote()
+        container_url = remote.pipeline.container_url()
         evidence = []
-        for data in self._remote().retrieve(query, limit):
-            chunk = verified_chunk(data)
-            if chunk is None:
+        for data in remote.retrieve(query, limit):
+            chunk = verified_chunk(data, container_url)
+            if chunk is None or any(item.id == chunk["id"] for item in evidence):
                 continue
             evidence.append(
                 Evidence(
                     id=chunk["id"],
                     source="research",
-                    provider=provider_label(
-                        chunk["extractor"] if chunk["extractor"] in EXTRACTORS else extractor,
-                        "foundry-iq",
-                    ),
+                    provider=provider_label(extractor, "foundry-iq"),
                     mode="live",
-                    observed_at=chunk["observed_at"],
+                    observed_at=chunk["retrieved_at"],
                     citation=(
                         f"document://{chunk['file_hash']}/{chunk['name']}"
-                        f"#page={chunk['page']}&chunk={chunk['chunk']}"
+                        f"#section={quote(chunk['section'])}&chunk={chunk['id'].rsplit(':', 1)[1]}"
                     ),
                     text=chunk["text"],
                     record={
                         "file_hash": chunk["file_hash"],
                         "name": chunk["name"],
-                        "page": str(chunk["page"]),
-                        "chunk": str(chunk["chunk"]),
-                        "content_origin": "actual document extraction, not fabricated content",
-                        "extractor": chunk["extractor"],
+                        "section": chunk["section"],
+                        "page": "not available (Document Layout markdown sections)",
+                        "discipline": chunk["discipline"],
+                        "blob_url": chunk["url"],
+                        "search_doc_key": chunk["search_id"],
+                        "parent_id": chunk["parent_id"],
+                        "content_origin": "Document Intelligence layout skill extraction",
+                        "extractor": "document-layout-skill",
                         "retrieved_via": "Foundry IQ knowledge base (Azure AI Search)",
-                        "search_doc_key": search_key(
-                            chunk["file_hash"], chunk["page"], chunk["chunk"]
-                        ),
                         "publication_date": "unknown",
-                        "observed_at_basis": "extraction/indexing time, not publication time",
+                        "observed_at_basis": (
+                            "retrieval time; the index stores no extraction or publication time"
+                        ),
                         "freshness": "document publication and currentness are not verified",
                     },
                 )
