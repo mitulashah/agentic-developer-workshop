@@ -158,6 +158,70 @@ def _search_memory(fake, scope="analyst", extracted=("Report power in MWh.",)):
     return store, seen
 
 
+class _ExtractorAgent:
+    """Stand-in for agent_framework.Agent; records the call and returns a typed value."""
+
+    calls: list = []
+    value = None
+
+    def __init__(self, *, client, name, instructions):
+        self.client, self.instructions = client, instructions
+
+    async def run(self, message, options):
+        type(self).calls.append((self.client, self.instructions, message, options))
+        return SimpleNamespace(value=type(self).value)
+
+
+@pytest.mark.parametrize(
+    ("api", "client_name"),
+    [("responses", "OpenAIChatClient"), ("chat", "OpenAIChatCompletionClient")],
+)
+def test_model_extract_uses_configured_model_with_typed_output(monkeypatch, api, client_name):
+    import agent_framework
+
+    from workshop_lab.research import memory_search
+
+    for name, value in {
+        "LLM_ENDPOINT": "https://gateway.example.test/v1/",
+        "LLM_MODEL": "research-model",
+        "LLM_API_KEY": "synthetic-key",
+        "LLM_API": api,
+    }.items():
+        monkeypatch.setenv(name, value)
+    for name in ("LLM_AUTH", "LLM_API_KEY_HEADER", "LLM_REASONING_EFFORT"):
+        monkeypatch.delenv(name, raising=False)
+    _ExtractorAgent.calls = []
+    _ExtractorAgent.value = memory_search.MemoryExtraction(memories=["Report power in MWh."])
+    monkeypatch.setattr(agent_framework, "Agent", _ExtractorAgent)
+
+    extracted = asyncio.run(memory_search.model_extract("I want power in MWh."))
+
+    assert extracted == ["Report power in MWh."]
+    [(client, instructions, message, options)] = _ExtractorAgent.calls
+    assert type(client).__name__ == client_name
+    assert instructions == memory_search.EXTRACTION_INSTRUCTIONS
+    assert json.loads(message) == {"remember": "I want power in MWh."}
+    assert options["response_format"] is memory_search.MemoryExtraction
+
+
+def test_model_extract_rejects_untyped_model_output(monkeypatch):
+    import agent_framework
+
+    from workshop_lab.research import memory_search
+
+    monkeypatch.setenv("LLM_ENDPOINT", "https://gateway.example.test/v1/")
+    monkeypatch.setenv("LLM_MODEL", "research-model")
+    monkeypatch.setenv("LLM_API_KEY", "synthetic-key")
+    for name in ("LLM_AUTH", "LLM_API", "LLM_API_KEY_HEADER", "LLM_REASONING_EFFORT"):
+        monkeypatch.delenv(name, raising=False)
+    _ExtractorAgent.calls = []
+    _ExtractorAgent.value = "Report power in MWh."
+    monkeypatch.setattr(agent_framework, "Agent", _ExtractorAgent)
+
+    with pytest.raises(ResearchError, match="typed MemoryExtraction"):
+        asyncio.run(memory_search.model_extract("I want power in MWh."))
+
+
 def test_search_memory_index_uses_apim_vectorizer_and_scope_field():
     from workshop_lab.research.memory_search import memory_index_definition
 
