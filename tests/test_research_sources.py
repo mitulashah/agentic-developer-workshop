@@ -152,6 +152,18 @@ def test_sec_public_url_filing_evidence_and_user_agent(tmp_path, monkeypatch):
     assert fetch.call_args.args[1]["User-Agent"] == "Public Workshop contact@example.org"
 
 
+def test_sec_cik_defaults_when_unset(tmp_path, monkeypatch):
+    monkeypatch.setenv("RESEARCH_FINANCIALS_MODE", "live")
+    monkeypatch.delenv("RESEARCH_FINANCIALS_CIK", raising=False)
+    monkeypatch.setenv("RESEARCH_FINANCIALS_USER_AGENT", "Public Workshop contact@example.org")
+    fetch = Mock(return_value={"entityName": "Synthetic", "facts": {}})
+    monkeypatch.setattr(sources, "_fetch_json", fetch)
+    SourceRegistry(tmp_path).search("financials", "revenue")
+    assert (
+        fetch.call_args.args[0] == "https://data.sec.gov/api/xbrl/companyfacts/CIK0001163165.json"
+    )
+
+
 def test_rightangle_fixed_authenticated_limited_readonly_adapter(tmp_path, monkeypatch):
     monkeypatch.setenv("RESEARCH_RIGHTANGLE_MODE", "live")
     monkeypatch.setenv(
