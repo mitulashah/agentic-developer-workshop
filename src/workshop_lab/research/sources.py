@@ -2,7 +2,8 @@
 
 Live configuration (all credentials remain server-side):
 * WEATHER: RESEARCH_WEATHER_LATITUDE/LONGITUDE; fixed Open-Meteo forecast API.
-* FINANCIALS: RESEARCH_FINANCIALS_CIK and RESEARCH_FINANCIALS_USER_AGENT
+* FINANCIALS: RESEARCH_FINANCIALS_USER_AGENT and optional RESEARCH_FINANCIALS_CIK
+  (defaults to 1163165)
   (organization and contact email); fixed SEC companyfacts API.
 * SNOWFLAKE: RESEARCH_SNOWFLAKE_ACCOUNT/USER/WAREHOUSE/DATABASE/SCHEMA/ROLE
   plus key-pair PRIVATE_KEY_FILE (optional PRIVATE_KEY_FILE_PWD) or PASSWORD;
@@ -44,6 +45,7 @@ from .documents import (
 )
 from .models import Evidence, ResearchError, SourceStatus
 
+DEFAULT_SEC_CIK = "1163165"
 SOURCES = ("research", "snowflake", "rightangle", "weather", "financials", "ercot")
 MAX_RESPONSE_BYTES = 20 * 1024 * 1024
 _PROVIDERS = {
@@ -190,7 +192,7 @@ class SourceRegistry:
                 return False, "Live weather requires fixed valid LATITUDE and LONGITUDE."
             return True, "Configured public Open-Meteo location; connectivity not yet verified."
         if source == "financials":
-            cik = self._setting(source, "CIK")
+            cik = self._setting(source, "CIK") or DEFAULT_SEC_CIK
             agent = self._setting(source, "USER_AGENT")
             if (
                 not re.fullmatch(r"\d{1,10}", cik)
@@ -455,7 +457,7 @@ class SourceRegistry:
         ]
 
     def _live_financials(self, query: str, terms: list[str], limit: int) -> list[Evidence]:
-        cik = self._setting("financials", "CIK").zfill(10)
+        cik = (self._setting("financials", "CIK") or DEFAULT_SEC_CIK).zfill(10)
         url = f"https://data.sec.gov/api/xbrl/companyfacts/CIK{cik}.json"
         data = _fetch_json(url, {"User-Agent": self._setting("financials", "USER_AGENT")})
         results = []
