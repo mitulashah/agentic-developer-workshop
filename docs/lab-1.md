@@ -364,10 +364,14 @@ To use the real API:
 
 **Expected:** mode `live`, IDs `ercot:live:...` and citations starting
 `https://api.ercot.com/api/public-reports/`.
-**Troubleshooting:** if `status` still shows `mock` with `ERCOT Public API
-unavailable (<error type>)`, sign-in or the request failed and the mock
-answered instead; check the username, password and subscription key. Setting
-only some of the three values makes ERCOT unavailable until you set all three.
+**Troubleshooting:** if `status` still shows `mock` with a message such as
+`ERCOT API request failed (HTTP 401): check RESEARCH_ERCOT_SUBSCRIPTION_KEY`,
+sign-in or the request failed and the mock answered instead. The message names
+the failing step, the HTTP status and the setting to check. Setting only some
+of the three values makes ERCOT unavailable until you set all three. ERCOT
+returns only the latest real-time price at your settlement point and the latest
+system demand; asking for other hubs, dates or history returns the same
+snapshot, and the search result tells the agent so.
 
 #### Optional: ercot.com news and notices
 

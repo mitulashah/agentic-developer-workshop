@@ -79,8 +79,40 @@ def test_live_api_failure_falls_back_to_labeled_mock_without_leaking_secrets(tmp
     assert evidence and all(item.mode == "mock" for item in evidence)
     status = next(item for item in registry.statuses() if item.source == "ercot")
     assert status.mode == "mock" and status.available
-    assert "unavailable (OSError)" in status.detail
+    assert "ERCOT sign-in failed (OSError): check network access" in status.detail
     assert "secret" not in status.detail and "example.invalid" not in status.detail
+
+
+@pytest.mark.parametrize(
+    ("code", "stage", "expected"),
+    [
+        (400, "sign-in", "sign-in failed (HTTP 400): check RESEARCH_ERCOT_USERNAME"),
+        (401, "API request", "(HTTP 401): check RESEARCH_ERCOT_SUBSCRIPTION_KEY"),
+        (429, "API request", "(HTTP 429): rate limited"),
+    ],
+)
+def test_live_api_http_failures_name_status_and_setting(
+    tmp_path, monkeypatch, code, stage, expected
+):
+    from urllib.error import HTTPError
+
+    _live_credentials(monkeypatch)
+
+    def fail(*args):
+        raise HTTPError("https://api.ercot.com/secret-key", code, "no", {}, None)
+
+    if stage == "sign-in":
+        monkeypatch.setattr(ercot, "token", fail)
+    else:
+        monkeypatch.setattr(ercot, "token", lambda username, password: "id-token")
+        monkeypatch.setattr(sources, "_fetch_json", fail)
+    registry = SourceRegistry(tmp_path)
+    assert all(item.mode == "mock" for item in registry.search("ercot", "price", 5))
+    notice = registry.notice("ercot")
+    assert expected in notice and "using the mock ERCOT Public API" in notice
+    assert "secret" not in notice and "api.ercot.com" not in notice
+    if code == 401:
+        assert registry._ercot_token is None
 
 
 def test_token_posts_documented_password_grant():

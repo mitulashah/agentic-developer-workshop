@@ -127,6 +127,30 @@ def token(username: str, password: str, opener=None) -> str:
     return value
 
 
+def describe_failure(error: Exception, stage: str) -> str:
+    """Explain an ERCOT Public API failure without exposing credentials or URLs."""
+
+    from urllib.error import HTTPError, URLError
+
+    if stage == "sign-in":
+        hint = "check RESEARCH_ERCOT_USERNAME and RESEARCH_ERCOT_PASSWORD"
+    else:
+        hint = "check RESEARCH_ERCOT_SUBSCRIPTION_KEY and the API Explorer subscription"
+    if isinstance(error, HTTPError):
+        if error.code == 429:
+            hint = "rate limited; wait a minute and retry"
+        elif error.code >= 500:
+            hint = "ERCOT service error; retry later"
+        elif stage != "sign-in" and error.code not in (401, 403):
+            hint = "the report request was rejected"
+        return f"ERCOT {stage} failed (HTTP {error.code}): {hint}"
+    if isinstance(error, ResearchError):
+        return f"ERCOT {stage} failed: {error}"
+    if isinstance(error, (URLError, TimeoutError, OSError)):
+        return f"ERCOT {stage} failed ({type(error).__name__}): check network access to ercot.com"
+    return f"ERCOT {stage} failed ({type(error).__name__})"
+
+
 def rows(report: dict) -> list[dict[str, Any]]:
     """Convert an ERCOT report payload (fields plus data) into named rows."""
 

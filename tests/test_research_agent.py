@@ -39,7 +39,9 @@ class RegistryDouble:
 
     def search(self, source, query, limit=5):
         if source == "rightangle":
-            raise ResearchError("private configuration details")
+            raise ResearchError("Live RightAngle requires ENDPOINT; token sk-test-123456 set.")
+        if source == "snowflake":
+            raise RuntimeError("connector crashed with secret details")
         return [evidence()]
 
     def statuses(self):
@@ -80,18 +82,53 @@ def test_grounding_requires_actual_tool_and_valid_inline_citations():
         finalize_answer(session, answer.model_copy(update={"summary": "Uncited temperature."}))
 
 
-def test_unavailable_source_is_not_replaced_by_simulated_success():
+def test_unavailable_source_is_not_replaced_by_simulated_success(monkeypatch):
     from workshop_lab.research.agent import ResearchSession, finalize_answer, source_statuses
 
+    monkeypatch.setenv("RESEARCH_RIGHTANGLE_TOKEN", "sk-test-123456")
     session = ResearchSession(RegistryDouble())
     payload = json.loads(asyncio.run(session.search("rightangle", "positions")))
-    assert payload["evidence"] == [] and "unavailable" in payload["error"]
-    assert "private configuration" not in json.dumps(payload)
+    assert payload["evidence"] == []
+    # The model is told what went wrong, but never a configured secret.
+    assert payload["error"].startswith("rightangle is unavailable: Live RightAngle requires")
+    assert "sk-test-123456" not in json.dumps(payload)
+    crashed = json.loads(asyncio.run(session.search("snowflake", "positions")))
+    assert crashed["error"] == "snowflake is unavailable: search failed (RuntimeError)"
     answer = finalize_answer(
         session, ResearchAnswer(summary="Cannot verify.", evidence_ids=[], limitations=[])
     )
     assert any("No evidence" in note for note in answer.limitations)
     assert not source_statuses(session)[1].available
+
+
+def test_search_budget_and_repeats_return_guidance_instead_of_tool_errors():
+    from workshop_lab.research.agent import ResearchSession
+
+    session = ResearchSession(RegistryDouble(), max_searches=2)
+    first = json.loads(asyncio.run(session.search("weather", "temperature")))
+    assert first["error"] is None and first["note"] is None
+    repeat = json.loads(asyncio.run(session.search("weather", "temperature yesterday")))
+    assert "already retrieved" in repeat["note"]
+    over = json.loads(asyncio.run(session.search("weather", "wind")))
+    assert over["evidence"] == [] and over["error"].startswith("Search limit reached (2")
+    invalid = json.loads(asyncio.run(session.search("weather", " ")))
+    assert "nonempty query" in invalid["error"]
+
+
+def test_research_tool_does_not_raise_after_many_ercot_searches(tmp_path, monkeypatch):
+    # The framework turns a raised tool error into an opaque ToolException.
+    from workshop_lab.research.agent import MAX_SEARCHES, ResearchSession
+    from workshop_lab.research.sources import SourceRegistry
+
+    monkeypatch.setenv("RESEARCH_ERCOT_MODE", "mock")
+    session = ResearchSession(SourceRegistry(tmp_path))
+    results = [
+        json.loads(asyncio.run(session.search("ercot", f"West hub price day {day}")))
+        for day in range(MAX_SEARCHES + 3)
+    ]
+    assert "query does not select other hubs" in results[0]["note"]
+    assert "already retrieved" in results[1]["note"]
+    assert results[-1]["error"].startswith("Search limit reached")
 
 
 def test_conflicting_comparable_values_are_flagged():
