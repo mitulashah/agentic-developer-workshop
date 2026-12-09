@@ -83,6 +83,22 @@ def test_live_api_failure_falls_back_to_labeled_mock_without_leaking_secrets(tmp
     assert "secret" not in status.detail and "example.invalid" not in status.detail
 
 
+def test_live_api_error_text_is_redacted_before_reaching_the_model(tmp_path, monkeypatch):
+    _live_credentials(monkeypatch)
+
+    def failing_token(username, password):
+        raise ResearchError("ERCOT rejected secret-password for key secret-key")
+
+    monkeypatch.setattr(ercot, "token", failing_token)
+    registry = SourceRegistry(tmp_path)
+    assert all(item.mode == "mock" for item in registry.search("ercot", "price", 5))
+    notice = registry.notice("ercot")
+    assert "ERCOT sign-in failed: ERCOT rejected [redacted]" in notice
+    assert "secret" not in notice
+    status = next(item for item in registry.statuses() if item.source == "ercot")
+    assert "secret" not in status.detail
+
+
 @pytest.mark.parametrize(
     ("code", "stage", "expected"),
     [
