@@ -56,7 +56,7 @@ def parser() -> argparse.ArgumentParser:
             command.add_argument("--thread")
             command.add_argument("--no-memory", action="store_true")
         if name == "memory":
-            command.add_argument("action", choices=("add", "list", "forget"))
+            command.add_argument("action", choices=("setup", "add", "list", "forget"))
             command.add_argument("value", nargs="?")
             command.add_argument("--all", action="store_true")
         if name == "evaluate":
@@ -163,7 +163,11 @@ def main(argv: list[str] | None = None) -> int:
             from .conversation import get_memory_store
 
             store = get_memory_store(args.state_dir)
-            if args.action == "add":
+            if args.action == "setup":
+                if store.backend != "search":
+                    raise ResearchError("memory setup applies only to RESEARCH_MEMORY=search.")
+                result = store.setup()
+            elif args.action == "add":
                 result = store.add(args.value or "")
             elif args.action == "list":
                 result = {"backend": store.backend, "memories": store.list()}

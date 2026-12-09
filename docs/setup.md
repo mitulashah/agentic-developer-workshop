@@ -18,8 +18,8 @@ Copy-Item .env.example .env
 
 The optional labs need their own extras; install them at the start of
 [Lab 6](lab-6-optional.md) and [Lab 8](lab-8-optional.md). [Lab 5](lab-5-optional.md)
-installs the extras for Foundry memory, Document Intelligence, Content
-Understanding and Foundry IQ.
+installs the extras for Document Intelligence, Content Understanding, Azure AI
+Search memory and Foundry IQ.
 
 **Troubleshooting:** if activation is blocked, run `.\.venv\Scripts\python.exe`
 in place of `python`.

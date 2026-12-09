@@ -173,91 +173,6 @@ class LocalMemoryStore:
         return len(items) - len(keep)
 
 
-class FoundryMemoryStore:
-    """Foundry Agent Service memory store (preview) through azure-ai-projects."""
-
-    backend = "foundry"
-
-    def __init__(self, endpoint: str, name: str, scope: str, client=None):
-        if not endpoint or not name:
-            raise ResearchError(
-                "RESEARCH_MEMORY=foundry requires FOUNDRY_PROJECT_ENDPOINT and "
-                "RESEARCH_MEMORY_STORE; no local fallback."
-            )
-        self.endpoint, self.name, self.scope = endpoint, name, scope
-        self._client = client
-
-    def _stores(self):
-        if self._client is None:
-            try:
-                from azure.ai.projects import AIProjectClient
-                from azure.identity import DefaultAzureCredential
-            except ImportError:
-                raise ResearchError(
-                    'Foundry memory requires: pip install -e ".[hosted,research]"'
-                ) from None
-            self._client = AIProjectClient(
-                endpoint=self.endpoint, credential=DefaultAzureCredential(), allow_preview=True
-            )
-        return self._client.beta.memory_stores
-
-    def _call(self, action):
-        try:
-            return action(self._stores())
-        except ResearchError:
-            raise
-        except Exception as error:
-            raise ResearchError(
-                f"Foundry memory store call failed ({type(error).__name__}); no local fallback."
-            ) from None
-
-    @staticmethod
-    def _message(text: str) -> dict:
-        return {"role": "user", "content": text, "type": "message"}
-
-    def add(self, text: str) -> dict:
-        text = _checked_text(text)
-        self._call(
-            lambda stores: stores.begin_update_memories(
-                name=self.name, scope=self.scope, items=[self._message(text)], update_delay=0
-            ).result()
-        )
-        return {"scope": self.scope, "text": text, "backend": self.backend}
-
-    def _search(self, query: str | None) -> list:
-        from azure.ai.projects.models import MemorySearchOptions
-
-        items = [self._message(query)] if query else None
-        result = self._call(
-            lambda stores: stores.search_memories(
-                name=self.name,
-                scope=self.scope,
-                items=items,
-                options=MemorySearchOptions(max_memories=MAX_PROMPT_MEMORIES),
-            )
-        )
-        return list(getattr(result, "memories", None) or [])
-
-    def recall(self, query: str) -> list[str]:
-        return [str(memory.memory_item.content)[:MAX_MEMORY_TEXT] for memory in self._search(query)]
-
-    def list(self) -> list[dict]:
-        return [
-            {
-                "id": memory.memory_item.memory_id,
-                "scope": self.scope,
-                "text": str(memory.memory_item.content)[:MAX_MEMORY_TEXT],
-            }
-            for memory in self._search(None)
-        ]
-
-    def forget(self, memory_id: str | None) -> int:
-        if memory_id is not None:
-            raise ResearchError("Foundry memory can only forget a whole scope; use --all.")
-        self._call(lambda stores: stores.delete_scope(name=self.name, scope=self.scope))
-        return 1
-
-
 def get_memory_store(state_dir: Path, environ=None) -> MemoryStore:
     environ = os.environ if environ is None else environ
     backend = environ.get("RESEARCH_MEMORY", "local").strip().lower() or "local"
@@ -267,13 +182,11 @@ def get_memory_store(state_dir: Path, environ=None) -> MemoryStore:
     )
     if backend == "local":
         return LocalMemoryStore(state_dir, scope)
-    if backend == "foundry":
-        return FoundryMemoryStore(
-            environ.get("FOUNDRY_PROJECT_ENDPOINT", "").strip(),
-            environ.get("RESEARCH_MEMORY_STORE", "").strip(),
-            scope,
-        )
-    raise ResearchError("RESEARCH_MEMORY must be local or foundry.")
+    if backend == "search":
+        from .memory_search import SearchMemoryStore
+
+        return SearchMemoryStore.from_environment(scope, environ)
+    raise ResearchError("RESEARCH_MEMORY must be local or search.")
 
 
 def new_thread_id() -> str:

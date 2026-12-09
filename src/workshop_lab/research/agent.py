@@ -116,9 +116,9 @@ class ResearchSession:
         )
 
 
-def model_options(settings: LiveSettings) -> dict:
+def model_options(settings: LiveSettings, response_format=ResearchAnswer) -> dict:
     """Per-call options: structured output plus the optional reasoning effort."""
-    options: dict = {"response_format": ResearchAnswer}
+    options: dict = {"response_format": response_format}
     if settings.reasoning_effort:
         if settings.api == "responses":
             options["reasoning"] = {"effort": settings.reasoning_effort}
