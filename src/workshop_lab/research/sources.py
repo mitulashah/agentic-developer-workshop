@@ -299,6 +299,21 @@ class SourceRegistry:
             detail += " plus ercot.com narrative search (no market figures)"
         return True, detail + "; live connectivity not yet verified."
 
+    def notice(self, source: str) -> str:
+        """Context the model needs to interpret this source's results, or ""."""
+
+        if source != "ercot" or self._modes["ercot"] == "simulated":
+            return ""
+        point = self._setting("ercot", "SETTLEMENT_POINT") or ercot.DEFAULT_SETTLEMENT_POINT
+        text = (
+            f"ERCOT returns only the latest real-time price at {point} and the latest "
+            "system-wide demand from the last two days; the query does not select other "
+            "hubs, dates or history, so searching again returns the same records."
+        )
+        if self._ercot_fallback:
+            text += " " + self._ercot_fallback + "."
+        return text
+
     def _ercot_status_mode(self) -> str:
         mode = self._modes["ercot"]
         if mode != "live":
@@ -528,6 +543,7 @@ class SourceRegistry:
         snapshot = None
         if api:
             username, password, key, point = api
+            stage = "sign-in"
             try:
                 if self._ercot_token is None or self._ercot_token[1] < time.monotonic():
                     # ID tokens last one hour and cannot be refreshed; renew a little early.
@@ -535,6 +551,7 @@ class SourceRegistry:
                         ercot.token(username, password),
                         time.monotonic() + 3300,
                     )
+                stage = "API request"
                 headers = {
                     "Ocp-Apim-Subscription-Key": key,
                     "Authorization": "Bearer " + self._ercot_token[0],
@@ -542,10 +559,13 @@ class SourceRegistry:
                 snapshot = ercot.market_snapshot(_fetch_json, headers, point)
                 self._ercot_fallback = ""
             except Exception as error:
+                if stage == "API request" and getattr(error, "code", None) == 401:
+                    # A rejected token is not reused; the next search signs in again.
+                    self._ercot_token = None
                 # Never expose credentials or URLs; the fallback is labeled mock.
                 self._ercot_fallback = (
-                    f"ERCOT Public API unavailable ({type(error).__name__}); "
-                    "using the mock ERCOT Public API (mode mock)"
+                    ercot.describe_failure(error, stage)
+                    + "; using the mock ERCOT Public API (mode mock)"
                 )
         if snapshot is not None:
             for row, url in snapshot:
