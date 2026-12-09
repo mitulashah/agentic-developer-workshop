@@ -148,8 +148,8 @@ Review the diff and push back when the agent:
 Say what is wrong and what you expect instead, for example: "Don't remove that
 assertion; the citation must stay. Find another way."
 
-**Expected:** `python -m pytest` passes. You evaluate and finish this change
-in [Lab 3](lab-3.md).
+**Expected:** `python -m pytest` passes. In [Lab 3](lab-3.md) you finish this
+change and score the agent's answers to see whether it improved them.
 
 ## Check your work
 
