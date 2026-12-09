@@ -42,6 +42,7 @@ class LiveSettings:
     api: str = "chat"
     # Empty leaves the model's default reasoning effort.
     reasoning_effort: str = ""
+    entra_scope: str = ENTRA_SCOPE
 
     def __post_init__(self) -> None:
         try:
@@ -97,6 +98,8 @@ class LiveSettings:
             raise ConfigurationError("Unset LLM_API_KEY_HEADER when LLM_AUTH=entra.")
         if url.scheme != "https":
             raise ConfigurationError("LLM_AUTH=entra requires an https endpoint.")
+        if not self.entra_scope or any(char.isspace() for char in self.entra_scope):
+            raise ConfigurationError("LLM_ENTRA_SCOPE must be a single nonempty token scope.")
 
     @property
     def key_header(self) -> str:
@@ -114,13 +117,16 @@ class LiveSettings:
         api_key_header = os.environ.get("LLM_API_KEY_HEADER", "")
         api = os.environ.get("LLM_API", "").strip().lower() or "chat"
         reasoning_effort = os.environ.get("LLM_REASONING_EFFORT", "").strip().lower()
+        entra_scope = os.environ.get("LLM_ENTRA_SCOPE", "").strip() or ENTRA_SCOPE
         if not endpoint or not model or (auth == "key" and not api_key):
             raise ConfigurationError(
                 "Set LLM_ENDPOINT, LLM_MODEL and either LLM_API_KEY or LLM_AUTH=entra "
                 "in .env or the process environment. "
                 "The workshop agent requires a real LLM; there is no offline fallback."
             )
-        return cls(endpoint, model, api_key, auth, api_key_header, api, reasoning_effort)
+        return cls(
+            endpoint, model, api_key, auth, api_key_header, api, reasoning_effort, entra_scope
+        )
 
 
 def entra_token_provider(credential=None, scope: str = ENTRA_SCOPE) -> Callable[[], Awaitable[str]]:

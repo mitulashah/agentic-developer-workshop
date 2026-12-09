@@ -108,16 +108,47 @@ def test_gateway_key_header_replaces_bearer_and_redirects_stay_off():
     assert model_http_client(default).auth is None
 
 
-def test_entra_environment_needs_no_key(monkeypatch, tmp_path):
+@pytest.mark.parametrize(
+    ("scope", "expected"),
+    [
+        (None, "https://ai.azure.com/.default"),
+        ("", "https://ai.azure.com/.default"),
+        ("  ", "https://ai.azure.com/.default"),
+        (
+            " https://cognitiveservices.azure.com/.default ",
+            "https://cognitiveservices.azure.com/.default",
+        ),
+        ("api://Workshop-Gateway/.default", "api://Workshop-Gateway/.default"),
+    ],
+)
+def test_entra_environment_needs_no_key(monkeypatch, tmp_path, scope, expected):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("LLM_ENDPOINT", "https://demo.openai.azure.com/openai/v1/")
     monkeypatch.setenv("LLM_MODEL", "test-model")
     monkeypatch.setenv("LLM_AUTH", "Entra")
     monkeypatch.delenv("LLM_API_KEY", raising=False)
-    assert LiveSettings.from_environment().auth == "entra"
+    monkeypatch.delenv("LLM_API_KEY_HEADER", raising=False)
+    monkeypatch.delenv("LLM_API", raising=False)
+    if scope is None:
+        monkeypatch.delenv("LLM_ENTRA_SCOPE", raising=False)
+    else:
+        monkeypatch.setenv("LLM_ENTRA_SCOPE", scope)
+    settings = LiveSettings.from_environment()
+    assert settings.auth == "entra"
+    assert settings.entra_scope == expected
+    assert settings.api == "chat"
 
 
-def test_token_provider_requests_the_ai_azure_scope():
+@pytest.mark.parametrize("scope", ["", " ", "scope-one scope-two", "scope\nother"])
+def test_entra_rejects_empty_or_multiple_scopes(scope):
+    with pytest.raises(ConfigurationError, match="LLM_ENTRA_SCOPE"):
+        LiveSettings("https://llm.example/v1/", "test-model", auth="entra", entra_scope=scope)
+
+
+@pytest.mark.parametrize(
+    "scope", ["https://ai.azure.com/.default", "https://cognitiveservices.azure.com/.default"]
+)
+def test_token_provider_requests_the_configured_scope(scope):
     import asyncio
 
     from azure.core.credentials import AccessToken
@@ -137,10 +168,44 @@ def test_token_provider_requests_the_ai_azure_scope():
             scopes.append(requested)
             return AccessTokenInfo("synthetic-token", 4102444800)
 
-    provider = entra_token_provider(Credential())
+    provider = entra_token_provider(Credential(), scope=scope)
     assert asyncio.run(provider()) == "synthetic-token"
     assert asyncio.run(provider()) == "synthetic-token"
-    assert scopes == [("https://ai.azure.com/.default",)]
+    assert scopes == [(scope,)]
+
+
+def test_model_token_providers_are_cached_per_scope_and_unused_with_keys(monkeypatch):
+    import workshop_lab.research.agent as module
+
+    scopes = []
+
+    def provider(*, scope):
+        scopes.append(scope)
+
+        async def token():
+            return f"token-for:{scope}"
+
+        return token
+
+    monkeypatch.setattr(module, "entra_token_provider", provider)
+    monkeypatch.setattr(module, "_TOKEN_PROVIDERS", {})
+    default = LiveSettings("https://llm.example/v1/", "test-model", auth="entra")
+    custom = LiveSettings(
+        "https://llm.example/v1/",
+        "test-model",
+        auth="entra",
+        entra_scope="api://workshop-gateway/.default",
+    )
+    default_provider = module.model_api_key(default)
+    custom_provider = module.model_api_key(custom)
+    assert default_provider is not custom_provider
+    assert module.model_api_key(default) is default_provider
+    assert module.model_api_key(custom) is custom_provider
+    key = LiveSettings(
+        "https://llm.example/v1/", "test-model", "test-key", entra_scope=custom.entra_scope
+    )
+    assert module.model_api_key(key) == "test-key"
+    assert scopes == [default.entra_scope, custom.entra_scope]
 
 
 def test_missing_environment_is_a_configuration_error(monkeypatch, tmp_path):

@@ -117,9 +117,17 @@ def test_conflicting_comparable_values_are_flagged():
     assert any("Conflicting observations" in note for note in answer.limitations)
 
 
-@pytest.mark.parametrize(("auth", "effort"), [("key", ""), ("entra", ""), ("key", "low")])
+@pytest.mark.parametrize(
+    ("auth", "effort", "scope"),
+    [
+        ("key", "", ""),
+        ("entra", "", "https://ai.azure.com/.default"),
+        ("entra", "", "api://workshop-gateway/.default"),
+        ("key", "low", ""),
+    ],
+)
 def test_real_sdk_protocol_uses_tools_and_typed_answer_without_live_claim(
-    auth, effort, monkeypatch, tmp_path
+    auth, effort, scope, monkeypatch, tmp_path
 ):
     import workshop_lab.research.agent as module
 
@@ -185,6 +193,7 @@ def test_real_sdk_protocol_uses_tools_and_typed_answer_without_live_claim(
     monkeypatch.setenv("LLM_MODEL", "test-model")
     monkeypatch.delenv("LLM_API", raising=False)
     monkeypatch.setenv("LLM_REASONING_EFFORT", effort)
+    monkeypatch.setenv("LLM_ENTRA_SCOPE", scope)
     if auth == "key":
         monkeypatch.setenv("LLM_ENDPOINT", "https://llm.example/v1/")
         monkeypatch.setenv("LLM_API_KEY", "test-key")
@@ -198,7 +207,14 @@ def test_real_sdk_protocol_uses_tools_and_typed_answer_without_live_claim(
         monkeypatch.setenv("LLM_ENDPOINT", "https://demo.openai.azure.com/openai/v1/")
         monkeypatch.setenv("LLM_AUTH", "entra")
         monkeypatch.delenv("LLM_API_KEY", raising=False)
-        monkeypatch.setattr(module, "_TOKEN_PROVIDER", token)
+        expected_scope = scope
+
+        def provider(*, scope):
+            assert scope == expected_scope
+            return token
+
+        monkeypatch.setattr(module, "entra_token_provider", provider)
+        monkeypatch.setattr(module, "_TOKEN_PROVIDERS", {})
     monkeypatch.chdir(tmp_path)
     result = asyncio.run(module.run_research("Research the weather.", tmp_path))
     assert len(requests) == 2
@@ -289,7 +305,8 @@ def test_responses_api_uses_tools_typed_answer_and_reasoning_effort(auth, monkey
 
     monkeypatch.setattr(module.httpx, "AsyncClient", LocalClient)
     monkeypatch.setattr(module, "SourceRegistry", RegistryDouble)
-    monkeypatch.setattr(module, "_TOKEN_PROVIDER", token)
+    monkeypatch.setattr(module, "entra_token_provider", lambda **kwargs: token)
+    monkeypatch.setattr(module, "_TOKEN_PROVIDERS", {})
     monkeypatch.setenv("LLM_ENDPOINT", "https://llm.example/v1/")
     monkeypatch.setenv("LLM_MODEL", "test-model")
     monkeypatch.setenv("LLM_API", "responses")
@@ -359,7 +376,8 @@ def test_entra_sign_in_failure_is_reported_without_fallback(monkeypatch, tmp_pat
 
     monkeypatch.setattr(module.httpx, "AsyncClient", NoNetwork)
     monkeypatch.setattr(module, "SourceRegistry", RegistryDouble)
-    monkeypatch.setattr(module, "_TOKEN_PROVIDER", token)
+    monkeypatch.setattr(module, "entra_token_provider", lambda **kwargs: token)
+    monkeypatch.setattr(module, "_TOKEN_PROVIDERS", {})
     monkeypatch.setenv("LLM_ENDPOINT", "https://demo.openai.azure.com/openai/v1/")
     monkeypatch.setenv("LLM_MODEL", "test-model")
     monkeypatch.setenv("LLM_AUTH", "entra")

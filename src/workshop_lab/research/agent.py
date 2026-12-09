@@ -261,7 +261,7 @@ def source_statuses(session: ResearchSession) -> list[SourceStatus]:
     ]
 
 
-_TOKEN_PROVIDER = None
+_TOKEN_PROVIDERS = {}
 
 
 class _GatewayKeyAuth(httpx.Auth):
@@ -295,10 +295,9 @@ def model_api_key(settings: LiveSettings):
     """API key string, or a cached Entra ID token provider; never both."""
     if settings.auth == "key":
         return _GATEWAY_KEY_PLACEHOLDER if settings.key_header else settings.api_key
-    global _TOKEN_PROVIDER
-    if _TOKEN_PROVIDER is None:
-        _TOKEN_PROVIDER = entra_token_provider()
-    return _TOKEN_PROVIDER
+    if settings.entra_scope not in _TOKEN_PROVIDERS:
+        _TOKEN_PROVIDERS[settings.entra_scope] = entra_token_provider(scope=settings.entra_scope)
+    return _TOKEN_PROVIDERS[settings.entra_scope]
 
 
 def _authentication_errors() -> tuple[type[BaseException], ...]:
