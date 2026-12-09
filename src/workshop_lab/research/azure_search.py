@@ -67,6 +67,18 @@ _STORAGE_ID = re.compile(
 _AUTH_RESOURCE = re.compile(r"^(api://[A-Za-z0-9._-]+(/\.default)?|[0-9a-fA-F-]{36}/\.default)$")
 _DISCIPLINE = re.compile(r"^[A-Za-z0-9 _.-]{1,64}$")
 _BLOB_PATH = re.compile(r"^([0-9a-f]{64})/([A-Za-z0-9._-]{1,120})$")
+_CONTROL = re.compile(r"[\x00-\x1f\x7f]+")
+
+
+def _service_message(response: httpx.Response) -> str:
+    """Return Azure's own error message, trimmed, so setup failures are diagnosable."""
+    try:
+        error = response.json().get("error") or {}
+        message = str(error.get("message") or "")
+    except (ValueError, AttributeError):
+        return ""
+    message = _CONTROL.sub(" ", message).strip()
+    return f": {message[:300]}" if message else ""
 
 
 def _name(value: str, variable: str) -> str:
@@ -464,17 +476,18 @@ class ResearchSearch:
         )
         if response.status_code >= 300 and response.status_code not in ok:
             raise ResearchError(
-                f"Azure AI Search returned HTTP {response.status_code} for {path.split('(')[0]}."
+                f"Azure AI Search returned HTTP {response.status_code} for "
+                f"{path.split('(')[0]}{_service_message(response)}"
             )
         if response.status_code in ok or not response.content:
             return {"status_code": response.status_code}
         return response.json()
 
-    def definitions(self) -> list[tuple[str, dict]]:
+    def definitions(self, include_knowledge_base: bool = True) -> list[tuple[str, dict]]:
         """Return (path, body) for each resource, in dependency order."""
         n = self.names
         pipeline = self.pipeline
-        return [
+        definitions = [
             (
                 f"/datasources('{quote(n['data_source'])}')",
                 data_source_definition(n["data_source"], pipeline),
@@ -497,13 +510,18 @@ class ResearchSearch:
                 knowledge_base_definition(n["knowledge_base"], n["knowledge_source"]),
             ),
         ]
+        return definitions if include_knowledge_base else definitions[:-1]
 
-    def setup(self) -> dict:
-        definitions = self.definitions()
+    def setup(self, include_knowledge_base: bool = True) -> dict:
+        """Create or update every resource; PUT is idempotent, so reruns are safe."""
+        definitions = self.definitions(include_knowledge_base)
         for path, body in definitions:
             self._request("PUT", path, body)
+        names = dict(self.names)
+        if not include_knowledge_base:
+            names.pop("knowledge_base")
         return {
-            **self.names,
+            **names,
             "container": self.pipeline.container,
             "embedding_dimensions": definitions[1][1]["fields"][-1]["dimensions"],
             "api_version": API_VERSION,
@@ -550,6 +568,36 @@ class ResearchSearch:
         )
         # 409: a run is in progress; blob change detection picks the file up next run.
         return "already running" if result.get("status_code") == 409 else "requested"
+
+    def reset_indexer(self) -> None:
+        """Clear change tracking so the next run reprocesses every blob."""
+        self._request("POST", f"/indexers('{quote(self.names['indexer'])}')/reset")
+
+    def index_stats(self) -> dict:
+        result = self._request("GET", f"/indexes('{quote(self.names['index'])}')/stats")
+        return {
+            "index": self.names["index"],
+            "chunks": result.get("documentCount"),
+            "storage_bytes": result.get("storageSize"),
+        }
+
+    def teardown(self, include_knowledge_base: bool = True) -> dict:
+        """Delete the search objects in reverse dependency order; blobs are kept."""
+        n = self.names
+        paths = [
+            f"/datasources('{quote(n['data_source'])}')",
+            f"/indexes('{quote(n['index'])}')",
+            f"/skillsets('{quote(n['skillset'])}')",
+            f"/indexers('{quote(n['indexer'])}')",
+            f"/knowledgesources('{quote(n['knowledge_source'])}')",
+        ]
+        if include_knowledge_base:
+            paths.append(f"/knowledgebases('{quote(n['knowledge_base'])}')")
+        deleted = {}
+        for path in reversed(paths):
+            result = self._request("DELETE", path, ok=(404,))
+            deleted[path] = "not found" if result.get("status_code") == 404 else "deleted"
+        return deleted
 
     def indexer_status(self) -> dict:
         result = self._request("GET", f"/indexers('{quote(self.names['indexer'])}')/status")

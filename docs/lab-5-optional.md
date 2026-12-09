@@ -98,6 +98,9 @@ python -m workshop_lab research ask "How exposed is the Gulf gas book if Houston
 **Objective:** index research PDFs with an Azure AI Search custom indexer and
 retrieve them through a Foundry IQ knowledge base.
 
+To create the same pipeline outside the labs, see
+[Azure AI Search setup](ai-search-setup.md).
+
 `search-setup` creates this pipeline:
 
 1. A blob **data source** on your storage container.
