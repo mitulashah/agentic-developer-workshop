@@ -90,10 +90,19 @@ comparison and finance analysis apps and unfinished participant exercises.
 - Preserve completed run artifacts and trace-bound feedback. Curated evaluation
   cases stay separate from tuning. Candidate guidance/retrieval configuration is
   versioned; baseline/candidate comparisons require genuine inference on frozen
-  identical evidence. Promotion requires no regression and explicit named-human
+  identical evidence, scored with the same content metrics. Promotion requires
+  that no metric falls and explicit named-human
   approval; rollback is explicit. No autonomous self-edits or operational writes.
   Improvement export is a future Foundry Optimizer seam, not integration.
   Named actor strings are attribution, not production authentication.
+- Research evaluations score answer content (Foundry-aligned 1-5 metrics:
+  groundedness, relevance, response_completeness, citation_quality,
+  limitation_quality) against per-question rubrics in
+  `fixtures/research-evals.json`; safeguard controls and verified citations are
+  preconditions, not the goal. The deterministic rubric scorer keeps CI
+  repeatable; the optional `--judge llm` uses the `LLM_*` settings and a failed
+  judge is reported, never replaced by deterministic scores. Don't tune rubrics
+  to make an answer pass; bump `scoring_version` when scoring changes.
 - Telemetry exports allowlisted metadata, not prompts, evidence, credentials or
   raw exceptions. SDK/protocol smoke, doubles, local controls, genuine inference
   and Azure-deployed verification are distinct; don't overclaim any of them.

@@ -347,8 +347,10 @@ flowchart TB
     V["Candidate configuration"] --> COMP
     COMP --> H["Human-approved activation"]
     H --> R
-    E["Research evaluate"] --> CTRL["Local control cases"]
-    E -. live flag .-> LIVE["Live inference cases"]
+    E["Research evaluate"] --> CTRL["Local safeguard controls"]
+    E -. live flag .-> LIVE["Live research questions"]
+    LIVE --> SCORE["Content scores: rubric, optional LLM judge"]
+    SCORE --> BASE["Per-question, per-metric deltas vs baseline"]
     TRACK["Contracts / finance evaluate"] --> REPORT["Track evaluation reports"]
 ```
 
@@ -362,19 +364,29 @@ Conversation and memory content stays outside these spans, in the chosen local
 or Foundry state stores; local state resets when an unmounted container restarts.
 
 `research evaluate` runs local safeguard controls; `--live` adds real model
-calls. Contract and finance evaluations check their own fixtures, provenance
+calls and scores each answer's content from 1 to 5 for `groundedness`,
+`relevance`, `response_completeness`, `citation_quality` and
+`limitation_quality`, against expected points, sources and limitations per
+question. The default scorer is deterministic, so the same answer always gets
+the same score; `--judge llm` also asks the configured model to grade it, and a
+failed judge call is reported rather than replaced. `--repeat` averages runs and
+`--baseline` reports the score change per question and metric. Answers with
+unverified citations or no source-tool activity are not scored.
+Contract and finance evaluations check their own fixtures, provenance
 and output validation, with explicit Foundry reviewer selection for agent
 calls. Local controls and SDK doubles do not measure live-model answer quality.
 
 The research improvement loop links feedback to preserved runs, separates tuning
 from evaluation cases, and compares baseline/candidate configurations with
-genuine inference on identical frozen evidence. Promotion requires no regression
+genuine inference on identical frozen evidence, scored with the same content
+metrics. Promotion requires that no metric falls for any case
 and explicit named-human approval; rollback is explicit. Candidates change
 versioned guidance/retrieval settings, not application code or source systems.
 The improvement export is a future optimizer seam, not a connected optimizer.
 
 Code: [telemetry](../src/workshop_lab/research/telemetry.py),
 [research evaluation](../src/workshop_lab/research/evaluation.py),
+[content scoring](../src/workshop_lab/research/scoring.py),
 [improvement store](../src/workshop_lab/research/improvement.py),
 [contracts evaluation](../src/workshop_lab/contracts/evaluation.py),
 [finance evaluation](../src/workshop_lab/finance/evaluation.py).

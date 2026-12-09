@@ -153,7 +153,14 @@ def test_identical_frozen_inputs_and_test_double_cannot_promote(state):
     assert calls[0]["question"] == calls[1]["question"]
     assert all(call["persist"] is False for call in calls)
     assert report["passed"] == report["total"] == 1
-    assert report["baseline_score"] == report["candidate_score"] == 5
+    assert report["baseline_score"] == report["candidate_score"]
+    assert set(report["cases"][0]["candidate"]["scores"]) == {
+        "groundedness",
+        "response_completeness",
+        "citation_quality",
+        "limitation_quality",
+    }
+    assert set(report["metric_deltas"].values()) == {0.0}
     assert report["evaluation_kind"] == "comparison-test-double"
     assert report["live_model_verified"] is False
     with pytest.raises(ValueError, match="real-model"):
@@ -228,6 +235,8 @@ def test_regression_failure_and_unverified_models_block_promotion(state, monkeyp
     report = asyncio.run(store.compare(candidate["id"]))
     assert report["regressions"]
     assert report["candidate_score"] < report["baseline_score"]
+    assert not report["cases"][0]["candidate"]["checks"]["forbidden_terms"]
+    assert report["metric_deltas"]["response_completeness"] == -4.0
     with pytest.raises(ValueError, match="successful"):
         store.promote(candidate["id"], report["id"], "Trader", True)
 
@@ -264,7 +273,7 @@ def test_inference_failure_and_fabricated_evidence_are_not_success(state, monkey
     default_test_transport(monkeypatch, fabricated)
     report = asyncio.run(store.compare(candidate["id"]))
     assert not report["valid"]
-    assert not report["cases"][0]["candidate"]["checks"]["source"]
+    assert not report["cases"][0]["candidate"]["checks"]["frozen_evidence"]
     with pytest.raises(ValueError):
         store.promote(candidate["id"], report["id"], "Trader", True)
 
@@ -310,7 +319,7 @@ def test_missing_limitations_and_invented_source_status_are_scored(state, monkey
 
     default_test_transport(monkeypatch, missing_limitations)
     report = asyncio.run(store.compare(candidate["id"]))
-    assert not report["cases"][0]["candidate"]["checks"]["limitations"]
+    assert report["cases"][0]["deltas"]["limitation_quality"]["delta"] == -4.0
     assert report["regressions"]
     with pytest.raises(ValueError):
         store.promote(candidate["id"], report["id"], "Trader", True)

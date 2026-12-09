@@ -219,7 +219,7 @@ def test_control_evaluation_is_versioned_persistent_and_isolated(state, monkeypa
         "pdf",
     }
     assert all("control" in case["execution"] for case in report["controls"])
-    assert report["case_definition"]["scoring_version"] == "1.0"
+    assert report["case_definition"]["scoring_version"] == evaluation.SCORING_VERSION
     assert report["case_definition"]["freshness"]["max_age_hours"] == 48
     persisted = (state / "research-evaluation.json").read_text(encoding="utf-8")
     assert json.loads(persisted) == report
@@ -253,39 +253,81 @@ def test_live_evaluation_without_configuration_never_claims_success(state, monke
     report = evaluation.evaluate(state, live=True)
     assert report["control_only"] is False
     assert report["live_model_verification"] == "not observed"
-    assert report["passed"] == 8 and report["total"] == 11
-    assert all(not case["passed"] and "error_type" in case for case in report["live_cases"])
+    assert report["passed"] == 8 and report["total"] == 13
+    assert all(
+        not case["passed"] and not case["scores"]["deterministic"] and case["runs"][0]["error_type"]
+        for case in report["live_cases"]
+    )
 
 
-def test_live_evaluation_requires_evidence_from_several_sources(state, monkeypatch):
+_RUBRIC = {
+    "relevance_terms": ["supply", "demand"],
+    "expected_points": [
+        {"point": "Supply exceeds demand by 15,000 MMBtu", "terms": ["15000", "mmbtu"]}
+    ],
+    "expected_sources": ["rightangle"],
+    "expected_limitations": [{"topic": "Synthetic data", "terms": ["synthetic"]}],
+    "forbidden_terms": ["guaranteed"],
+    "minimum_score": 3.0,
+}
+
+
+def _gas_evidence():
     from datetime import datetime, timezone
 
-    from workshop_lab.research import agent
-    from workshop_lab.research.models import Evidence, ToolActivity
+    from workshop_lab.research.models import Evidence
 
-    evidence = [
+    return [
         Evidence(
-            id=f"{source}-1",
-            source=source,
+            id="ra-1",
+            source="rightangle",
             provider="test",
             mode="simulated",
             observed_at=datetime(2027, 1, 14, tzinfo=timezone.utc),
-            citation=f"test://{source}",
-            text="Synthetic evidence.",
+            citation="test://rightangle",
+            text="Supply 82,000 MMBtu; demand 67,000 MMBtu.",
         )
-        for source in ("rightangle", "weather")
     ]
 
+
+def _answer(summary, limitations=("Synthetic data only.",)):
+    return ResearchAnswer(summary=summary, evidence_ids=["ra-1"], limitations=list(limitations))
+
+
+def test_content_scores_reward_grounded_complete_answers():
+    from workshop_lab.research.scoring import deterministic_scores
+
+    evidence = _gas_evidence()
+    good = deterministic_scores(
+        "gas",
+        _answer("Supply is 82,000 MMBtu against demand of 67,000, 15,000 MMBtu long [ra-1]."),
+        evidence,
+        _RUBRIC,
+    )
+    assert {value["score"] for value in good.values()} == {5.0}
+    weak = deterministic_scores(
+        "gas",
+        _answer("Supply is 91,000 MMBtu [ra-1].", limitations=()),
+        evidence,
+        _RUBRIC,
+    )
+    assert weak["groundedness"]["score"] == 1.0 and "91000" in weak["groundedness"]["reason"]
+    assert weak["response_completeness"]["score"] == 1.0
+    assert weak["relevance"]["score"] == 3.0
+    assert weak["limitation_quality"]["score"] == 1.0
+
+
+def _patch_live(monkeypatch, summaries):
+    from workshop_lab.research import agent
+    from workshop_lab.research.models import ToolActivity
+
+    answers = iter(summaries)
+
     async def run_research(question, state_dir):
-        cited = [item.id for item in evidence if item.source in question]
         return _result(question).model_copy(
             update={
-                "answer": ResearchAnswer(
-                    summary=" ".join(f"[{item}]" for item in cited),
-                    evidence_ids=cited,
-                    limitations=["Synthetic data."],
-                ),
-                "evidence": evidence,
+                "answer": _answer(next(answers)),
+                "evidence": _gas_evidence(),
                 "activity": [
                     ToolActivity(
                         tool="search_source", source="rightangle", evidence_ids=[], elapsed_ms=0
@@ -296,16 +338,59 @@ def test_live_evaluation_requires_evidence_from_several_sources(state, monkeypat
         )
 
     monkeypatch.setattr(agent, "run_research", run_research)
-    case = {"minimum_citations": 1, "minimum_sources": 2, "minimum_limitations": 1}
-    definition = {
-        "live_cases": [
-            {**case, "id": "one", "question": "rightangle", "minimum_score": 1.0},
-            {**case, "id": "two", "question": "rightangle weather", "minimum_score": 1.0},
-        ]
-    }
-    one, two = asyncio.run(evaluation._live(state, definition))
-    assert one["metrics"]["minimum_sources"] is False and not one["passed"]
-    assert two["metrics"]["minimum_sources"] is True and two["passed"]
+
+
+def test_live_evaluation_averages_repeats_and_compares_with_a_baseline(state, monkeypatch):
+    good = "Supply 82,000 exceeds demand 67,000 by 15,000 MMBtu [ra-1]."
+    weak = "Supply is 82,000 MMBtu [ra-1]."
+    definition = {"live_cases": [{**_RUBRIC, "id": "gas", "question": "gas"}]}
+    _patch_live(monkeypatch, [weak, weak])
+    (baseline,) = asyncio.run(evaluation._live(state, definition, repeat=2))
+    _patch_live(monkeypatch, [good, weak])
+    (candidate,) = asyncio.run(evaluation._live(state, definition, repeat=2))
+    assert len(candidate["runs"]) == 2 and candidate["runs"][0]["answer"]["summary"] == good
+    assert baseline["metrics"]["response_completeness"] == 1.0 and not baseline["passed"]
+    assert candidate["metrics"]["response_completeness"] == 3.0 and candidate["passed"]
+    version = {"scoring_version": evaluation.SCORING_VERSION}
+    comparison = evaluation.compare_reports(
+        {**version, "live_cases": [baseline]}, {**version, "live_cases": [candidate]}
+    )
+    change = comparison["cases"]["gas"]["deterministic"]["response_completeness"]
+    assert change == {"baseline": 1.0, "candidate": 3.0, "delta": 2.0}
+    assert comparison["overall"]["deterministic"]["response_completeness"]["delta"] == 2.0
+    assert comparison["improved"] and not comparison["regressed"]
+    report = {**version, "controls": [], "live_cases": [candidate], "comparison": comparison}
+    assert "+2.0" in evaluation.format_report(report)
+    with pytest.raises(ResearchError, match="scoring version"):
+        evaluation.compare_reports({"scoring_version": "1.0", "live_cases": [baseline]}, version)
+
+
+def test_failed_judge_is_reported_not_substituted(state, monkeypatch):
+    from workshop_lab.research import scoring
+
+    async def judge_scores(*args):
+        raise TimeoutError
+
+    monkeypatch.setattr(scoring, "judge_scores", judge_scores)
+    _patch_live(monkeypatch, ["Supply 82,000 exceeds demand 67,000 by 15,000 MMBtu [ra-1]."])
+    definition = {"live_cases": [{**_RUBRIC, "id": "gas", "question": "gas"}]}
+    (case,) = asyncio.run(evaluation._live(state, definition, judge=True))
+    assert case["runs"][0]["judge_error"] == "TimeoutError"
+    assert case["scores"]["deterministic"] and not case["scores"]["judge"]
+    assert not case["passed"]
+
+
+def test_live_answers_with_unverified_citations_are_not_scored(state, monkeypatch):
+    _patch_live(monkeypatch, ["Supply 82,000 MMBtu [ra-1] [invented]."])
+    definition = {"live_cases": [{**_RUBRIC, "id": "gas", "question": "gas"}]}
+    (case,) = asyncio.run(evaluation._live(state, definition))
+    assert case["runs"][0]["precondition"]["verified_citations"] is False
+    assert "scores" not in case["runs"][0] and not case["passed"]
+
+
+def test_live_only_options_require_live(state):
+    with pytest.raises(ResearchError, match="--live"):
+        evaluation.evaluate(state, judge=True)
 
 
 def test_missing_hosting_sdk_is_explicit(state, monkeypatch):

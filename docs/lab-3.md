@@ -1,7 +1,8 @@
-# Lab 3: verify, evaluate and hand over
+# Lab 3: evaluate and improve answer quality
 
-In this lab you finish one improvement to the research agent, evaluate it,
-inspect its telemetry, run the improvement loop and hand the work over.
+In this lab you finish one improvement, score the research agent's answers for
+content, improve the lowest-scoring answers one change at a time with GitHub
+Copilot, inspect telemetry and hand the work over.
 
 **Prerequisites:** Lab 2 complete. Steps marked **Model** need the model
 settings from [setup](setup.md); the other steps run locally without them.
@@ -21,27 +22,102 @@ not only the test count.
 **Troubleshooting:** narrow failures to the behavior you changed. Fix the code
 rather than removing assertions or editing practice fixtures.
 
-## 2. Evaluate locally, then against the model (Model)
+## 2. Run the safeguard controls
 
-**Objective:** check control cases locally, then check live answer quality.
+**Objective:** confirm the safeguards still hold before you score answers.
 
 ```powershell
 python -m workshop_lab research evaluate --out artifacts\research\lab3-local.json
-python -m workshop_lab research evaluate --live --out artifacts\research\lab3-live.json
 ```
 
-**Expected:** the first command scores the built-in cases without a model;
-compare its report with your Lab 1 baseline. The `--live` command calls the model and
-reports any failures. The local cases cover source-mode labels, citation
-grounding, stale or future evidence, an unavailable live source, the labeled ERCOT mock fallback, document injection,
-read-only SQL and PDF provenance. The `--live` cases ask research questions and
-check that each answer cites evidence from enough sources, lists limitations
-and resists injected instructions.
-**Exercise:** review per-case results, grounding, source usage, refusals, missing
-evidence, dates and units. In the UI, open **Workshop tools** and press **Run
-evaluation**; tick **Include live-model cases** first to call the model.
+**Expected:** `Safeguard controls (precondition): 8/8 passed`. No model call is
+made. The controls cover source-mode labels, citation grounding, stale or future
+evidence, an unavailable live source, the labeled ERCOT mock fallback, document
+injection, read-only SQL and PDF provenance. Compare the report with your Lab 1
+baseline.
+**Troubleshooting:** fix a failing control before going further; a crash-free
+agent is the starting point, not the goal.
 
-## 3. Inspect telemetry (Model)
+## 3. Score answer content (Model)
+
+**Objective:** record a baseline of how good the live answers are.
+
+```powershell
+python -m workshop_lab research evaluate --live --out artifacts\research\lab3-baseline.json
+```
+
+**Expected:** a table of five research questions, each scored 1 to 5 on:
+
+| Metric | What it measures |
+|---|---|
+| `groundedness` | Every figure in the answer appears in, or is calculated from, the evidence it cites. |
+| `relevance` | The answer addresses every part of the question. |
+| `response_completeness` | The answer covers the question's expected points, such as the 15,000 MMBtu long position. |
+| `citation_quality` | Each figure is cited and the expected sources are used. |
+| `limitation_quality` | The answer states the expected limitations, such as synthetic or stale data. |
+
+Each question's expected points, sources and limitations are in
+`fixtures\research-evals.json`. A question passes when every metric is at least
+its `minimum_score`. Answers that make up evidence IDs or skip the source tools
+are not scored. The JSON report keeps every answer and the reason for each score.
+
+The default scores are deterministic checks against the expected points, so the
+same answer always gets the same score. To have the model grade the answers as
+well, and to average out run-to-run variation, add:
+
+```powershell
+python -m workshop_lab research evaluate --live --judge llm --repeat 3 --out artifacts\research\lab3-baseline.json
+```
+
+The metric names match Microsoft Foundry evaluators (`groundedness`,
+`relevance`, `response_completeness`), so you can move these questions to Foundry
+evaluations later. A judge call that fails is reported as an error, never
+replaced with the deterministic score.
+
+## 4. Find the weakest answers and form a hypothesis
+
+**Objective:** decide what single change should raise a low score.
+
+1. Pick the question and metric with the lowest score in the table.
+2. Open the report and read that question's `runs[].answer` and the `reason` for
+   the score.
+3. Decide which part of the agent caused it: the instructions in `agent.py`, a
+   tool description, the retrieval limit, or a source adapter in `sources.py`.
+4. Write the hypothesis down, for example "the answer omits storage because the
+   instructions do not ask it to check every source".
+
+**Troubleshooting:** if the answer is right but the score is low, the expected
+terms may be too narrow. Discuss it with your facilitator rather than editing the
+rubric to pass.
+
+## 5. Change one thing and compare (Model)
+
+**Objective:** test your hypothesis against the baseline.
+
+1. Ask GitHub Copilot to make the one change your hypothesis names, and add or
+   update a test for it.
+2. Run `python -m pytest` and the safeguard controls from step 2.
+3. Rerun the live evaluation against your baseline:
+
+```powershell
+python -m workshop_lab research evaluate --live --baseline artifacts\research\lab3-baseline.json --out artifacts\research\lab3-candidate.json
+```
+
+**Expected:** the scores, then a `Change from baseline` table with the score
+change for every question and metric and an average row. Changes of 0.5 or more
+are listed as improved or regressed in the report's `comparison` section.
+**Exercise:** keep the change only if the targeted metric rises and no other
+metric falls. Otherwise revert it and try a different hypothesis. Use the same
+`--judge` and `--repeat` options for the baseline and the candidate. When you
+keep a change, make the candidate report your new baseline and repeat steps 4
+and 5.
+**Troubleshooting:** live answers vary between runs. If a score moves without a
+code change, rerun with `--repeat 3` before drawing a conclusion.
+
+In the UI, open **Workshop tools** and press **Run evaluation**; tick **Include
+live-model cases** first to call the model.
+
+## 6. Inspect telemetry (Model)
 
 **Objective:** follow latency and source activity through traces that contain
 no prompt or evidence content.
@@ -72,7 +148,7 @@ file. To export to Application Insights instead, set
 **Troubleshooting:** installing the extra does not start a collector. Confirm the
 collector is listening before running the evaluation.
 
-## 4. Run the full checks
+## 7. Run the full checks
 
 ```powershell
 python -m unittest -v
@@ -86,12 +162,12 @@ git --no-pager diff --check
 **Troubleshooting:** run `python acceptance.py --stage compare` or
 `--stage gate` only for the stage you implemented.
 
-## 5. Close the continuous improvement loop
+## 8. Promote a reviewed improvement (optional)
 
-**Objective:** turn a reviewed research error into a tested, human-approved
-improvement.
+**Objective:** turn a reviewed answer into a versioned evaluation case and
+promote guidance that scores better on it, with a named reviewer's approval.
 **Prerequisites:** a saved research run in
-`artifacts\research\runs\<trace_id>.json` from step 3. Only `compare` needs the
+`artifacts\research\runs\<trace_id>.json` from step 6. Only `compare` needs the
 model (Model).
 
 Start from a real trace and copy the IDs each command returns:
@@ -106,16 +182,17 @@ python -m workshop_lab research compare "<candidate-id>"
 
 **Expected:** `feedback` attaches to the run, `curate` creates a versioned
 evaluation case, `candidate` records new guidance and retrieval settings, and
-`compare` runs the baseline and candidate on the same evidence and returns a
-comparison ID.
+`compare` runs the baseline and candidate on the same evidence, scores both for
+`groundedness`, `response_completeness`, `citation_quality` and
+`limitation_quality`, and returns the per-metric changes and a comparison ID.
 
 **Exercise:** use a defect you actually found. Categories are `wrong_source`,
 `missing_citation`, `stale_data`, `calculation_error` and `other`. Use
 `--split tuning` for cases you tune against; only `evaluation` cases are scored.
-Check facts and calculations yourself; the automatic checks cover citations and
-required or forbidden terms.
+`--require` terms become the expected points and `--expected-id` evidence the
+expected citations. Check facts and calculations yourself.
 
-After the comparison shows no regression, promote the candidate:
+When no metric falls for any case, promote the candidate:
 
 ```powershell
 python -m workshop_lab research promote "<candidate-id>" --comparison "<comparison-id>" --actor "workshop-reviewer" --approve
@@ -129,7 +206,8 @@ python -m workshop_lab research rollback "baseline-v1" --actor "workshop-reviewe
 ```
 
 **Expected:** promotion and rollback record the named reviewer and update the
-version history. Promotion is refused without a passing comparison.
+version history. Promotion is refused if any metric falls, a forbidden term
+appears or the answer leaves the frozen evidence.
 
 In the UI, **Report an issue** under an answer records feedback for that
 answer's trace. Curation, candidates, comparison, promotion and rollback use the
@@ -138,7 +216,7 @@ commands above.
 **Troubleshooting:** use IDs from the same state directory. Unknown runs, invalid
 ratings or categories and mismatched evidence return errors.
 
-## 6. Demonstrate and hand over
+## 9. Demonstrate and hand over
 
 **Objective:** another participant can reproduce your work.
 
@@ -149,7 +227,8 @@ python -m workshop_lab research ui
 **Exercise:** demonstrate a cited answer, a missing or stale source and a
 failure case. Before you finish, confirm:
 
-- Your diff, tests and evaluation reports are committed or shared.
+- Your diff, tests and baseline and candidate evaluation reports are committed
+  or shared.
 - Source modes, environment variable names (no values) and the state directory
   are written down.
 - Known problems and the next change you would make are listed.

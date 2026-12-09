@@ -62,6 +62,18 @@ def parser() -> argparse.ArgumentParser:
         if name == "evaluate":
             command.add_argument("--live", action="store_true")
             command.add_argument("--out", type=Path)
+            command.add_argument(
+                "--judge",
+                choices=("none", "llm"),
+                default="none",
+                help="Also score live answers with the configured model as an LLM judge.",
+            )
+            command.add_argument(
+                "--repeat", type=int, default=1, help="Average each live case over 1-5 runs."
+            )
+            command.add_argument(
+                "--baseline", type=Path, help="Earlier live report to compare scores against."
+            )
         if name == "ui":
             command.add_argument("--port", type=int, default=8501)
         if name == "feedback":
@@ -168,12 +180,27 @@ def main(argv: list[str] | None = None) -> int:
 
             result = ResearchSearch.from_environment().indexer_status()
         elif args.command == "evaluate":
-            from .evaluation import evaluate
+            from .evaluation import evaluate, format_report
 
-            result = evaluate(args.state_dir, live=args.live)
+            baseline = None
+            if args.baseline:
+                try:
+                    baseline = json.loads(args.baseline.read_text(encoding="utf-8"))
+                except json.JSONDecodeError as error:
+                    raise ResearchError("The baseline report is not valid JSON.") from error
+            result = evaluate(
+                args.state_dir,
+                live=args.live,
+                judge=args.judge == "llm",
+                repeat=args.repeat,
+                baseline=baseline,
+            )
             if args.out:
                 args.out.parent.mkdir(parents=True, exist_ok=True)
                 args.out.write_text(json.dumps(result, indent=2), encoding="utf-8")
+            print(format_report(result))
+            print(f"\nFull report: {args.out or args.state_dir / 'research-evaluation.json'}")
+            return 0 if result["passed"] == result["total"] else 1
         elif args.command == "preflight":
             configured = True
             detail = "Configuration validated; no network request made."

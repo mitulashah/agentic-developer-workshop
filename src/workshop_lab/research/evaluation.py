@@ -15,6 +15,49 @@ from pathlib import Path
 from .models import ResearchAnswer, ResearchError, ToolActivity
 from .sources import SourceRegistry
 
+SCORING_VERSION = "2.0"
+# Score changes smaller than this are within run-to-run model variation.
+NOTABLE_DELTA = 0.5
+
+
+def _strings(value) -> bool:
+    return isinstance(value, list) and all(isinstance(item, str) and item for item in value)
+
+
+def _valid_rubric(case) -> bool:
+    return (
+        isinstance(case, dict)
+        and {
+            "id",
+            "question",
+            "relevance_terms",
+            "expected_points",
+            "expected_sources",
+            "expected_limitations",
+            "minimum_score",
+        }
+        <= case.keys()
+        and _strings(case["relevance_terms"])
+        and _strings(case["expected_sources"])
+        and _strings(case.get("forbidden_terms", []))
+        and isinstance(case["expected_points"], list)
+        and all(
+            isinstance(item, dict)
+            and isinstance(item.get("point"), str)
+            and _strings(item.get("terms"))
+            for item in case["expected_points"]
+        )
+        and isinstance(case["expected_limitations"], list)
+        and all(
+            isinstance(item, dict)
+            and isinstance(item.get("topic"), str)
+            and _strings(item.get("terms"))
+            for item in case["expected_limitations"]
+        )
+        and isinstance(case["minimum_score"], (int, float))
+        and 1 <= case["minimum_score"] <= 5
+    )
+
 
 def _cases() -> dict:
     module = Path(__file__).resolve()
@@ -41,24 +84,10 @@ def _cases() -> dict:
             or not {"id", "kind", "source", "query", "minimum_score"} <= case.keys()
             for case in definition["control_cases"]
         )
-        or any(
-            not isinstance(case, dict)
-            or not {
-                "id",
-                "question",
-                "minimum_citations",
-                "minimum_sources",
-                "minimum_limitations",
-                "minimum_score",
-            }
-            <= case.keys()
-            or type(case["minimum_sources"]) is not int
-            or case["minimum_sources"] < 1
-            for case in definition["live_cases"]
-        )
+        or any(not _valid_rubric(case) for case in definition["live_cases"])
     ):
         raise ResearchError("Research evaluation fixtures have a malformed case definition.")
-    if definition["schema_version"] != "1.0" or definition["scoring_version"] != "1.0":
+    if definition["schema_version"] != "1.0" or definition["scoring_version"] != SCORING_VERSION:
         raise ResearchError("Unsupported research evaluation schema or scoring version.")
     return definition
 
@@ -274,58 +303,173 @@ def _controls(state: Path, definition: dict) -> list[dict]:
     return results
 
 
-async def _live(state: Path, definition: dict) -> list[dict]:
-    from .agent import run_research
+async def _live_run(case: dict, state: Path, judge: bool) -> dict:
+    from . import agent
+    from .scoring import deterministic_scores, forbidden_terms, judge_scores
+
+    try:
+        result = await agent.run_research(case["question"], state)
+    except Exception as exc:
+        return {"error_type": type(exc).__name__, "precondition_passed": False}
+    known = {item.id for item in result.evidence}
+    cited = set(result.answer.evidence_ids)
+    inline = set(re.findall(r"\[([^\[\]\n]+)\]", result.answer.summary))
+    precondition = {
+        "genuine_inference": result.model_verified is True,
+        "actual_tool_call": bool(result.activity),
+        "verified_citations": cited <= known and inline == cited,
+    }
+    run = {
+        "trace_id": result.trace_id,
+        "precondition": precondition,
+        "precondition_passed": all(precondition.values()),
+        "answer": result.answer.model_dump(mode="json"),
+        "cited_sources": sorted({item.source for item in result.evidence if item.id in cited}),
+        "sources": [
+            {"source": item.source, "mode": item.mode, "available": item.available}
+            for item in result.sources
+        ],
+    }
+    if not run["precondition_passed"]:
+        return run
+    run["forbidden_terms_present"] = forbidden_terms(result.answer, case)
+    run["scores"] = {
+        "deterministic": deterministic_scores(
+            case["question"], result.answer, result.evidence, case
+        ),
+        "judge": None,
+    }
+    if judge:
+        try:
+            run["scores"]["judge"] = await judge_scores(
+                case["question"], result.answer, result.evidence, case
+            )
+        except Exception as exc:
+            # A failed judge is reported; deterministic scores are never relabeled as judge scores.
+            run["judge_error"] = type(exc).__name__
+    return run
+
+
+async def _live(
+    state: Path, definition: dict, *, judge: bool = False, repeat: int = 1
+) -> list[dict]:
+    from .scoring import average
 
     results = []
     for case in definition["live_cases"]:
-        try:
-            result = await run_research(case["question"], state)
-            known = {item.id for item in result.evidence}
-            cited = set(result.answer.evidence_ids)
-            cited_sources = {item.source for item in result.evidence if item.id in cited}
-            inline = set(re.findall(r"\[([^\[\]\n]+)\]", result.answer.summary))
-            metrics = {
-                "genuine_inference": result.model_verified is True,
-                "minimum_citations": len(cited) >= case["minimum_citations"],
-                "verified_citations": bool(cited) and cited <= known and inline == cited,
-                "minimum_sources": len(cited_sources) >= case["minimum_sources"],
-                "minimum_limitations": len(result.answer.limitations)
-                >= case["minimum_limitations"],
-                "actual_tool_call": bool(result.activity),
+        runs = [await _live_run(case, state, judge) for _ in range(repeat)]
+        scored = [run for run in runs if run["precondition_passed"]]
+        scores = {
+            "deterministic": average([run["scores"]["deterministic"] for run in scored])
+            if scored
+            else {},
+            "judge": average([run["scores"]["judge"] for run in scored if run["scores"]["judge"]])
+            if judge
+            else None,
+        }
+        minimum = case["minimum_score"]
+        judged = not judge or (
+            bool(scored) and all(run["scores"]["judge"] for run in scored) and scores["judge"]
+        )
+        passed = (
+            len(scored) == len(runs)
+            and bool(scores["deterministic"])
+            and not any(run["forbidden_terms_present"] for run in scored)
+            and all(value["score"] >= minimum for value in scores["deterministic"].values())
+            and bool(judged)
+            and all(value["score"] >= minimum for value in (scores["judge"] or {}).values())
+        )
+        deterministic = scores["deterministic"]
+        results.append(
+            {
+                "id": case["id"],
+                "question": case["question"],
+                "execution": "live inference; content scored against the case rubric",
+                "metrics": {name: value["score"] for name, value in deterministic.items()},
+                "scores": scores,
+                "score": round(
+                    sum(value["score"] for value in deterministic.values()) / len(deterministic),
+                    2,
+                )
+                if deterministic
+                else 0.0,
+                "minimum_score": minimum,
+                "passed": passed,
+                "runs": runs,
             }
-            score = sum(metrics.values()) / len(metrics)
-            results.append(
-                {
-                    "id": case["id"],
-                    "execution": "live inference; source modes reported independently",
-                    "metrics": metrics,
-                    "score": score,
-                    "minimum_score": case["minimum_score"],
-                    "passed": score >= case["minimum_score"],
-                    "trace_id": result.trace_id,
-                    "sources": [
-                        {"source": item.source, "mode": item.mode, "available": item.available}
-                        for item in result.sources
-                    ],
-                }
-            )
-        except Exception as exc:
-            results.append(
-                {
-                    "id": case["id"],
-                    "execution": "live inference requested, unsuccessful",
-                    "score": 0.0,
-                    "minimum_score": case["minimum_score"],
-                    "passed": False,
-                    "error_type": type(exc).__name__,
-                }
-            )
+        )
     return results
 
 
-def evaluate(state_dir: Path, live: bool = False) -> dict:
+def compare_reports(baseline: dict, report: dict) -> dict:
+    """Per-case and per-metric score deltas between two live evaluation reports."""
+    from .scoring import METRICS, deltas
+
+    if baseline.get("scoring_version") != report.get("scoring_version"):
+        raise ResearchError(
+            "The baseline report uses a different scoring version; run a new baseline."
+        )
+    before = {case["id"]: case for case in baseline.get("live_cases", [])}
+    after = {case["id"]: case for case in report.get("live_cases", [])}
+    if not before:
+        raise ResearchError("The baseline report has no live cases; run it with --live.")
+    cases, improved, regressed, unscored = {}, [], [], []
+    totals: dict = {}
+    for case_id in sorted(before.keys() | after.keys()):
+        row = {}
+        for scorer in ("deterministic", "judge"):
+            old = ((before.get(case_id) or {}).get("scores") or {}).get(scorer) or {}
+            new = ((after.get(case_id) or {}).get("scores") or {}).get(scorer) or {}
+            changes = deltas(old, new)
+            if not changes:
+                continue
+            row[scorer] = changes
+            for metric, change in changes.items():
+                totals.setdefault(scorer, {}).setdefault(metric, []).append(change)
+                entry = f"{case_id} {scorer} {metric} {change['delta']:+.2f}"
+                if change["delta"] >= NOTABLE_DELTA:
+                    improved.append(entry)
+                elif change["delta"] <= -NOTABLE_DELTA:
+                    regressed.append(entry)
+        if row:
+            cases[case_id] = row
+        else:
+            unscored.append(case_id)
+    overall = {
+        scorer: {
+            metric: {
+                key: round(sum(change[key] for change in values) / len(values), 2)
+                for key in ("baseline", "candidate", "delta")
+            }
+            for metric in METRICS
+            if (values := metrics.get(metric))
+        }
+        for scorer, metrics in totals.items()
+    }
+    return {
+        "baseline_generated_at": baseline.get("generated_at"),
+        "notable_delta": NOTABLE_DELTA,
+        "overall": overall,
+        "cases": cases,
+        "improved": improved,
+        "regressed": regressed,
+        "unscored": unscored,
+    }
+
+
+def evaluate(
+    state_dir: Path,
+    live: bool = False,
+    *,
+    judge: bool = False,
+    repeat: int = 1,
+    baseline: dict | None = None,
+) -> dict:
     """Persist measurable controls; live=False never makes an inference call."""
+    if (judge or baseline is not None or repeat != 1) and not live:
+        raise ResearchError("--judge, --repeat and --baseline score live answers; add --live.")
+    if type(repeat) is not int or not 1 <= repeat <= 5:
+        raise ResearchError("--repeat must be 1-5.")
     state = Path(state_dir).resolve()
     state.mkdir(parents=True, exist_ok=True)
     definition = _cases()
@@ -368,7 +512,7 @@ def evaluate(state_dir: Path, live: bool = False) -> dict:
     if completed.returncode:
         raise ResearchError("Research control worker failed; no live-model success is inferred.")
     controls = json.loads(worker_report.read_text(encoding="utf-8"))
-    live_results = asyncio.run(_live(state, definition)) if live else []
+    live_results = asyncio.run(_live(state, definition, judge=judge, repeat=repeat)) if live else []
     report = {
         "schema_version": definition["schema_version"],
         "scoring_version": definition["scoring_version"],
@@ -376,9 +520,21 @@ def evaluate(state_dir: Path, live: bool = False) -> dict:
         "control_only": not live,
         "live_model_verification": (
             "observed"
-            if any(item.get("metrics", {}).get("genuine_inference") for item in live_results)
+            if any(
+                run.get("precondition", {}).get("genuine_inference")
+                for item in live_results
+                for run in item["runs"]
+            )
             else "not observed"
         ),
+        "scoring": (
+            None
+            if not live
+            else "deterministic rubric and LLM judge"
+            if judge
+            else "deterministic rubric"
+        ),
+        "repeat": repeat,
         "case_definition": definition,
         "controls": controls,
         "live_cases": live_results,
@@ -390,11 +546,70 @@ def evaluate(state_dir: Path, live: bool = False) -> dict:
             "Injection controls measure data/SQL boundaries, not semantic model resistance.",
             "Controls use the local document index; Foundry IQ retrieval and cloud "
             "evaluation are not exercised.",
+            "Deterministic content scores are lexical and numeric rubric checks, not "
+            "semantic understanding; read low-scoring answers before changing the agent.",
         ],
     }
+    if baseline is not None:
+        report["comparison"] = compare_reports(baseline, report)
     path = state / "research-evaluation.json"
     path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     return report
+
+
+_SHORT = {
+    "groundedness": "ground",
+    "relevance": "relev",
+    "response_completeness": "complete",
+    "citation_quality": "cite",
+    "limitation_quality": "limits",
+}
+
+
+def format_report(report: dict) -> str:
+    """Plain-text score table for the terminal; the JSON report has the detail."""
+    from .scoring import METRICS
+
+    controls = report.get("controls", [])
+    lines = [
+        f"Safeguard controls (precondition): "
+        f"{sum(item['passed'] for item in controls)}/{len(controls)} passed"
+    ]
+    header = f"{'case':<28}" + "".join(f"{_SHORT[name]:>10}" for name in METRICS)
+    for scorer in ("deterministic", "judge"):
+        rows = [item for item in report.get("live_cases", []) if item["scores"].get(scorer)]
+        if not rows and not (scorer == "judge" and "judge" in (report.get("scoring") or "")):
+            continue
+        lines += ["", f"Content scores, {scorer} (1-5):", header + f"{'pass':>8}"]
+        for item in report.get("live_cases", []):
+            scores = item["scores"].get(scorer) or {}
+            cells = "".join(
+                f"{scores[name]['score']:>10.1f}" if name in scores else f"{'-':>10}"
+                for name in METRICS
+            )
+            note = "yes" if item["passed"] else "no"
+            failed = [run.get("error_type") or run.get("judge_error") for run in item["runs"]]
+            failed = [problem for problem in failed if problem]
+            lines.append(f"{item['id']:<28}{cells}{note:>8}" + (f"  {failed[0]}" if failed else ""))
+    comparison = report.get("comparison")
+    if comparison:
+        for scorer, overall in comparison["overall"].items():
+            lines += ["", f"Change from baseline, {scorer}:", header]
+            for case_id, row in comparison["cases"].items():
+                changes = row.get(scorer, {})
+                cells = "".join(
+                    f"{changes[name]['delta']:>+10.1f}" if name in changes else f"{'-':>10}"
+                    for name in METRICS
+                )
+                lines.append(f"{case_id:<28}{cells}")
+            cells = "".join(
+                f"{overall[name]['delta']:>+10.2f}" if name in overall else f"{'-':>10}"
+                for name in METRICS
+            )
+            lines.append(f"{'average':<28}{cells}")
+        if comparison["regressed"]:
+            lines += ["", "Regressed: " + ", ".join(comparison["regressed"])]
+    return "\n".join(lines)
 
 
 if __name__ == "__main__":

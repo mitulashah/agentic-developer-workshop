@@ -270,30 +270,48 @@ class ImprovementStore:
             and len(returned) == len(result.evidence)
             and returned_sources == frozen_sources
         )
-        text = (result.answer.summary + "\n" + "\n".join(result.answer.limitations)).casefold()
+        from .scoring import deterministic_scores, forbidden_terms, model_limitations
+
+        expected_sources = sorted(
+            {frozen[identifier]["source"] for identifier in case["expected_evidence_ids"]}
+        )
+        rubric = {
+            "expected_points": [
+                {"point": term, "terms": [term]} for term in case["required_terms"]
+            ],
+            "expected_sources": expected_sources,
+            "forbidden_terms": case["forbidden_terms"],
+        }
+        scores = deterministic_scores(
+            case["snapshot"]["question"], result.answer, result.evidence, rubric
+        )
+        # The reviewer annotates expected points, not the question's topics.
+        scores.pop("relevance")
         needs_limitations = bool(case["snapshot"]["answer"]["limitations"]) or any(
             not source["available"] for source in case["snapshot"]["sources"]
         )
+        stated = bool(model_limitations(result.answer, result.evidence))
+        scores["limitation_quality"] = (
+            {"score": 5.0, "reason": "States limitations."}
+            if stated or not needs_limitations
+            else {"score": 1.0, "reason": "The reviewed answer needs limitations; none stated."}
+        )
         checks = {
-            "source": grounded and set(case["expected_evidence_ids"]) <= cited,
-            "citation": bool(cited)
-            and all(
-                identifier in frozen and frozen[identifier]["citation"].strip()
-                for identifier in cited
-            ),
-            "required_terms": all(term.casefold() in text for term in case["required_terms"]),
-            "forbidden_terms": all(term.casefold() not in text for term in case["forbidden_terms"]),
-            "limitations": not needs_limitations or bool(result.answer.limitations),
+            "frozen_evidence": grounded,
+            "forbidden_terms": not forbidden_terms(result.answer, rubric),
         }
         return {
             "checks": checks,
-            "score": sum(checks.values()),
+            "scores": scores,
+            "score": round(sum(value["score"] for value in scores.values()) / len(scores), 2),
             "passed": all(checks.values()),
             "model_verified": result.model_verified,
             "grounded": grounded,
         }
 
     async def compare(self, candidate_id, runner=None):
+        from .scoring import METRICS, deltas
+
         is_real = runner is None
         if is_real:
             from .agent import run_research
@@ -326,22 +344,15 @@ class ImprovementStore:
                     row[label] = self._score(result, case)
                 except Exception as exc:
                     row[label] = {
-                        "checks": dict.fromkeys(
-                            (
-                                "source",
-                                "citation",
-                                "required_terms",
-                                "forbidden_terms",
-                                "limitations",
-                            ),
-                            False,
-                        ),
+                        "checks": dict.fromkeys(("frozen_evidence", "forbidden_terms"), False),
+                        "scores": {},
                         "score": 0,
                         "passed": False,
                         "model_verified": False,
                         "grounded": False,
                         "error": type(exc).__name__,
                     }
+            row["deltas"] = deltas(row["baseline"]["scores"], row["candidate"]["scores"])
             rows.append(row)
         regressions = [
             row["case_id"]
@@ -350,7 +361,14 @@ class ImprovementStore:
                 passed and not row["candidate"]["checks"][check]
                 for check, passed in row["baseline"]["checks"].items()
             )
+            or any(change["delta"] < 0 for change in row["deltas"].values())
+            or (row["baseline"]["scores"] and not row["candidate"]["scores"])
         ]
+        metric_deltas = {}
+        for metric in METRICS:
+            values = [row["deltas"][metric]["delta"] for row in rows if metric in row["deltas"]]
+            if values:
+                metric_deltas[metric] = round(sum(values) / len(values), 2)
         improvements = [
             row["case_id"] for row in rows if row["candidate"]["score"] > row["baseline"]["score"]
         ]
@@ -371,14 +389,16 @@ class ImprovementStore:
             cases=rows,
             passed=sum(row["candidate"]["passed"] for row in rows),
             total=len(rows),
-            baseline_score=sum(row["baseline"]["score"] for row in rows),
-            candidate_score=sum(row["candidate"]["score"] for row in rows),
+            baseline_score=round(sum(row["baseline"]["score"] for row in rows), 2),
+            candidate_score=round(sum(row["candidate"]["score"] for row in rows), 2),
+            metric_deltas=metric_deltas,
             regressions=regressions,
             improvements=improvements,
             limitations=[
-                "Expected behavior is human annotation, not automatically scored.",
+                "Content scores (1-5) check the reviewer's expected terms, evidence and "
+                "limitations lexically; they do not understand meaning.",
                 "Frozen evidence does not evaluate live provider freshness or retrieval quality.",
-                "Term and citation checks do not establish factual or calculation correctness.",
+                "Any metric that drops for a case is a regression.",
             ],
             valid=all(
                 row[label]["grounded"] and "error" not in row[label]
