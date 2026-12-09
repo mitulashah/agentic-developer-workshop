@@ -1,82 +1,64 @@
-# Lab 2: practice with Copilot, then start your improvement
+# Lab 2: work with GitHub Copilot
 
-Every time you change the research agent, you rerun its evaluation and need to
-know whether the change made things better or worse. In this lab you use
-Copilot to build that check into a small tool, `report.py`, then use the same
-test-first approach to start the research-agent improvement you chose in
+This workshop teaches you to work well with GitHub Copilot, the AI pair
+programmer in your editor. The research agent from Lab 1 is the codebase you
+practice on. In this lab you practice five GitHub Copilot skills: give it
+context, ask for a plan before it edits, let tests tell it what to build,
+review what it changes, and have it write a failing test before the fix.
+
+At the end you have used each skill once, and you have a new test and a first
+code change for the research-agent improvement you chose in
 [Lab 1, step 4](lab-1.md#4-save-a-baseline-and-choose-your-improvement).
 
-At the end you have a tool that compares two evaluation runs and gives a
-pass/fail decision, and a test for your research improvement.
+**Prerequisites:** Lab 1, and GitHub Copilot Chat signed in in VS Code with
+this repository open.
 
-**Prerequisites:** Lab 1 and access to GitHub Copilot in your editor.
+**GitHub Copilot terms used in this lab:**
 
-**Terms used in this lab:**
+- **Chat view:** the GitHub Copilot panel in VS Code (`Ctrl+Alt+I`).
+- **Ask mode:** GitHub Copilot answers and plans but doesn't change files.
+- **Agent mode:** GitHub Copilot edits files and runs terminal commands for
+  you, asking before it runs each command. Pick the mode from the dropdown under
+  the chat input box.
+- **Custom instructions:** `.github/copilot-instructions.md`. GitHub Copilot
+  adds this file to every chat in this repository, so it already knows the
+  project rules.
+- **Context:** the files you attach to a prompt. Type `#` in the chat box and
+  pick a file, or drag a file onto the chat.
 
-- **Evaluation run:** a JSON file listing test cases. Each case has an `id`, a
-  `passed` result (`true` or `false`) and a `latency_ms` (how long it took).
-- **Baseline** and **candidate:** the run before your change and the run after it.
-- **Regression:** a case that passed in the baseline and fails in the candidate.
-- **Acceptance check:** `acceptance.py`, a script that tests your finished
-  feature. It fails until you have built the feature.
+## 1. Give GitHub Copilot context
 
-## 1. See the problem
+**Skill:** answers are only as good as the context GitHub Copilot has.
 
-**Why:** two runs with the same score can still hide a broken case.
-
-```powershell
-python report.py fixtures\baseline.json
-python report.py fixtures\candidate.json
-```
-
-**Expected:**
-
-```text
-{"failed": ["missing_source"], "passed": 3, "total": 4}
-{"failed": ["lookup"], "passed": 3, "total": 4}
-```
-
-Both runs pass 3 of 4 cases, but a different case fails in each: the candidate
-fixed `missing_source` and broke `lookup`. Today `report.py` only summarizes
-one run, so it cannot show this.
-
-## 2. Plan the change with Copilot
-
-**Why:** Copilot works best with context and tests, and you should review its
-plan before it edits anything.
-
-Open Copilot Chat in agent mode and ask:
+Open `.github/copilot-instructions.md` and skim it. These rules are why
+GitHub Copilot keeps the agent read-only and keeps citations. In the Chat view,
+choose **Ask** mode, attach `#agent.py` and ask:
 
 ```text
-Read .github/copilot-instructions.md, report.py, test_report.py and the
-ComparisonChecks tests in acceptance.py. List the changes you would make to
-report.py and test_report.py to add the --compare option described in
-docs/lab-2.md step 3, and the tests you would add. Don't edit anything yet.
+How does the research agent answer a question? List the files involved and
+what each one does.
 ```
 
-**Expected:** a plan that changes only `report.py` and `test_report.py`.
-Reject any plan that edits `acceptance.py`, `policy.json` or the files in
-`fixtures\`; those define the exercise.
+**Good output:** names real files such as `agent.py` (builds the agent and
+checks its answer has citations), `sources.py` (reads the six sources) and
+`cli.py` (the `research` commands). Open one file it names and check it is
+right.
 
-## 3. Build the comparison
+**If the answer is vague:** attach the files it should read and ask again. If
+it names a file that doesn't exist, tell it so; never accept an answer you
+haven't checked.
 
-**What to build:** `python report.py --compare BASELINE CANDIDATE` prints one
-JSON object listing case IDs in five groups. Each list is sorted
-alphabetically.
+## 2. Ask for a plan before any edits
 
-| Group | Case IDs that... |
-|---|---|
-| `regressed` | passed in the baseline and fail in the candidate |
-| `fixed` | failed in the baseline and pass in the candidate |
-| `unchanged` | have the same result in both runs |
-| `missing` | are in the baseline but not in the candidate |
-| `added` | are in the candidate but not in the baseline |
+**Skill:** a plan is cheap to fix; a wrong 200-line edit is not.
 
-Exit codes: `1` if anything regressed or is missing, otherwise `0`. Exit `2`
-for a bad file or arguments, with the error on stderr and nothing on stdout.
-Running `report.py` with one file must still print the summary from step 1.
+The warm-up task is a small, separate script. `report.py` summarizes an
+evaluation run (a JSON list of test cases, each passed or failed). You will add
+a `--compare` option that shows which cases got better or worse between two
+runs. The tests in `acceptance.py` already describe exactly what it must do,
+so you don't need to write a spec.
 
-First confirm the acceptance check fails:
+See the tests fail first:
 
 ```powershell
 python acceptance.py --stage compare
@@ -84,123 +66,125 @@ python acceptance.py --stage compare
 
 **Expected:** `FAILED (failures=2)`.
 
-Let Copilot implement the plan, review the diff, then ask it for tests that
-cover sorted output, duplicate IDs, `"passed": "false"` (a string, not a
-Boolean) and a missing case. Run:
+Still in **Ask** mode, attach `#report.py`, `#test_report.py` and
+`#acceptance.py`, then ask:
+
+```text
+python acceptance.py --stage compare fails. Read the ComparisonChecks tests in
+acceptance.py and plan the smallest change to report.py and test_report.py that
+makes them pass. Don't write code yet.
+```
+
+**Good output:** a short plan that changes only `report.py` and
+`test_report.py`, and keeps `python report.py <file>` working.
+
+**Reject the plan** if it edits `acceptance.py`, `policy.json` or anything in
+`fixtures\`. Those files are the exercise; changing them to get a pass is
+cheating. Say so in the chat and ask for a new plan.
+
+## 3. Let GitHub Copilot build it, and review every change
+
+**Skill:** agent mode runs the tests and fixes failures itself, but you stay
+the reviewer.
+
+Switch to **Agent** mode and ask:
+
+```text
+Implement the plan. Add tests to test_report.py, then run
+python -m unittest -v and python acceptance.py --stage compare and fix
+failures until both pass. Don't edit acceptance.py, policy.json or fixtures.
+```
+
+GitHub Copilot asks before it runs each command; read the command and allow
+it. When it finishes, review each changed file in the chat and choose **Keep**
+or **Undo**. Then check it yourself:
 
 ```powershell
 python report.py --compare fixtures\baseline.json fixtures\candidate.json
-python -m unittest -v
 python acceptance.py --stage compare
 ```
 
-**Expected:** the comparison prints the following and exits with code 1,
-because `lookup` regressed:
+**Expected:** the first command prints the following and exits with code 1,
+because the `lookup` case passed before and fails now:
 
 ```text
 {"regressed": ["lookup"], "fixed": ["missing_source"], "unchanged": ["denied_write", "timeout_recovery"], "missing": [], "added": []}
 ```
 
-The unit tests and the acceptance check pass (`OK`).
+The acceptance check prints `OK`.
 
-## 4. Add a pass/fail gate
+**Optional extra practice:** repeat steps 2 and 3 for
+`python acceptance.py --stage gate`, which adds a pass/fail decision based on
+`policy.json`.
 
-**Why:** a team needs one yes/no answer to "can this change ship?". A
-**policy** sets the rules, and the gate applies them.
+## 4. Have GitHub Copilot write a failing test first
 
-**What to build:** add `--policy policy.json` to `--compare`. `policy.json`
-contains `{"max_latency_ms": 1500}`. The output adds:
+**Skill:** a failing test proves the problem exists and tells GitHub Copilot
+when it is done.
 
-- `decision`: `PASS` or `FAIL`.
-- `reasons`: every rule that failed, sorted: `LATENCY_LIMIT` (a candidate case
-  took longer than `max_latency_ms`), `MISSING_CASE` and `REGRESSION`.
-
-Exit codes: `0` for PASS, `1` for FAIL, `2` for bad input. A policy value that
-isn't a whole number of 0 or more (for example `true`, `"950"` or `-1`), an
-extra field, or `--policy` without `--compare` is bad input.
-
-```powershell
-python acceptance.py --stage gate
-```
-
-**Expected before you start:** the gate check fails. Ask Copilot to implement
-the gate with tests for: a latency exactly at the limit (passes), one
-millisecond over (fails), a Boolean policy value (rejected), and an added case
-that must not hide a missing one. Then run:
-
-```powershell
-python report.py --compare fixtures\baseline.json fixtures\good.json --policy policy.json
-python report.py --compare fixtures\baseline.json fixtures\slow.json --policy policy.json
-python -m unittest -v
-python acceptance.py --stage gate
-```
-
-**Expected:** `good.json` gives `"decision": "PASS"` with exit code 0, and
-`slow.json` gives `"decision": "FAIL"` with `"reasons": ["LATENCY_LIMIT"]`.
-`candidate.json` would fail with `REGRESSION` and `missing.json` with
-`MISSING_CASE`. The tests and the gate check pass.
-
-## 5. Start your research improvement
-
-**Why:** the research agent's own tests work the same way. Write a test that
-shows the problem, then change the code until it passes.
-
-The agent answers a question by calling read-only search tools on its sources,
-then returns a cited answer. The source code is in `src/workshop_lab/research/`
-and its tests are in `tests/`.
-
-Ask Copilot, naming the improvement you chose in Lab 1:
+Now work on the research agent. Start a new chat (**+** in the Chat view) so
+the warm-up doesn't confuse it. In **Ask** mode, ask, filling in the
+improvement you chose in Lab 1:
 
 ```text
-I want to <your improvement from Lab 1, step 4>. Find the code and existing
-tests involved. Propose one failing test for the problem, then the smallest
-code change that makes it pass. Don't edit anything yet.
+I want to <your improvement from Lab 1, step 4>. Find the code in
+src/workshop_lab/research and the tests in tests/ that cover this. Propose one
+test that fails today because of this problem. Don't write the fix yet.
 ```
 
-Review the plan, let Copilot add the test, and confirm it fails:
+Check the proposed test fails for the right reason, then switch to **Agent**
+mode and ask it to add only the test and run `python -m pytest`.
 
-```powershell
-python -m pytest
+**Expected:** your new test fails and every other test passes.
+
+**If the test passes straight away:** it doesn't show the problem. Ask GitHub
+Copilot why, and for a test that does.
+
+## 5. Ask for the smallest fix, then push back
+
+**Skill:** GitHub Copilot often does more than you asked; keep it focused.
+
+In **Agent** mode, ask:
+
+```text
+Make the new test pass with the smallest change. Run python -m pytest until
+everything passes. Don't change or delete existing assertions.
 ```
 
-**Expected:** your new test fails and every other test passes. Then let Copilot
-make the code change and rerun `python -m pytest` until everything passes. You
-finish and evaluate this change in [Lab 3](lab-3.md).
+Review the diff and push back in the chat when GitHub Copilot:
 
-Your change must keep the agent's rules:
+- changes or removes existing tests to make them pass;
+- drops a source, ID, date, unit or citation from the evidence;
+- makes up an answer when a search finds nothing, or returns sample data when
+  a live source is unavailable;
+- adds together quantities in different units (for example MMBtu and MW).
 
-- Every piece of evidence still shows its source, ID, date (with time zone),
-  units and citation.
-- No search results means no made-up answer.
-- Sources stay read-only, and a live source that isn't available returns an
-  error, not sample data.
-- PDF citations keep their page numbers, and quantities in different units
-  (for example MMBtu and MW) are never added together.
+**Expected:** `python -m pytest` passes. You evaluate and finish this change
+in [Lab 3](lab-3.md).
 
 ## Check your work
 
 ```powershell
 python -m unittest -v
-python acceptance.py --stage gate
+python acceptance.py --stage compare
 python -m pytest
 git --no-pager diff --stat
 ```
 
-- The unit tests and the gate acceptance check pass.
-- `git diff --stat` shows `report.py`, `test_report.py` and your research
-  change, and nothing in `fixtures\`, `policy.json` or `acceptance.py`.
-- `python -m pytest` passes, or only your new research test still fails.
+- All three commands pass.
+- The diff shows `report.py`, `test_report.py` and your research change, and
+  nothing in `acceptance.py`, `policy.json` or `fixtures\`.
+- You can explain every line GitHub Copilot changed.
 
 ## Troubleshooting
 
-- **The acceptance check fails after your change:** read the failing test's
-  name and expected output in `acceptance.py`, then fix `report.py`. Don't
-  change the fixtures, the policy or the acceptance script.
-- **`lookup` shows as unchanged or missing:** cases are matched by `id`, not by
-  their position in the file.
-- **A case that failed in both runs shows as regressed:** a regression must
-  have passed in the baseline.
-- **Your research change keeps growing:** pick a smaller failure case from the
-  Lab 1 list.
-- **The model isn't configured:** finish the local tests here and continue in
-  [Lab 3](lab-3.md).
+- **GitHub Copilot edits files in Ask mode, or won't edit in Agent mode:**
+  check the mode dropdown under the chat input box.
+- **It ignores the project rules:** confirm `.github/copilot-instructions.md`
+  exists, then attach it to the prompt.
+- **It keeps changing `acceptance.py` or the fixtures:** undo the change and
+  say "Don't edit acceptance.py or fixtures" in your prompt.
+- **It loops on the same failure:** stop it, paste the failing test output into
+  a new prompt and ask what the test expects.
+- **The research change keeps growing:** pick a smaller case from the Lab 1
+  list.

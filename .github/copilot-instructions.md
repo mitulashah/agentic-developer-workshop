@@ -6,7 +6,7 @@ comparison and finance analysis apps and unfinished participant exercises.
 
 - Read the task brief and relevant tests; state acceptance criteria before edits.
   Keep changes small and scoped, do not implement the next participant exercise.
-  The comparison and policy-gate specs are in `docs/lab-2.md`; the research
+  The comparison and policy-gate specs are the `acceptance.py` tests (Lab 2 practice); the research
   improvement choices are in `docs/lab-1.md` step 4.
 - Preserve `report.py`, `test_report.py`, `acceptance.py`, `policy.json` and
   existing practice fixtures as exercises. Comparison/gate acceptance starts red.

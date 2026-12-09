@@ -141,10 +141,30 @@ Remove-Item Env:\RESEARCH_WEATHER_MODE, Env:\RESEARCH_WEATHER_LATITUDE, Env:\RES
 **Expected:** one current Houston observation with ID `weather:live:...` and an
 `api.open-meteo.com` citation.
 
-For financials, set `RESEARCH_FINANCIALS_MODE=live`, a numeric
-`RESEARCH_FINANCIALS_CIK` and `RESEARCH_FINANCIALS_USER_AGENT` with your
-organization name and contact email, as SEC requires. Searches match fact names
-such as `revenues`.
+For financials, use ConocoPhillips (COP) as the example company:
+
+```powershell
+$env:RESEARCH_FINANCIALS_MODE = 'live'
+$env:RESEARCH_FINANCIALS_CIK = '1163165'
+$env:RESEARCH_FINANCIALS_USER_AGENT = 'Contoso Ltd admin@contoso.com'
+python -m workshop_lab research search financials "revenues" --limit 1
+Remove-Item Env:\RESEARCH_FINANCIALS_MODE, Env:\RESEARCH_FINANCIALS_CIK, Env:\RESEARCH_FINANCIALS_USER_AGENT
+```
+
+| Variable | Value | Purpose |
+|---|---|---|
+| `RESEARCH_FINANCIALS_MODE` | `live` | Read live company facts from SEC EDGAR. |
+| `RESEARCH_FINANCIALS_CIK` | `1163165` | ConocoPhillips' SEC Central Index Key; `0001163165` also works. |
+| `RESEARCH_FINANCIALS_USER_AGENT` | `Contoso Ltd admin@contoso.com` | Identifies you to the SEC. Replace with your own organization and contact email. |
+
+The SEC requires automated requests to name the requester and a contact email.
+The agent reads
+`https://data.sec.gov/api/xbrl/companyfacts/CIK0001163165.json`, which holds
+reported facts such as revenue, net income, assets and cash flow.
+
+**Expected:** one ConocoPhillips fact with an ID starting
+`financials:live:0001163165:` and a `data.sec.gov` citation. Its date is the
+filing date, not today. Searches match fact names such as `revenues`.
 
 ### Snowflake
 

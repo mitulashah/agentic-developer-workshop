@@ -8,7 +8,7 @@ settings from [setup](setup.md); the other steps run locally without them.
 
 ## 1. Finish one improvement
 
-**Objective:** complete the change you started in Lab 2.
+**Objective:** complete the change you started with GitHub Copilot in Lab 2.
 
 ```powershell
 python -m pytest
