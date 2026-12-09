@@ -112,6 +112,10 @@ comparison and finance analysis apps and unfinished participant exercises.
   repeatable; the optional `--judge llm` uses the `LLM_*` settings and a failed
   judge is reported, never replaced by deterministic scores. Don't tune rubrics
   to make an answer pass; bump `scoring_version` when scoring changes.
+  Synthetic scenarios are isolated from live source configuration (all
+  simulated); `--live-data` cases use configured sources, declare required
+  modes and never require fixture numbers. Record `source_modes` and flag
+  incompatible data as unscored rather than reporting a misleading score.
 - Telemetry exports allowlisted metadata, not prompts, evidence, credentials or
   raw exceptions. SDK/protocol smoke, doubles, local controls, genuine inference
   and Azure-deployed verification are distinct; don't overclaim any of them.

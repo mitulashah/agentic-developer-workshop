@@ -270,6 +270,12 @@ python -m workshop_lab research search snowflake "gas" --limit 3
 from your Snowflake search tool with Snowflake citations, and each row keeps
 its own observation date and units.
 
+To score answers from your live data (Model), run
+`python -m workshop_lab research evaluate --live --live-data`. The
+`live-data-snowflake` question is scored only when `snowflake` is in `mcp` or
+`live` mode; otherwise it is listed as incompatible. The sample-data questions
+from Labs 1 and 3 keep using synthetic rows, so your baseline is unaffected.
+
 **Troubleshooting:**
 
 - Errors from the MCP server never fall back to simulated data. Set

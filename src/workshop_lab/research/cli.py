@@ -75,6 +75,12 @@ def parser() -> argparse.ArgumentParser:
             command.add_argument(
                 "--baseline", type=Path, help="Earlier live report to compare scores against."
             )
+            command.add_argument(
+                "--live-data",
+                action="store_true",
+                help="With --live, score live-data cases against your configured sources "
+                "instead of the synthetic scenarios.",
+            )
         if name == "ui":
             command.add_argument("--port", type=int, default=8501)
         if name == "feedback":
@@ -207,6 +213,7 @@ def main(argv: list[str] | None = None) -> int:
                 live=args.live,
                 judge=args.judge == "llm",
                 repeat=args.repeat,
+                live_data=args.live_data,
                 baseline=baseline,
             )
             if args.out:

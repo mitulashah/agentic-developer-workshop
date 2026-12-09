@@ -107,8 +107,10 @@ score. The last line is `Full report: artifacts\research\lab1-baseline.json`.
 The command exits with code 1 when any question does not pass; that is expected
 for a baseline.
 
-`--live` calls the model; it does not switch sources to live data. Passing the
-safeguards is a precondition, not an answer-quality score.
+`--live` calls the model; it does not switch sources to live data. The five
+questions always run against sample data, whatever your `.env` says, so the
+scores stay comparable. Passing the safeguards is a precondition, not an
+answer-quality score.
 
 **Exercise:** write down the two or three lowest scores, as question and metric
 (for example `live-gas-exposure` and `limits`). For each one, open the report,
@@ -148,9 +150,22 @@ add that source's settings; values already set in your terminal take precedence
 over `.env`. A live source that is misconfigured or unreachable returns an
 error, never sample data. ERCOT is the exception: it uses a local mock of the
 ERCOT Public API until you add credentials, and labels that evidence `mock`.
-Safeguard controls always use sample data; live-model evaluations use your
-configured sources. Keep the sample-source configuration through Lab 3 so
-your Lab 1 baseline stays comparable.
+Safeguard controls and the scored questions always use sample data, so your
+Lab 1 baseline stays comparable whichever sources you switch to live. To score
+answers from your live sources, run:
+
+```powershell
+python -m workshop_lab research evaluate --live --live-data --out artifacts\research\live-data.json
+```
+
+**Expected:** a `Data: configured` line, then scores for the live-data
+questions. These check what the answer covers, such as a price per MWh, the
+observation time and the reporting period, not specific numbers. A question
+whose source is not live, or which returns `mock` or unavailable evidence, is
+listed under `Incompatible data (not scored)` with the reason, and the model is
+not called for it. Every report records each source's mode under
+`source_modes`. Don't compare a live-data report with a sample-data baseline;
+the command refuses.
 
 | Source | Live option |
 |---|---|

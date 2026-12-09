@@ -219,6 +219,8 @@ def test_control_evaluation_is_versioned_persistent_and_isolated(state, monkeypa
         "pdf",
     }
     assert all("control" in case["execution"] for case in report["controls"])
+    assert all(case["source_modes"] for case in report["controls"])
+    assert report["controls"][0]["source_modes"]["snowflake"] == "simulated"
     assert report["case_definition"]["scoring_version"] == evaluation.SCORING_VERSION
     assert report["case_definition"]["freshness"]["max_age_hours"] == 48
     persisted = (state / "research-evaluation.json").read_text(encoding="utf-8")
@@ -317,17 +319,20 @@ def test_content_scores_reward_grounded_complete_answers():
     assert weak["limitation_quality"]["score"] == 1.0
 
 
-def _patch_live(monkeypatch, summaries):
+def _patch_live(monkeypatch, summaries, evidence=None, seen=None):
     from workshop_lab.research import agent
     from workshop_lab.research.models import ToolActivity
 
     answers = iter(summaries)
 
-    async def run_research(question, state_dir):
+    async def run_research(question, state_dir, *, registry):
+        if seen is not None:
+            seen.append(registry)
         return _result(question).model_copy(
             update={
                 "answer": _answer(next(answers)),
-                "evidence": _gas_evidence(),
+                "evidence": evidence or _gas_evidence(),
+                "sources": registry.statuses(),
                 "activity": [
                     ToolActivity(
                         tool="search_source", source="rightangle", evidence_ids=[], elapsed_ms=0
@@ -391,6 +396,73 @@ def test_live_answers_with_unverified_citations_are_not_scored(state, monkeypatc
 def test_live_only_options_require_live(state):
     with pytest.raises(ResearchError, match="--live"):
         evaluation.evaluate(state, judge=True)
+    with pytest.raises(ResearchError, match="--live"):
+        evaluation.evaluate(state, live_data=True)
+
+
+_GOOD = "Supply 82,000 exceeds demand 67,000 by 15,000 MMBtu [ra-1]."
+
+
+def test_synthetic_scenarios_ignore_configured_source_modes(state, monkeypatch):
+    monkeypatch.setenv("RESEARCH_SNOWFLAKE_MODE", "live")
+    monkeypatch.setenv("RESEARCH_RIGHTANGLE_MODE", "live")
+    seen = []
+    _patch_live(monkeypatch, [_GOOD], seen=seen)
+    definition = {"live_cases": [{**_RUBRIC, "id": "gas", "question": "gas"}]}
+    (case,) = asyncio.run(evaluation._live(state, definition))
+    assert {item.mode for item in seen[0].statuses()} == {"simulated"}
+    assert case["status"] == "scored" and case["passed"]
+    assert set(case["source_modes"].values()) == {"simulated"}
+
+
+def test_non_simulated_evidence_in_a_synthetic_scenario_is_flagged_not_scored(state, monkeypatch):
+    (item,) = _gas_evidence()
+    _patch_live(monkeypatch, [_GOOD], evidence=[item.model_copy(update={"mode": "live"})])
+    definition = {"live_cases": [{**_RUBRIC, "id": "gas", "question": "gas"}]}
+    (case,) = asyncio.run(evaluation._live(state, definition))
+    assert case["status"] == "incompatible" and case["score"] is None
+    assert not case["metrics"] and not case["scores"]["deterministic"] and not case["passed"]
+    assert "ra-1 is live evidence" in case["incompatible"][0]
+    report = {"controls": [], "live_cases": [case], "data": "synthetic"}
+    assert "Incompatible data (not scored)" in evaluation.format_report(report)
+
+
+def test_live_data_case_without_required_live_source_makes_no_inference(state, monkeypatch):
+    from workshop_lab.research import agent
+
+    monkeypatch.delenv("RESEARCH_ERCOT_MODE", raising=False)
+
+    async def must_not_run(*args, **kwargs):
+        raise AssertionError("inference must not run on incompatible data")
+
+    monkeypatch.setattr(agent, "run_research", must_not_run)
+    case = {**_RUBRIC, "id": "power", "question": "power", "requires": {"ercot": ["live"]}}
+    (result,) = asyncio.run(evaluation._live(state, {"live_data_cases": [case]}, data="configured"))
+    assert result["status"] == "incompatible" and result["score"] is None
+    assert result["incompatible"] == ["ercot is in simulated mode; this case needs live"]
+    assert result["source_modes"]["ercot"] == "simulated"
+
+
+def test_live_data_rubrics_reject_fixture_numbers():
+    case = {**_RUBRIC, "id": "power", "question": "power", "requires": {"ercot": ["live"]}}
+    assert not evaluation._valid_live_data_case(case)
+    numberless = {
+        **case,
+        "expected_points": [{"point": "Price", "terms": ["mwh"]}],
+    }
+    assert evaluation._valid_live_data_case(numberless)
+    assert not evaluation._valid_live_data_case(
+        {**numberless, "requires": {"ercot": ["simulated"]}}
+    )
+    assert evaluation._cases()["live_data_cases"]
+
+
+def test_reports_on_different_data_are_not_compared():
+    version = {"scoring_version": evaluation.SCORING_VERSION}
+    with pytest.raises(ResearchError, match="different data"):
+        evaluation.compare_reports(
+            {**version, "live_cases": []}, {**version, "data": "configured", "live_cases": []}
+        )
 
 
 def test_missing_hosting_sdk_is_explicit(state, monkeypatch):

@@ -44,7 +44,10 @@ sample-source configuration when comparing candidates.
 Each question's expected points, sources and limitations are in
 `fixtures\research-evals.json`. A question passes when every metric is at least
 its `minimum_score`. Answers that make up evidence IDs or skip the source tools
-are not scored. The JSON report keeps every answer and the reason for each score.
+are not scored. The questions always run against sample data, even if `.env`
+switches a source to live; a run that returns other evidence is reported as
+incompatible, not scored. The JSON report keeps every answer, each source's mode
+and the reason for each score.
 
 The default scores are deterministic checks against the expected points, so the
 same answer always gets the same score. To have the model grade the answers as

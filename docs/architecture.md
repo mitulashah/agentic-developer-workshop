@@ -393,6 +393,16 @@ the same score; `--judge llm` also asks the configured model to grade it, and a
 failed judge call is reported rather than replaced. `--repeat` averages runs and
 `--baseline` reports the score change per question and metric. Answers with
 unverified citations or no source-tool activity are not scored.
+Synthetic scenarios run on a fresh registry with every source simulated,
+ignoring source settings in the environment and `.env`; the control worker
+also drops `RESEARCH_*`, model, Foundry and Search settings. `--live --live-data`
+instead scores `live_data_cases` against configured sources; their rubrics
+declare the source modes they need (`requires`) and contain no fixture numbers.
+Every control and case records `source_modes`. A case whose sources are in the
+wrong mode or unavailable, or whose run returns other-mode evidence (such as
+ERCOT `mock`), is marked `incompatible` with no scores, and the model is not
+called when the mismatch is known up front. Reports record `data`
+(`synthetic` or `configured`) and baselines only compare like with like.
 Contract and finance evaluations check their own fixtures, provenance
 and output validation, with explicit Foundry reviewer selection for agent
 calls. Local controls and SDK doubles do not measure live-model answer quality.
