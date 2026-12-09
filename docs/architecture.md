@@ -321,8 +321,8 @@ both. The endpoint can be the model or a gateway in front of it, such as API
 Management; it must use `https` (except `localhost`), and redirects are not
 followed. A key goes in `Authorization: Bearer` unless `LLM_API_KEY_HEADER`
 names another header. Entra uses `DefaultAzureCredential` with
-`https://ai.azure.com/.default`; authentication failure does not trigger a
-fallback.
+`LLM_ENTRA_SCOPE` (default `https://ai.azure.com/.default`); authentication
+failure does not trigger a fallback.
 
 [`azure.yaml`](../azure.yaml) defines the Foundry project/model and hosted
 research service and both prompt agents, then the dependent Bicep layer for

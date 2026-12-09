@@ -47,12 +47,12 @@ comparison and finance analysis apps and unfinished participant exercises.
 - Use real Microsoft Agent Framework native read-only source tools and structured
   answers. Require actual source-tool activity and valid returned evidence IDs.
   Config/inference failure is not deterministic success or an offline fallback.
-- `LLM_ENDPOINT`, `LLM_MODEL`, `LLM_API_KEY`, `LLM_API_KEY_HEADER`, `LLM_AUTH`
+- `LLM_ENDPOINT`, `LLM_MODEL`, `LLM_API_KEY`, `LLM_API_KEY_HEADER`, `LLM_AUTH`, `LLM_ENTRA_SCOPE`
   stay server-side. The endpoint may be any OpenAI-compatible `/v1/` host,
   including a gateway such as APIM: https only (http only for localhost),
   redirects off. `LLM_API_KEY_HEADER` (key auth only) sends the key in a custom
   header instead of `Authorization: Bearer`. `LLM_AUTH=entra` (no key) uses
-  DefaultAzureCredential with scope `https://ai.azure.com/.default`; key and
+  DefaultAzureCredential with `LLM_ENTRA_SCOPE` (default `https://ai.azure.com/.default`); key and
   Entra are mutually exclusive and sign-in failure never falls back. Entra on the
   Foundry hosted agent (agent identity) and Container Apps (managed identity)
   is unverified until a deployed call is observed. Use the pinned v1

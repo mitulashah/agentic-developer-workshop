@@ -61,6 +61,7 @@ services:
       LLM_API: ${LLM_API=chat}
       LLM_REASONING_EFFORT: ${LLM_REASONING_EFFORT=}
       LLM_AUTH: ${LLM_AUTH=entra}
+      LLM_ENTRA_SCOPE: ${LLM_ENTRA_SCOPE=https://ai.azure.com/.default}
       RESEARCH_HOST: 0.0.0.0
       RESEARCH_STATE_DIR: /app/state
 

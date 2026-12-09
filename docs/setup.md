@@ -52,10 +52,20 @@ To use Entra ID instead of a key:
 The agent then signs in with `DefaultAzureCredential`, which uses your Azure CLI
 sign-in locally (or `AZURE_CLIENT_ID`/`AZURE_TENANT_ID`/`AZURE_CLIENT_SECRET`
 when set) and a managed identity in Azure. It requests tokens for the scope
-`https://ai.azure.com/.default` and sends them as bearer tokens to your
+`https://ai.azure.com/.default` by default and sends them as bearer tokens to your
 `https` endpoint. Setting both `LLM_API_KEY` and `LLM_AUTH=entra` is an error,
 and a failed sign-in stops the call; the agent never switches between key and
 Entra ID on its own.
+
+If your model endpoint requires a different token scope, set `LLM_ENTRA_SCOPE`
+to that single scope. For example:
+
+```dotenv
+LLM_ENTRA_SCOPE=https://cognitiveservices.azure.com/.default
+```
+
+An unset or blank value keeps the default. This setting is used only with
+`LLM_AUTH=entra` and does not change the API key or API selection.
 
 `LLM_ENDPOINT` can also be a gateway in front of the model, such as Azure API
 Management, if it exposes the same `/v1/` API. Use `https`
@@ -70,8 +80,8 @@ LLM_API_KEY_HEADER=Ocp-Apim-Subscription-Key
 ```
 
 With `LLM_AUTH=entra`, the gateway receives your Entra token, so use only a
-gateway you trust and configure it to accept the
-`https://ai.azure.com/.default` token.
+gateway you trust and set `LLM_ENTRA_SCOPE` to the scope it accepts if different
+from the default.
 
 By default the agent calls `/v1/chat/completions`. Some reasoning models, such
 as `gpt-6.1-sol`, reject tool calls there; switch to the Responses API
@@ -247,7 +257,14 @@ azd deploy research-agent
 To use another v1 endpoint, such as a gateway, that serves a `gpt-4.1-mini`
 deployment, set `LLM_ENDPOINT_OVERRIDE` and either `LLM_AUTH=key` with
 `LLM_API_KEY` (plus `LLM_API_KEY_HEADER` if needed), or `LLM_AUTH=entra` with
-model access for the hosted agent identity. Provision again and deploy
+model access for the hosted agent identity. Set `LLM_ENTRA_SCOPE` in the azd
+environment if that endpoint requires a different token scope:
+
+```powershell
+azd env set LLM_ENTRA_SCOPE 'https://cognitiveservices.azure.com/.default'
+```
+
+Provision again and deploy
 `research-agent`. Never copy server model keys into UI settings.
 
 ### Optional Azure UI hosting
