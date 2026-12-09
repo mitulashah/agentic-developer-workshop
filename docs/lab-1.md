@@ -88,7 +88,8 @@ Labs 2 and 3.
 python -m workshop_lab research evaluate --out artifacts\research\lab1-baseline.json
 ```
 
-**Expected:** a saved local evaluation report. No model call is made.
+**Expected:** `Safeguard controls (precondition): 8/8 passed` and the path of
+the saved report. No model call is made.
 **Exercise:** pick **one** improvement based on what you saw in step 3, and
 agree the scope, tests and one failure case before you edit any code:
 

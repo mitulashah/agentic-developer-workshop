@@ -65,7 +65,9 @@ the image in Azure.
 python -m workshop_lab research evaluate --live --out artifacts\research\lab4-live.json
 ```
 
-**Expected:** a report of the live cases, including any failures.
+**Expected:** the same score table as [Lab 3](lab-3.md), step 3: each research
+question scored 1 to 5 for `groundedness`, `relevance`,
+`response_completeness`, `citation_quality` and `limitation_quality`.
 
 ## 4. Deploy to Azure
 
