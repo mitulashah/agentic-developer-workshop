@@ -2,7 +2,7 @@
 
 In this lab you check which sources the agent can use, add a public research
 report, ask research questions the agent answers from all of its sources, and
-save an answer-content baseline. Complete [setup](setup.md) before you start.
+save a baseline of answer quality. Complete [setup](setup.md) before you start.
 Use only public or synthetic data in steps 1 to 4. Step 5 shows how to connect
 your own systems when you're ready.
 
@@ -19,7 +19,7 @@ python -m workshop_lab research preflight
 **Expected:** each source listed as simulated and available, and preflight
 reporting your model settings.
 **Troubleshooting:** if preflight reports missing settings, you can still do
-step 2; fix the settings using [setup](setup.md) before steps 3 and 4.
+step 2; fix the settings using [setup](setup.md) before step 3.
 
 ## 2. Add a public research report
 
@@ -79,10 +79,10 @@ operational data is dated January 14, 2027, 14:00 UTC, and the sample financial
 disclosure is dated September 30, 2026. Answers should say so rather than treat
 it as current.
 
-## 4. Save a baseline and choose your improvement
+## 4. Save a baseline of answer quality
 
-**Objective (Model):** score the answers and pick one small improvement to
-build with GitHub Copilot in Lab 2 and measure in Lab 3.
+**Objective (Model):** score the agent's answers to five set research questions and
+save the scores as the baseline you improve against in [Lab 3](lab-3.md).
 **Prerequisites:** model settings from [setup](setup.md), with sources still
 using sample data.
 
@@ -90,36 +90,51 @@ using sample data.
 python -m workshop_lab research evaluate --live --out artifacts\research\lab1-baseline.json
 ```
 
-**Expected:** `Safeguard controls (precondition): 8/8 passed` and the path of
-the saved report, plus live answers to five research questions scored 1 to 5 on
-`groundedness`, `relevance`, `response_completeness`, `citation_quality` and
-`limitation_quality`. `--live` calls the model; it does not switch sources to
-live data. Passing the safeguards is a precondition, not an answer-quality score.
+**Expected:** `Safeguard controls (precondition): 8/8 passed`, then a
+`Content scores, deterministic (1-5):` table with one row per question and a
+score from 1 to 5 for each metric:
 
-**Exercise:** read a low-scoring answer and its score reasons in the report.
-Choose **one** improvement that should raise a specific metric, for example:
+| Column | Metric | What it measures |
+|---|---|---|
+| `ground` | `groundedness` | Every figure in the answer appears in, or is calculated from, the evidence it cites. |
+| `relev` | `relevance` | The answer addresses every part of the question. |
+| `complete` | `response_completeness` | The answer covers the question's expected points. |
+| `cite` | `citation_quality` | Each figure is cited and the expected sources are used. |
+| `limits` | `limitation_quality` | The answer states the expected limitations, such as sample or stale data. |
 
-- Draw on every relevant source to cover the question's expected points
+The `pass` column is `yes` when every metric reaches the question's minimum
+score. The last line is `Full report: artifacts\research\lab1-baseline.json`.
+The command exits with code 1 when any question does not pass; that is expected
+for a baseline.
+
+`--live` calls the model; it does not switch sources to live data. Passing the
+safeguards is a precondition, not an answer-quality score.
+
+**Exercise:** write down the two or three lowest scores, as question and metric
+(for example `live-gas-exposure` and `limits`). For each one, open the report,
+find the question under `live_cases` and read its `runs[].answer` and the
+`reason` for the score. Note in one sentence what the answer misses. You bring
+this list to Lab 3; don't change any code yet. For one question and metric,
+describe the answer behavior you want to improve, for example:
+
+- Cover the question's expected points using every relevant source
   (`response_completeness`).
-- Address each part of the question rather than giving a general overview
-  (`relevance`).
-- State which dates or periods the sources cover (`limitation_quality`).
-- Cite every figure with the evidence that supports it (`citation_quality`).
-- Keep figures in their source units rather than inventing a conversion or
+- Address each part of the question (`relevance`).
+- Cite every figure with supporting evidence (`citation_quality`).
+- Keep figures in their source units instead of inventing a conversion or
   combined figure (`groundedness`).
-- Explain what synthetic or stale data cannot establish (`limitation_quality`).
+- State which periods the sources cover and what synthetic or stale data
+  cannot establish (`limitation_quality`).
 
-Write down the question, target metric, desired answer behavior and one small
-testable change. Include a missing, stale, contradictory or invalid evidence
-case. Use the expected points in `fixtures\research-evals.json` to choose the
-change, not to rewrite the scoring rubric. Keep this report unchanged for
-[Lab 3](lab-3.md), and keep the model and sample-source configuration the same
-through Labs 2 and 3.
+Keep the change small enough to test with one missing, stale, contradictory
+or invalid evidence case. Keep the report, model and sample-source
+configuration for Lab 3; Lab 2 practices GitHub Copilot skills separately.
 
-**Troubleshooting:** low content scores are a starting point for improvement.
-If the report has errors or unscored answers, fix the model settings and rerun
-before choosing a change. Fix failing safeguards first. If the change grows
-too large, pick a smaller case.
+**Troubleshooting:** if the table is missing, or a row shows `-` instead of
+scores followed by an error type, the model call failed; fix the settings in [setup](setup.md) and run
+the command again. Without model settings you can still run
+`python -m workshop_lab research evaluate`, which checks the safeguards only
+and saves no content scores.
 
 ## 5. Graduate to live sources
 
@@ -134,7 +149,7 @@ over `.env`. A live source that is misconfigured or unreachable returns an
 error, never sample data. ERCOT is the exception: it uses a local mock of the
 ERCOT Public API until you add credentials, and labels that evidence `mock`.
 Safeguard controls always use sample data; live-model evaluations use your
-configured sources. Keep the sample-source configuration for Labs 2 and 3 so
+configured sources. Keep the sample-source configuration through Lab 3 so
 your Lab 1 baseline stays comparable.
 
 | Source | Live option |

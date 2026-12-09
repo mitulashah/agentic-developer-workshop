@@ -1,33 +1,18 @@
 # Lab 3: evaluate and improve answer quality
 
-In this lab you measure your Lab 2 improvement against the Lab 1 content
-baseline, improve the lowest-scoring answers one change at a time with
+In this lab you check the safeguards, review the answer-quality baseline you
+saved in Lab 1, improve the lowest-scoring answers one change at a time with
 GitHub Copilot, inspect telemetry and hand the work over.
 
-**Prerequisites:** Lab 2 complete. Steps marked **Model** need the model
-settings from [setup](setup.md); the other steps run locally without them.
+**Prerequisites:** Lab 2 complete, and `artifacts\research\lab1-baseline.json`
+with your notes on the weakest scores from
+[Lab 1, step 4](lab-1.md#4-save-a-baseline-of-answer-quality). Steps marked
+**Model** need the model settings from [setup](setup.md); the other steps run
+locally without them.
 
-## 1. Review your Lab 2 improvement
+## 1. Run the safeguard controls
 
-**Objective:** confirm the change adds the answer behavior you chose in Lab 1,
-ready to compare its content scores in step 3.
-**Prerequisites:** your unchanged `artifacts\research\lab1-baseline.json`
-report from Lab 1, step 4.
-
-```powershell
-python -m pytest
-git --no-pager diff --stat
-```
-
-**Expected:** existing tests pass and your new answer-behavior test passes.
-**Exercise:** show the behavior before and after your change and read the diff,
-not only the test count. Name the question and metric you expect to improve.
-**Troubleshooting:** narrow failures to the behavior you changed. Fix the code
-rather than removing assertions or editing practice fixtures.
-
-## 2. Run the safeguard controls
-
-**Objective:** confirm the safeguards still hold before you score answers.
+**Objective:** confirm the safeguards still hold before you change the agent.
 
 ```powershell
 python -m workshop_lab research evaluate --out artifacts\research\lab3-local.json
@@ -36,21 +21,17 @@ python -m workshop_lab research evaluate --out artifacts\research\lab3-local.jso
 **Expected:** `Safeguard controls (precondition): 8/8 passed`. No model call is
 made. The controls cover source-mode labels, citation grounding, stale or future
 evidence, an unavailable live source, the labeled ERCOT mock fallback, document
-injection, read-only SQL and PDF provenance. Compare the report with your Lab 1
-baseline's `controls` section; the content-score comparison follows in step 3.
+injection, read-only SQL and PDF provenance.
 **Troubleshooting:** fix a failing control before going further; a crash-free
 agent is the starting point, not the goal.
 
-## 3. Score answer content (Model)
+## 2. Review your baseline scores
 
-**Objective:** measure the Lab 2 change against your Lab 1 content baseline.
-Keep the same model and sample-source configuration.
+**Objective:** understand how the Lab 1 baseline scores answer content.
 
-```powershell
-python -m workshop_lab research evaluate --live --baseline artifacts\research\lab1-baseline.json --out artifacts\research\lab3-baseline.json
-```
-
-**Expected:** a table of five research questions, each scored 1 to 5 on:
+Your baseline is `artifacts\research\lab1-baseline.json`. It scores five
+research questions 1 to 5 on these metrics. Keep the same model and
+sample-source configuration when comparing candidates.
 
 | Metric | What it measures |
 |---|---|
@@ -66,39 +47,27 @@ its `minimum_score`. Answers that make up evidence IDs or skip the source tools
 are not scored. The JSON report keeps every answer and the reason for each score.
 
 The default scores are deterministic checks against the expected points, so the
-same answer always gets the same score.
-
-The `Change from baseline` table compares each question and metric with Lab 1.
-Keep the Lab 2 change only if the targeted metric rises and no other metric
-falls for any question. Otherwise, revise it or revert it and try a different
-improvement, then rerun this comparison before continuing. Passing tests alone
-does not demonstrate better answers. Once you keep the change, use
-`lab3-baseline.json` as the baseline for the next improvement in steps 4 and 5.
-
-**Troubleshooting:** an unscored answer is not an improvement; resolve its error
-before comparing. A controls-only Lab 1 report cannot be used here. Run Lab 1,
-step 4 on the pre-change code to capture live scores, then restore your change
-and rerun this comparison.
-
-Optionally, after comparing the Lab 2 change, establish a new baseline with
-model-graded answers and repeated runs:
+same answer always gets the same score. To have the model grade the answers as
+well, and to average out run-to-run variation, save the baseline again with
+these options (Model):
 
 ```powershell
-python -m workshop_lab research evaluate --live --judge llm --repeat 3 --out artifacts\research\lab3-baseline.json
+python -m workshop_lab research evaluate --live --judge llm --repeat 3 --out artifacts\research\lab1-baseline.json
 ```
+
+**Expected:** a `Content scores, judge (1-5):` table after the deterministic
+one. If you do this, use the same options for every candidate in step 4.
 
 The metric names match Microsoft Foundry evaluators (`groundedness`,
 `relevance`, `response_completeness`), so you can move these questions to Foundry
 evaluations later. A judge call that fails is reported as an error, never
 replaced with the deterministic score.
-Use the same `--judge llm --repeat 3` options for subsequent candidates if you
-choose this baseline.
 
-## 4. Find the weakest answers and form a hypothesis
+## 3. Find the weakest answers and form a hypothesis
 
 **Objective:** decide what single change should raise a low score.
 
-1. Pick the question and metric with the lowest score in the table.
+1. Start from the lowest score in your Lab 1 notes, as question and metric.
 2. Open the report and read that question's `runs[].answer` and the `reason` for
    the score.
 3. Decide which part of the agent caused it: the instructions in `agent.py`, a
@@ -110,34 +79,36 @@ choose this baseline.
 terms may be too narrow. Discuss it with your facilitator rather than editing the
 rubric to pass.
 
-## 5. Change one thing and compare (Model)
+## 4. Change one thing and compare (Model)
 
 **Objective:** test your hypothesis against the baseline.
 
 1. Ask GitHub Copilot to make the one change your hypothesis names, and add or
    update a test for it.
-2. Run `python -m pytest` and the safeguard controls from step 2.
+2. Run `python -m pytest` and the safeguard controls from step 1.
 3. Rerun the live evaluation against your baseline:
 
 ```powershell
-python -m workshop_lab research evaluate --live --baseline artifacts\research\lab3-baseline.json --out artifacts\research\lab3-candidate.json
+python -m workshop_lab research evaluate --live --baseline artifacts\research\lab1-baseline.json --out artifacts\research\lab3-candidate.json
 ```
 
 **Expected:** the scores, then a `Change from baseline` table with the score
 change for every question and metric and an average row. Changes of 0.5 or more
 are listed as improved or regressed in the report's `comparison` section.
 **Exercise:** keep the change only if the targeted metric rises and no other
-metric falls. Otherwise revert it and try a different hypothesis. Use the same
+metric falls for any question. Otherwise revert the change and try a different
+hypothesis. Unscored answers are not improvements; resolve their errors before
+comparing. Use the same
 `--judge` and `--repeat` options for the baseline and the candidate. When you
-keep a change, make the candidate report your new baseline and repeat steps 4
-and 5.
+keep a change, make the candidate report your new baseline and repeat steps 3
+and 4.
 **Troubleshooting:** live answers vary between runs. If a score moves without a
 code change, rerun with `--repeat 3` before drawing a conclusion.
 
 In the UI, open **Workshop tools** and press **Run evaluation**; tick **Include
 live-model cases** first to call the model.
 
-## 6. Inspect telemetry (Model)
+## 5. Inspect telemetry (Model)
 
 **Objective:** follow latency and source activity through traces that contain
 no prompt or evidence content.
@@ -168,7 +139,7 @@ file. To export to Application Insights instead, set
 **Troubleshooting:** installing the extra does not start a collector. Confirm the
 collector is listening before running the evaluation.
 
-## 7. Run the full checks
+## 6. Run the full checks
 
 ```powershell
 python -m unittest -v
@@ -179,15 +150,15 @@ git --no-pager diff --check
 ```
 
 **Expected:** every check passes and the diff contains only your intended change.
-**Troubleshooting:** run `python acceptance.py --stage compare` or
-`--stage gate` only for the stage you implemented.
+**Troubleshooting:** also run `python acceptance.py --stage gate` to confirm
+your Lab 2 work still passes.
 
-## 8. Promote a reviewed improvement (optional)
+## 7. Promote a reviewed improvement (optional)
 
 **Objective:** turn a reviewed answer into a versioned evaluation case and
 promote guidance that scores better on it, with a named reviewer's approval.
 **Prerequisites:** a saved research run in
-`artifacts\research\runs\<trace_id>.json` from step 6. Only `compare` needs the
+`artifacts\research\runs\<trace_id>.json` from step 5. Only `compare` needs the
 model (Model).
 
 Start from a real trace and copy the IDs each command returns:
@@ -236,7 +207,7 @@ commands above.
 **Troubleshooting:** use IDs from the same state directory. Unknown runs, invalid
 ratings or categories and mismatched evidence return errors.
 
-## 9. Demonstrate and hand over
+## 8. Demonstrate and hand over
 
 **Objective:** another participant can reproduce your work.
 
