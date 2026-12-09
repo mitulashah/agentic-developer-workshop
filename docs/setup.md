@@ -140,8 +140,10 @@ ERCOT Public API and optional ercot.com search), follow
 
 ## Optional: Azure deployment
 
-Labs 4, 7 and 9 end with a step that deploys that lab to Azure. They share one
-`azure.yaml` and one azd environment. Do this preparation once.
+The optional labs publish agents to Foundry and run their UIs on your machine.
+They share one root `azure.yaml` and azd environment. Do this preparation once.
+The root project has no UI services: even `azd up` or `azd deploy` deploys
+agents only. Azure UI hosting is a separate optional step.
 
 **Prerequisites:** an Azure subscription where you can create resource groups
 and assign roles (**Owner**, or **Contributor** plus
@@ -155,33 +157,32 @@ billable resources.
 azd version
 azd auth login
 azd ext install azure.ai.agents
+az login
 azd env new lab
 azd env set AZURE_LOCATION eastus2
 ```
 
 **Expected:** `azd env list` shows `lab` as the default environment.
 
-### Choose the labs to deploy
+### Choose the agent and optional extraction
 
-Choose before you provision. Each lab has a switch; set the one for the lab you
-are deploying to `true` and the others to `false`:
+Use the targeted deploy command for your lab after provisioning:
 
-| Lab | Switches |
+| Lab | Agent deployment |
 |---|---|
-| 4, research | `DEPLOY_RESEARCH=true`, `DEPLOY_CONTRACTS=false`, `DEPLOY_FINANCE=false` |
-| 6, contracts | `DEPLOY_RESEARCH=false`, `DEPLOY_CONTRACTS=true`, `DEPLOY_FINANCE=false` |
-| 8, finance | `DEPLOY_RESEARCH=false`, `DEPLOY_CONTRACTS=false`, `DEPLOY_FINANCE=true` |
+| 4, research | `azd deploy research-agent` |
+| 6 and 7, contracts | `azd deploy contracts-agent` |
+| 8 and 9, finance | `azd deploy finance-agent` |
 
-For example, for Lab 4:
+By default no extraction resources are provisioned. For Lab 7's optional
+Document Intelligence and Content Understanding resources, enable:
 
 ```powershell
-azd env set DEPLOY_RESEARCH true
-azd env set DEPLOY_CONTRACTS false
-azd env set DEPLOY_FINANCE false
+azd env set DEPLOY_CONTRACTS true
 ```
 
-To add another lab later, set its switch to `true`, provision again, then deploy
-that lab's app. Apps you already deployed keep their current version.
+This switch provisions extraction, not a UI. Leave it unset or `false` for
+agent-only research or finance. Re-provision when enabling extraction later.
 
 Content Understanding (Lab 7) is available in a subset of regions. If your
 `AZURE_LOCATION` doesn't support it, put the extraction resources in a
@@ -209,34 +210,67 @@ azd provision
 
 **Expected:** the `foundry` layer creates `rg-lab-foundry` with a Foundry
 account, project, `gpt-4.1-mini` deployment, registry and Application Insights.
-The `apps` layer creates `rg-lab-apps` with a Container Apps environment,
-registry, Log Analytics, Application Insights, a managed identity and one
-Container App per enabled lab. `azd env get-values` then includes
-`FOUNDRY_PROJECT_ENDPOINT`, `LLM_ENDPOINT` and a `*_UI_URL` for each enabled lab.
+The `apps` layer publishes common endpoint settings and, only with
+`DEPLOY_CONTRACTS=true`, creates `rg-lab-extraction` and the extraction
+resources with access for `AZURE_PRINCIPAL_ID`. It does not create UI
+infrastructure. `azd env get-value FOUNDRY_PROJECT_ENDPOINT` returns the project
+endpoint; `azd env get-value LLM_ENDPOINT` returns the model endpoint.
+
+Publishing agents requires **Foundry Project Manager** on the project.
+Participants invoking them from local UIs need **Foundry User** (formerly **Azure AI User**) on the
+project; extraction additionally needs **Cognitive Services User** on each
+extraction resource. The local apps use `DefaultAzureCredential` with your
+`az login` sign-in.
 
 ### Research model authentication
 
-Deployed, the research agent uses Entra ID unless you set `LLM_API_KEY` before
-provisioning. Provisioning then sets `LLM_AUTH=entra` for both deployed copies:
+The deployed research agent uses `LLM_AUTH=entra` by default. Local UI clients
+in hosted mode need only the project endpoint, agent name and participant
+sign-in, not model credentials.
 
 | Deployed copy | Identity it signs in as | Model access |
 |---|---|---|
-| Research UI (Container App) | The apps managed identity (`APPS_IDENTITY_CLIENT_ID`) | Provisioning grants **Azure AI User** on the Foundry account. |
-| Research agent (Foundry hosted agent) | The Entra agent identity Foundry creates for the agent | Foundry grants model access through the project; see [Lab 4, step 4](lab-4-optional.md#4-deploy-to-azure) if calls are refused. |
+| Local research UI / CLI | Participant's Entra sign-in | **Foundry User** on the project permits agent invocation. |
+| Research agent (Foundry hosted agent) | Foundry agent identity | **Foundry User** on the Foundry account permits model calls. |
+| Optional Azure UI | UI managed identity | Optional UI provisioning grants **Foundry User** on the Foundry account. |
 
 To use a key instead, copy it from the Foundry account
 (**Keys and Endpoint** in the Azure portal), then:
 
 ```powershell
 azd env set LLM_API_KEY '<key>'
+azd env set LLM_AUTH key
 azd provision apps
+azd deploy research-agent
 ```
 
 To use another v1 endpoint, such as a gateway, that serves a `gpt-4.1-mini`
-deployment, set `LLM_ENDPOINT_OVERRIDE` and either `LLM_API_KEY` (plus
-`LLM_API_KEY_HEADER` if the gateway needs it), or grant the apps managed
-identity (`APPS_IDENTITY_CLIENT_ID`) a model-user role on that resource yourself,
-then provision again.
+deployment, set `LLM_ENDPOINT_OVERRIDE` and either `LLM_AUTH=key` with
+`LLM_API_KEY` (plus `LLM_API_KEY_HEADER` if needed), or `LLM_AUTH=entra` with
+model access for the hosted agent identity. Provision again and deploy
+`research-agent`. Never copy server model keys into UI settings.
+
+### Optional Azure UI hosting
+
+The normal lab does not need this. From the repository root, choose one:
+
+```powershell
+python deploy\ui.py research
+python deploy\ui.py contracts
+python deploy\ui.py finance
+```
+
+Each command uses the separate `optional\ui\azure.yaml` project, enables only
+that UI's `DEPLOY_*_UI` flag (all default to `false`), provisions its
+infrastructure and deploys the selected UI. Previously enabled UIs remain
+enabled. Add `--preview` to preview provisioning without deploying.
+
+The script reads the selected root environment's subscription, tenant, region,
+Foundry project ID, model deployment, agent name and optional participant
+object ID. It creates a companion `<environment>-ui` environment and copies
+only those values, never `LLM_*` credentials. Contracts UI hosting also creates
+its own extraction resources and grants its managed identity access.
+The printed `*_UI_URL` is the hosted UI; local UIs remain the default.
 
 ### Troubleshooting
 
@@ -255,5 +289,7 @@ then provision again.
 azd down --purge
 ```
 
-**Expected:** both resource groups are deleted and the Foundry and Azure AI
-accounts are purged so their names can be reused.
+**Expected:** the root pre-down hook first removes the companion UI deployment,
+if created, then the agent project and optional extraction resources are
+deleted and purged. Keep both projects' `.azure` directories until cleanup is
+finished. To remove only optional UI hosting, run `python deploy\ui.py down`.

@@ -1,7 +1,7 @@
 # Lab 9, optional: Power BI, Foundry IQ, agent evaluation and deployment
 
 This lab connects the finance app from Lab 8 to Power BI and Foundry IQ
-through configuration, evaluates the `finance-analyst` agent and deploys the
+through configuration and evaluates the `finance-analyst` agent from a local
 app. Skip any part you don't have access to.
 
 | Swap | Setting | Service |
@@ -128,41 +128,64 @@ original instructions as a new version.
 (`FINANCE_AGENT_NAME`) or sign-in is wrong. Repeated validation failures mean
 the agent's instructions need tightening.
 
-## 5. Deploy to Azure
+## 5. Connect the local app to the deployed agent
 
-**Objective:** run the finance analysis app as a Container App with the
-`finance-analyst` prompt agent.
+**Objective:** publish the `finance-analyst` prompt agent to Foundry and run
+the app on your machine.
 **Prerequisites:** the [Azure deployment preparation](setup.md#optional-azure-deployment)
-with the Lab 9 switches; the finance extra installed locally.
+for agent-only provisioning; the finance and UI extras installed locally.
 
-The deployed app reads the sample workbooks (`FINANCE_SOURCE=excel`). Its
-managed identity has **Azure AI User** on the Foundry account. Deploy the app,
-then create the prompt agent:
+Your Entra sign-in needs **Foundry User** (formerly **Azure AI User**) on the project. Publish
+the agent and connect the local app:
 
 ```powershell
-azd deploy finance-ui
-azd env set CREATE_PROMPT_AGENTS true
-azd hooks run postdeploy
-azd env get-value FINANCE_UI_URL
+azd deploy finance-agent
+az login
+$env:FOUNDRY_PROJECT_ENDPOINT = (azd env get-value FOUNDRY_PROJECT_ENDPOINT)
+$env:FINANCE_AGENT_MODEL = (azd env get-value FINANCE_AGENT_MODEL)
+$env:FINANCE_AGENT_NAME = 'finance-analyst'
+python -m workshop_lab finance ui
 ```
 
-**Expected:** the hook prints the name and version of the `finance-analyst`
-agent. In the app at
-`FINANCE_UI_URL`, the sample workbooks load, and **Calculate** returns a
+**Expected:** the app opens at `http://127.0.0.1:8503` with **Narrative:
+Foundry agent**. Sample workbooks load locally, and **Calculate** returns a
 narrative from the deployed agent whose numbers match the figures it cites.
 
 **Exercise:** run the step 4 evaluation from your machine against the deployed
-agent:
+agent. If you configured the knowledge-base tool in step 3, run
+`python -m workshop_lab finance agent-create` again after `azd deploy` to
+publish that configuration; the default azd definition has no knowledge-base
+connection:
 
 ```powershell
 $env:FOUNDRY_PROJECT_ENDPOINT = (azd env get-value FOUNDRY_PROJECT_ENDPOINT)
 python -m workshop_lab finance evaluate --reviewer foundry --out artifacts\finance\evaluation-azure.json
 ```
 
-**Troubleshooting:** HTTP 403 from the agent means a role assignment hasn't
-propagated yet; wait a few minutes. A UI that shows a placeholder page hasn't
-been deployed yet; run `azd deploy finance-ui`. When you're done with every
-deployed lab, run `azd down --purge`.
+**Troubleshooting:** HTTP 403 from the agent needs **Foundry User** on the
+project. Check your tenant/account with `az login` and allow role assignments
+to propagate. Power BI continues to use your delegated user sign-in locally.
+
+## 6. Optional: host the UI in Azure
+
+```powershell
+python deploy\ui.py finance
+```
+
+**Expected:** the separate optional UI project prints a Container App URL.
+It reads subscription, region, Foundry project ID and model deployment from
+the root agent environment; its managed identity calls the same prompt agent.
+It uses sample Excel workbooks. Power BI requires delegated user sign-in and
+is not enabled for that managed identity.
+
+## 7. Clean up
+
+```powershell
+azd down --purge
+```
+
+**Expected:** optional UI hosting is deleted first, then root agent resources.
+Keep both projects' local `.azure` state until cleanup completes.
 
 ## References
 

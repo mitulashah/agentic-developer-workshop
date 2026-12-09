@@ -1,11 +1,11 @@
 FROM python:3.12-slim
 
 WORKDIR /app
-COPY pyproject.toml README.md LICENSE /app/
+COPY pyproject.toml requirements.lock README.md LICENSE /app/
 COPY src /app/src
 COPY fixtures /app/fixtures
 
-RUN pip install --no-cache-dir -e ".[research,telemetry]" \
+RUN pip install --no-cache-dir -c requirements.lock -e ".[research,telemetry]" \
     "agent-framework-foundry-hosting==1.0.0b261112" \
     "azure-ai-projects==2.11.0" \
     "azure-ai-agentserver-core==2.4.0b1" \

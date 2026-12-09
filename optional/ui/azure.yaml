@@ -1,0 +1,46 @@
+# Optional UI hosting only. Use: python deploy/ui.py research
+name: trading-analytics-optional-ui
+infra:
+  provider: bicep
+  path: ../../infra
+  module: ui
+services:
+  research-ui:
+    host: containerapp
+    project: ../..
+    language: docker
+    resourceGroup: ${APPS_RESOURCE_GROUP}
+    docker:
+      path: deploy/apps/Dockerfile
+      context: .
+      registry: ${APPS_CONTAINER_REGISTRY_ENDPOINT}
+      remoteBuild: true
+      buildArgs:
+        - APP=research
+        - EXTRAS=ui,research,hosted-client,telemetry
+  contracts-ui:
+    host: containerapp
+    project: ../..
+    language: docker
+    resourceGroup: ${APPS_RESOURCE_GROUP}
+    docker:
+      path: deploy/apps/Dockerfile
+      context: .
+      registry: ${APPS_CONTAINER_REGISTRY_ENDPOINT}
+      remoteBuild: true
+      buildArgs:
+        - APP=contracts
+        - EXTRAS=ui,contracts,telemetry
+  finance-ui:
+    host: containerapp
+    project: ../..
+    language: docker
+    resourceGroup: ${APPS_RESOURCE_GROUP}
+    docker:
+      path: deploy/apps/Dockerfile
+      context: .
+      registry: ${APPS_CONTAINER_REGISTRY_ENDPOINT}
+      remoteBuild: true
+      buildArgs:
+        - APP=finance
+        - EXTRAS=ui,finance,telemetry

@@ -4,12 +4,6 @@ param tags object
 param token string
 param foundryProjectEndpoint string
 param modelDeploymentName string
-param llmEndpoint string
-@secure()
-param llmApiKey string
-param llmApiKeyHeader string = ''
-param llmApi string = ''
-param llmReasoningEffort string = ''
 param deployResearch bool
 param deployContracts bool
 param deployFinance bool
@@ -18,9 +12,9 @@ param contractsUiExists bool = false
 param financeUiExists bool = false
 param principalId string
 param principalType string
+param foundryAgentName string = 'research-agent'
 
 var acrPullRole = '7f951dda-4ed3-4680-a7ca-43fe172d538d'
-var hasLlmKey = !empty(llmApiKey)
 
 resource identity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = {
   name: 'id-lab-${token}'
@@ -102,18 +96,11 @@ var commonEnv = [
   { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', value: appInsights.properties.ConnectionString }
 ]
 
-var researchEnv = concat(
-  commonEnv,
-  [
-    { name: 'LLM_ENDPOINT', value: llmEndpoint }
-    { name: 'LLM_MODEL', value: modelDeploymentName }
-    { name: 'LLM_AUTH', value: hasLlmKey ? 'key' : 'entra' }
-  ],
-  hasLlmKey ? [{ name: 'LLM_API_KEY', secretRef: 'llm-api-key' }] : [],
-  hasLlmKey && !empty(llmApiKeyHeader) ? [{ name: 'LLM_API_KEY_HEADER', value: llmApiKeyHeader }] : [],
-  !empty(llmApi) ? [{ name: 'LLM_API', value: llmApi }] : [],
-  !empty(llmReasoningEffort) ? [{ name: 'LLM_REASONING_EFFORT', value: llmReasoningEffort }] : []
-)
+var researchEnv = concat(commonEnv, [
+  { name: 'RESEARCH_AGENT_MODE', value: 'hosted' }
+  { name: 'FOUNDRY_PROJECT_ENDPOINT', value: foundryProjectEndpoint }
+  { name: 'FOUNDRY_AGENT_NAME', value: foundryAgentName }
+])
 
 var contractsEnv = concat(commonEnv, [
   { name: 'CONTRACTS_EXTRACTOR', value: 'local' }
@@ -142,8 +129,6 @@ module researchApp 'container-app.bicep' = if (deployResearch) {
     identityId: identity.id
     registryServer: registry.properties.loginServer
     env: researchEnv
-    secretName: 'llm-api-key'
-    secretValue: llmApiKey
   }
 }
 
@@ -188,4 +173,3 @@ output contentUnderstandingEndpoint string = deployContracts ? extraction!.outpu
 output researchUrl string = deployResearch ? researchApp!.outputs.url : ''
 output contractsUrl string = deployContracts ? contractsApp!.outputs.url : ''
 output financeUrl string = deployFinance ? financeApp!.outputs.url : ''
-output llmAuth string = hasLlmKey ? 'key' : 'entra'

@@ -34,7 +34,7 @@ resource contentUnderstanding 'Microsoft.CognitiveServices/accounts@2025-06-01' 
   }
 }
 
-resource appOnDocumentIntelligence 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+resource appOnDocumentIntelligence 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (!empty(identityPrincipalId)) {
   name: guid(documentIntelligence.id, identityPrincipalId, cognitiveServicesUserRole)
   scope: documentIntelligence
   properties: {
@@ -44,7 +44,7 @@ resource appOnDocumentIntelligence 'Microsoft.Authorization/roleAssignments@2022
   }
 }
 
-resource appOnContentUnderstanding 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+resource appOnContentUnderstanding 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (!empty(identityPrincipalId)) {
   name: guid(contentUnderstanding.id, identityPrincipalId, cognitiveServicesUserRole)
   scope: contentUnderstanding
   properties: {

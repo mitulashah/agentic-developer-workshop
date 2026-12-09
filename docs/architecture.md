@@ -273,37 +273,39 @@ flowchart TB
         UI["Research CLI / UI"]
         HTTP["Responses client"]
         HOST["SDK Responses server"]
-        CLIENT["ask_hosted client"]
+        CLIENT["Hosted mode client"]
+        CF["Contracts / finance CLI and UIs"]
         HTTP --> HOST
     end
     subgraph Azure["Azure runtimes"]
         FH["Foundry hosted agent"]
-        RU["Research Container App"]
-        CF["Contracts / finance apps"]
         PA["Foundry prompt agents"]
-        ID["Apps managed identity"]
-        CF --> PA
-        ID -. access .-> RU
-        ID -. access .-> CF
+        OPT["Optional Azure UIs"]
     end
     CORE["Research core per runtime"] --> MODEL["Chat Completions model"]
     HOST --> CORE
-    UI --> CORE
+    UI -->|local mode| CORE
+    UI -->|hosted mode| CLIENT
     CLIENT --> FH
-    RU --> CORE
+    CF --> PA
+    OPT -. selected .-> FH
+    OPT -. selected .-> PA
     FH --> CORE
     AZD["azd: foundry layer"] --> FH
     AZD --> MODEL
-    AZD --> APPS["azd: apps layer"]
-    APPS --> RU
-    APPS --> CF
+    AZD --> PA
+    EXTRA["Separate optional UI project"] -. opt-in .-> OPT
 ```
 
 Both research hosting paths wrap the same validated core. The local SDK server
-listens on loopback by default. `ask_hosted` uses an agent-bound Foundry client;
-the research UI calls the core directly, including when deployed to Container
-Apps. For hosted follow-ups, `ask_hosted` returns `response_id`; pass it back as
-`previous_response_id`. With `history_source="agent"` and `store=true`, the SDK
+listens on loopback by default. `RESEARCH_AGENT_MODE=local` is the default;
+`hosted` routes research CLI/UI chat through the agent-bound `ask_hosted`
+client with `FOUNDRY_PROJECT_ENDPOINT`, `FOUNDRY_AGENT_NAME` and the
+participant's `DefaultAzureCredential`. Model settings stay on the agent.
+The UI identifies the target and retains the returned `response_id` for
+follow-ups; the CLI accepts `--previous-response-id`. Local source inspection,
+ingestion and evaluations remain local, separate from hosted state.
+With `history_source="agent"` and `store=true`, the SDK
 persists conversation state and the bridge supplies prior turns from
 `AgentSession.state` to the research core. It also recalls the selected memory
 store. Without a previous response ID, the hosted call starts a new conversation.
@@ -323,12 +325,16 @@ names another header. Entra uses `DefaultAzureCredential` with
 fallback.
 
 [`azure.yaml`](../azure.yaml) defines the Foundry project/model and hosted
-research service, then the dependent Bicep apps layer. The apps layer provisions
-the registry, managed identity, Container Apps, monitoring and optional
-extraction services. `DEPLOY_RESEARCH`, `DEPLOY_CONTRACTS` and `DEPLOY_FINANCE`
-select app tracks. The postdeploy hook creates contract/finance prompt-agent
-versions only with `CREATE_PROMPT_AGENTS=true`. Apps use their managed identity;
-the hosted agent uses its separate Foundry identity for Entra model access.
+research service and both prompt agents, then the dependent Bicep layer for
+shared settings and optional extraction (`DEPLOY_CONTRACTS=true`).
+The root project never builds or provisions a UI. All UIs normally run locally;
+contracts extraction/comparison and finance calculations remain on the client.
+[`optional/ui/azure.yaml`](../optional/ui/azure.yaml), invoked by
+`python deploy/ui.py <track>`, separately provisions optional Container Apps,
+registry, managed identity and monitoring. Its `DEPLOY_*_UI` flags default
+off. Optional UIs call the same agents with their managed identity;
+the research agent uses its separate Foundry identity for Entra model access.
+Root `azd down` also removes the companion UI deployment if one exists.
 Power BI and knowledge-base connections are configured separately.
 The optional research Search/Foundry IQ and Azure AI Search memory also need their
 own configuration and access roles; the apps layer does not provision them.

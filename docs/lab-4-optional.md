@@ -1,20 +1,24 @@
-# Lab 4, optional: host and deploy the research agent
+# Lab 4, optional: host the agent and connect a local UI
 
 In this optional lab you serve the research agent through the Microsoft Foundry
-hosting SDK, build its container and deploy it as a Foundry hosted agent.
+hosting SDK and deploy it as a Foundry hosted agent. Run the Streamlit UI and
+CLI on your machine, connected to that agent with your Entra sign-in. No UI
+hosting is needed.
 
 **Prerequisites:** Labs 1 to 3 complete and model settings in `.env`, with an
 API key or `LLM_AUTH=entra` after `az login` (see [setup](setup.md#2-configure-the-model)).
 Step 4 needs an Azure subscription and the **Foundry Project Manager** role on
 the project, which lets you deploy hosted agents and grant their identity
-roles.
+roles. Calling the deployed agent needs **Foundry User** (formerly **Azure AI
+User**) on the Foundry project.
 
 ## 1. Serve the agent locally
 
 **Objective:** run the research agent behind the Foundry hosting SDK server.
 
 ```powershell
-python -m pip install -e '.[hosted]'
+python -m pip install -c requirements.lock -e '.[ui,research,hosted]'
+$env:RESEARCH_AGENT_MODE = 'local'
 python -m workshop_lab research serve
 ```
 
@@ -65,43 +69,76 @@ python -m workshop_lab research evaluate --live --out artifacts\research\lab4-li
 
 ## 4. Deploy to Azure
 
-**Objective:** run the research agent as a Foundry hosted agent and the
-research UI as a Container App.
+**Objective:** deploy only the research agent to Foundry.
 **Prerequisites:** the [Azure deployment preparation](setup.md#optional-azure-deployment)
-with the Lab 4 switches. Unless you set `LLM_API_KEY`, both use Entra ID for
-the model: the hosted agent signs in as its Foundry agent identity and the
-research UI as the apps managed identity, each with the scope
-`https://ai.azure.com/.default`.
+for agent-only provisioning. Unless you explicitly configure key authentication,
+the agent uses its Foundry agent identity for model access.
 
 ```powershell
 azd deploy research-agent
-azd deploy research-ui
 azd ai agent show research-agent
+$agent = azd ai agent show research-agent -o json | ConvertFrom-Json
+$projectId = azd env get-value AZURE_AI_PROJECT_ID
+$accountId = $projectId -replace '/projects/[^/]+$', ''
+az role assignment create --assignee-object-id $agent.instance_identity.principal_id --assignee-principal-type ServicePrincipal --role 53ca6127-db72-4b80-b1b0-d745d6d5456d --scope $accountId
 azd ai agent invoke research-agent "How exposed is the Gulf gas book if Houston weather stays mild?"
-azd env get-value RESEARCH_UI_URL
 ```
 
 **Expected:** `show` reports the agent version as active, and `invoke` returns a
-research answer with citations. The research UI at `RESEARCH_UI_URL` shows the
-sources and answers questions. Telemetry goes to Application Insights in
-`rg-lab-foundry` (agent) and `rg-lab-apps` (UI).
+research answer with citations. Application Insights in `rg-lab-foundry`
+receives the agent's telemetry. No Container App is created.
+The role command grants the agent identity **Foundry User** for model access;
+allow it to propagate before invoking. Skip that command when using a
+server-side model key.
 
-To call the hosted agent from Python:
+## 5. Connect your local CLI and UI
+
+**Objective:** use the deployed agent without running a model on your machine.
+
+Sign in as a participant with **Foundry User** on the Foundry project:
 
 ```powershell
-python -m pip install 'azure-ai-projects==2.11.0' azure-identity
-$env:FOUNDRY_PROJECT_ENDPOINT = (azd env get-value FOUNDRY_PROJECT_ENDPOINT)
-$env:FOUNDRY_AGENT_NAME = 'agent-name-from-azd-ai-agent-show'
-python -c "import json; from workshop_lab.research.hosted_client import ask_hosted; print(json.dumps(ask_hosted('How exposed is the Gulf gas book if Houston weather stays mild?'), indent=2))"
+python -m pip install -c requirements.lock -e '.[ui,research,hosted-client]'
+az login
+$env:RESEARCH_AGENT_MODE = 'hosted'
+$env:FOUNDRY_PROJECT_ENDPOINT = (azd env get-value AGENT_RESEARCH_AGENT_PROJECT_ENDPOINT)
+$env:FOUNDRY_AGENT_NAME = (azd env get-value AGENT_RESEARCH_AGENT_NAME)
+python -m workshop_lab research preflight
+python -m workshop_lab research ask "How exposed is the Gulf gas book if Houston weather stays mild?"
+python -m workshop_lab research ui
 ```
 
-**Expected:** a validated research result with a `response_id`. Pass it as
-`ask_hosted('<follow-up>', previous_response_id='<response_id>')` to ask a
-follow-up in the same conversation.
+**Expected:** preflight shows `agent_mode: "hosted"` and the configured target.
+The CLI returns a cited result and a `response_id`. Open
+`http://127.0.0.1:8501`: the caption shows **Agent: Foundry hosted**, the agent
+name and project endpoint. Ask a question and a follow-up; **New conversation**
+starts fresh.
 
-**Exercise:** send the step 3 questions to the deployed agent with `ask_hosted`
-and compare citations, source coverage, freshness, units, failure handling and
-latency.
+To continue a CLI conversation, copy the returned response ID:
+
+```powershell
+python -m workshop_lab research ask "Which evidence is stale?" --previous-response-id '<response_id>'
+```
+
+Only the agent needs `LLM_*` settings. The local client uses
+`DefaultAzureCredential` and your Entra sign-in, not the model API key.
+**Sources**, PDF ingestion and workshop evaluations remain local; they do not
+upload files to or evaluate the hosted agent. Hosted answers use its own source
+configuration and state. Local trace-bound feedback is available in local mode
+only. `--thread` and `--no-memory` also apply only to local mode.
+
+**Exercise:** send the step 3 questions to the deployed agent and compare
+citations, source coverage, freshness, units, failure handling and latency.
+
+To return to Labs 1 to 3, stop the UI, switch mode and restart it:
+
+```powershell
+$env:RESEARCH_AGENT_MODE = 'local'
+python -m workshop_lab research ui
+```
+
+**Expected:** the caption shows **Agent: local**. Local is also the default when
+`RESEARCH_AGENT_MODE` is unset, even if a Foundry project endpoint is configured.
 
 **Troubleshooting:**
 
@@ -110,15 +147,40 @@ latency.
   endpoint host and a fix; see [model call errors](setup.md#model-call-errors).
   In `azd ai agent monitor`, a `Network error` usually means the endpoint isn't
   reachable from Azure, for example a private endpoint without network access.
-- An "Entra ID sign-in" error or `Authentication failed: ... HTTP 401/403`
-  means that identity lacks model access. For the research UI, run `azd provision apps` again; for
-  the hosted agent, open the agent in the Foundry portal, copy its agent
-  identity and assign it **Azure AI User** on the Foundry account. Role
-  assignments can take a few minutes to apply. Alternatively, run
-  `azd env set LLM_API_KEY '<key>'`, `azd provision` and deploy both again.
-- A UI that shows a placeholder page hasn't been deployed yet; run
-  `azd deploy research-ui`.
-- The first UI request after a period of inactivity is slow because the app
-  scales to zero. Research state in the UI container resets when it restarts.
+- **Hosted agent access denied**: run `az login --tenant '<tenant-id>'` with the
+  intended account and ask an administrator for **Foundry User** on the
+  project. Allow role assignments to propagate.
+- **Hosted agent not found**: check the project endpoint and agent name from
+  `azd ai agent show research-agent`; confirm its version is active.
+- If invocation reaches the agent but model access fails, assign its Foundry
+  agent identity **Foundry User** on the Foundry account, or configure the
+  server-side key as described in setup. Your participant role and the agent's
+  model role are separate.
+- A network error requires access to the project's endpoint from your machine
+  and access to the model endpoint from Azure. There is no local fallback.
+- If the UI still shows **Agent: local**, set the variables in the terminal
+  that launches it, or update `.env`, then restart the UI.
 
-When you're done with every deployed lab, run `azd down --purge`.
+## 6. Optional: host the UI in Azure
+
+Skip this step for the normal lab. To host the UI as a Container App:
+
+```powershell
+python deploy\ui.py research
+```
+
+**Expected:** a separate `<agent-environment>-ui` azd environment and a research
+UI URL. The script reads the root deployment's subscription, region, Foundry
+project ID, model deployment and agent name, but never copies model keys.
+The UI uses its managed identity to call the same hosted agent. Its local
+source state is separate from the agent's state.
+
+## 7. Clean up
+
+```powershell
+azd down --purge
+```
+
+**Expected:** the cleanup hook first removes the optional UI environment, if
+created, then deletes the root agent resources. Keep the local `.azure` state
+until cleanup completes.

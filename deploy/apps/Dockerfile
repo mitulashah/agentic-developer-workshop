@@ -6,11 +6,11 @@ ARG APP=research
 ARG EXTRAS=ui,research,telemetry
 
 WORKDIR /app
-COPY pyproject.toml README.md LICENSE /app/
+COPY pyproject.toml requirements.lock README.md LICENSE /app/
 COPY src /app/src
 COPY fixtures /app/fixtures
 
-RUN pip install --no-cache-dir -e ".[${EXTRAS}]" \
+RUN pip install --no-cache-dir -c requirements.lock -e ".[${EXTRAS}]" \
     && useradd --create-home lab \
     && mkdir -p /app/state \
     && chown lab:lab /app/state

@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import logging
 import os
 from pathlib import Path
 
-from .models import ResearchError
+from .models import ModelInferenceError, ResearchError
 
 HOSTING_REQUIREMENT = "agent-framework-foundry-hosting==1.0.0b261112"
 _TURNS_KEY = "research_turns"
@@ -43,9 +44,13 @@ def create_hosted_agent(state_dir: Path):
             state = session.state if session is not None else {}
             history = [Turn.model_validate(item) for item in state.get(_TURNS_KEY, [])]
             memories = get_memory_store(Path(state_dir)).recall(question)
-            result = await run_research(
-                question, Path(state_dir), history=history, memories=memories
-            )
+            try:
+                result = await run_research(
+                    question, Path(state_dir), history=history, memories=memories
+                )
+            except ModelInferenceError as error:
+                logging.getLogger(__name__).error("Model inference failed (kind=%s).", error.kind)
+                raise
             if session is not None:
                 turns = [*history, Turn.from_result(result)][-MAX_CONTEXT_TURNS:]
                 session.state[_TURNS_KEY] = [turn.model_dump() for turn in turns]
