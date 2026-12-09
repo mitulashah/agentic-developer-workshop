@@ -1,8 +1,8 @@
 # Lab 7, optional: Azure extraction, agent evaluation and deployment
 
 This lab swaps the contract comparison app from Lab 6 onto Azure extraction
-through configuration, evaluates the `contract-comparison` agent and deploys
-the app. It needs an Azure subscription.
+through configuration and evaluates the `contract-comparison` agent from a
+locally running UI and CLI. It needs an Azure subscription.
 
 | Swap | Setting | Service |
 |---|---|---|
@@ -98,29 +98,33 @@ and evaluate again. Keep the change only if no case regresses.
 failed. If it repeats across runs, tighten the instructions and create a new
 version. A failing `summary` check means the agent returned no summary.
 
-## 4. Deploy to Azure
+## 4. Connect the local app to the deployed agent
 
-**Objective:** run the contract comparison app as a Container App with its own
-Document Intelligence and Content Understanding resources and the
-`contract-comparison` prompt agent.
+**Objective:** publish the prompt agent to Foundry and run the app on your
+machine with Azure extraction.
 **Prerequisites:** the [Azure deployment preparation](setup.md#optional-azure-deployment)
-with the Lab 7 switches; the contracts extra installed locally.
+with `DEPLOY_CONTRACTS=true` and `AZURE_PRINCIPAL_ID` set; the contracts and UI
+extras installed locally.
 
 Provisioning creates `di-lab-*` and `cu-lab-*` resources with local
-authentication disabled. The app's managed identity has
-**Cognitive Services User** on both and **Azure AI User** on the Foundry
-account. Deploy the app, then create the prompt agent:
+authentication disabled. Your sign-in receives **Cognitive Services User**
+on both resources. Ask for **Foundry User** (formerly **Azure AI User**) on the project to invoke
+the agent. Publish it, then start the local client:
 
 ```powershell
-azd deploy contracts-ui
-azd env set CREATE_PROMPT_AGENTS true
-azd hooks run postdeploy
-azd env get-value CONTRACTS_UI_URL
+azd deploy contracts-agent
+az login
+$env:FOUNDRY_PROJECT_ENDPOINT = (azd env get-value FOUNDRY_PROJECT_ENDPOINT)
+$env:CONTRACTS_AGENT_MODEL = (azd env get-value CONTRACTS_AGENT_MODEL)
+$env:CONTRACTS_AGENT_NAME = 'contract-comparison'
+$env:DOCUMENTINTELLIGENCE_ENDPOINT = (azd env get-value DOCUMENTINTELLIGENCE_ENDPOINT)
+$env:CONTENTUNDERSTANDING_ENDPOINT = (azd env get-value CONTENTUNDERSTANDING_ENDPOINT)
+Remove-Item Env:\DOCUMENTINTELLIGENCE_KEY -ErrorAction SilentlyContinue
+Remove-Item Env:\CONTENTUNDERSTANDING_KEY -ErrorAction SilentlyContinue
+python -m workshop_lab contracts ui
 ```
 
-**Expected:** the hook prints the name and version of the `contract-comparison`
-agent. Later `azd deploy`
-runs create a new version. In the app at `CONTRACTS_UI_URL`,
+**Expected:** the app at `http://127.0.0.1:8502` shows **Review: Foundry agent**.
 **Compare** reviews and summarizes with the deployed agent, and
 **Document Intelligence** and **Content Understanding** extract with the
 deployed resources.
@@ -128,21 +132,36 @@ deployed resources.
 **Exercise:** compare the sample pair with **Local** and then with
 **Document Intelligence** extraction. The statuses should match Lab 6.
 
-To run the CLI from your machine against the deployed resources, with
-`AZURE_PRINCIPAL_ID` set during preparation. The deployed resource accepts only
-Entra ID sign-in, so clear any key from step 1:
+Run the CLI against the same deployed resources:
 
 ```powershell
-Remove-Item Env:\DOCUMENTINTELLIGENCE_KEY -ErrorAction SilentlyContinue
-$env:DOCUMENTINTELLIGENCE_ENDPOINT = (azd env get-value DOCUMENTINTELLIGENCE_ENDPOINT)
-python -m workshop_lab contracts evaluate --extractor document-intelligence --out artifacts\contracts\evaluation-azure.json
+python -m workshop_lab contracts evaluate --extractor document-intelligence --reviewer foundry --out artifacts\contracts\evaluation-azure.json
 ```
 
-**Troubleshooting:** HTTP 403 from extraction or the reviewer means a role
-assignment hasn't propagated yet; wait a few minutes. `Set FOUNDRY_PROJECT_ENDPOINT`
-from the hook means provisioning hasn't finished. A UI that shows a placeholder
-page hasn't been deployed yet; run `azd deploy contracts-ui`. When you're done
-with every deployed lab, run `azd down --purge`.
+**Troubleshooting:** HTTP 403 from extraction needs **Cognitive Services User**
+on that resource; a reviewer 403 needs **Foundry User** on the project.
+Check the tenant/account with `az login` and allow role assignments to
+propagate. A missing endpoint means provisioning has not finished.
+
+## 5. Optional: host the UI in Azure
+
+```powershell
+python deploy\ui.py contracts
+```
+
+**Expected:** the separate optional UI project prints a Container App URL.
+It reads subscription, region, Foundry project ID and model deployment from
+the root agent environment; its managed identity calls the same prompt agent.
+It provisions its own extraction resources. This is not needed for the local UI.
+
+## 6. Clean up
+
+```powershell
+azd down --purge
+```
+
+**Expected:** optional UI hosting is deleted first, then the root agent and
+extraction resources. Keep both projects' local `.azure` state until cleanup.
 
 ## References
 

@@ -55,6 +55,7 @@ def parser() -> argparse.ArgumentParser:
             command.add_argument("question")
             command.add_argument("--thread")
             command.add_argument("--no-memory", action="store_true")
+            command.add_argument("--previous-response-id", help="Continue a hosted conversation.")
         if name == "memory":
             command.add_argument("action", choices=("setup", "add", "list", "forget"))
             command.add_argument("value", nargs="?")
@@ -142,19 +143,28 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "ingest":
             result = SourceRegistry(args.state_dir).documents.ingest(args.path)
         elif args.command == "ask":
-            from .conversation import ask_in_thread
+            from .hosted_client import agent_mode, ask_hosted
 
-            answer = asyncio.run(
-                ask_in_thread(
-                    args.question,
-                    args.state_dir,
-                    args.thread,
-                    use_memory=not args.no_memory,
+            if agent_mode() == "hosted":
+                if args.thread or args.no_memory:
+                    raise ResearchError("--thread and --no-memory apply only to local mode.")
+                result = ask_hosted(args.question, args.previous_response_id)
+            else:
+                if args.previous_response_id:
+                    raise ResearchError("--previous-response-id requires hosted mode.")
+                from .conversation import ask_in_thread
+
+                answer = asyncio.run(
+                    ask_in_thread(
+                        args.question,
+                        args.state_dir,
+                        args.thread,
+                        use_memory=not args.no_memory,
+                    )
                 )
-            )
-            result = answer.model_dump(mode="json")
-            if args.thread:
-                result["thread_id"] = args.thread
+                result = answer.model_dump(mode="json")
+                if args.thread:
+                    result["thread_id"] = args.thread
         elif args.command == "threads":
             from .conversation import ThreadStore
 
@@ -206,6 +216,13 @@ def main(argv: list[str] | None = None) -> int:
             print(f"\nFull report: {args.out or args.state_dir / 'research-evaluation.json'}")
             return 0 if result["passed"] == result["total"] else 1
         elif args.command == "preflight":
+            from .hosted_client import agent_mode, hosted_settings
+
+            mode = agent_mode()
+            hosted = None
+            if mode == "hosted":
+                endpoint, name = hosted_settings()
+                hosted = {"project_endpoint": endpoint, "agent_name": name}
             configured = True
             detail = "Configuration validated; no network request made."
             auth = api = None
@@ -217,6 +234,9 @@ def main(argv: list[str] | None = None) -> int:
                 detail = str(error)
             result = {
                 "application": "trading-analytics-research",
+                "agent_mode": mode,
+                "hosted_target": hosted,
+                "hosted_agent_verified": False,
                 "read_only": True,
                 "model_configured": configured,
                 "model_auth": auth,

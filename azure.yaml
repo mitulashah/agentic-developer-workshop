@@ -7,7 +7,7 @@ metadata:
 requiredVersions:
   azd: ">=1.27.1"
   extensions:
-    azure.ai.agents: ">=1.0.0-beta.9"
+    azure.ai.agents: ">=1.3.0"
 
 infra:
   provider: bicep
@@ -56,66 +56,37 @@ services:
     env:
       LLM_ENDPOINT: ${LLM_ENDPOINT}
       LLM_MODEL: ${LLM_MODEL}
-      LLM_API_KEY: ${LLM_API_KEY}
-      LLM_API_KEY_HEADER: ${LLM_API_KEY_HEADER}
-      LLM_API: ${LLM_API}
-      LLM_REASONING_EFFORT: ${LLM_REASONING_EFFORT}
-      LLM_AUTH: ${LLM_AUTH}
+      LLM_API_KEY: ${LLM_API_KEY=}
+      LLM_API_KEY_HEADER: ${LLM_API_KEY_HEADER=}
+      LLM_API: ${LLM_API=chat}
+      LLM_REASONING_EFFORT: ${LLM_REASONING_EFFORT=}
+      LLM_AUTH: ${LLM_AUTH=entra}
       RESEARCH_HOST: 0.0.0.0
-      PORT: "8088"
-      RESEARCH_STATE_DIR: /files/research
+      RESEARCH_STATE_DIR: /app/state
 
-  research-ui:
-    host: containerapp
+  contracts-agent:
+    host: azure.ai.agent
     project: .
-    language: docker
-    resourceGroup: ${APPS_RESOURCE_GROUP}
-    docker:
-      path: deploy/apps/Dockerfile
-      context: .
-      registry: ${APPS_CONTAINER_REGISTRY_ENDPOINT}
-      remoteBuild: true
-      buildArgs:
-        - APP=research
-        - EXTRAS=ui,research,telemetry
+    uses:
+      - ai-project
+    $ref: ./deploy/agents/contracts.json
 
-  contracts-ui:
-    host: containerapp
+  finance-agent:
+    host: azure.ai.agent
     project: .
-    language: docker
-    resourceGroup: ${APPS_RESOURCE_GROUP}
-    docker:
-      path: deploy/apps/Dockerfile
-      context: .
-      registry: ${APPS_CONTAINER_REGISTRY_ENDPOINT}
-      remoteBuild: true
-      buildArgs:
-        - APP=contracts
-        - EXTRAS=ui,contracts,telemetry
-
-  finance-ui:
-    host: containerapp
-    project: .
-    language: docker
-    resourceGroup: ${APPS_RESOURCE_GROUP}
-    docker:
-      path: deploy/apps/Dockerfile
-      context: .
-      registry: ${APPS_CONTAINER_REGISTRY_ENDPOINT}
-      remoteBuild: true
-      buildArgs:
-        - APP=finance
-        - EXTRAS=ui,finance,telemetry
+    uses:
+      - ai-project
+    $ref: ./deploy/agents/finance.json
 
 hooks:
-  postdeploy:
+  predown:
     windows:
       shell: pwsh
-      run: ./infra/hooks/create-prompt-agents.ps1
+      run: python deploy/ui.py down --environment "$env:AZURE_ENV_NAME"
       continueOnError: false
-      interactive: false
+      interactive: true
     posix:
       shell: sh
-      run: ./infra/hooks/create-prompt-agents.sh
+      run: python deploy/ui.py down --environment "$AZURE_ENV_NAME"
       continueOnError: false
-      interactive: false
+      interactive: true

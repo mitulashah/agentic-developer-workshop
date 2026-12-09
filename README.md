@@ -35,12 +35,16 @@ then 7, and Labs 8 then 9.
 | 1 | Check sources, add a research PDF, ask questions the agent answers from all its sources, save a baseline. | [Lab 1](docs/lab-1.md) |
 | 2 | Practice core GitHub Copilot skills: context, planning, test-first changes and review. Start your research improvement. | [Lab 2](docs/lab-2.md) |
 | 3 | Finish the improvement, evaluate it, inspect telemetry and run the improvement loop. | [Lab 3](docs/lab-3.md) |
-| 4, optional | Host the research agent with the Foundry hosting SDK and deploy it to Azure. | [Lab 4](docs/lab-4-optional.md) |
+| 4, optional | Deploy the research agent to Foundry and connect a locally running UI and CLI. | [Lab 4](docs/lab-4-optional.md) |
 | 5, optional | Add conversation history, memory and Foundry IQ document retrieval to the research agent. | [Lab 5](docs/lab-5-optional.md) |
 | 6, optional | Compare two contracts clause by clause with a Foundry prompt agent that summarizes the differences. | [Lab 6](docs/lab-6-optional.md) |
-| 7, optional | Use Azure extraction, evaluate the agent, then deploy the app. | [Lab 7](docs/lab-7-optional.md) |
+| 7, optional | Use Azure extraction and evaluate the Foundry agent from the local app. | [Lab 7](docs/lab-7-optional.md) |
 | 8, optional | Analyze Excel finance workbooks with a Foundry prompt agent and trace every figure to its cells. | [Lab 8](docs/lab-8-optional.md) |
-| 9, optional | Use Power BI and Foundry IQ, evaluate the agent, then deploy the app. | [Lab 9](docs/lab-9-optional.md) |
+| 9, optional | Use Power BI and Foundry IQ and evaluate the Foundry agent from the local app. | [Lab 9](docs/lab-9-optional.md) |
+
+UIs run on your machine by default and use your Entra sign-in to call Foundry
+agents. Azure UI hosting is a separate [optional step](docs/setup.md#optional-azure-ui-hosting);
+the root `azd up` and `azd deploy` never deploy a UI.
 
 ## References and license
 

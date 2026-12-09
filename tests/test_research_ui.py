@@ -171,6 +171,61 @@ def test_chat_renders_grounded_answer_activity_and_retains_history(app, monkeypa
     assert not app.exception and ask.call_count == 1
 
 
+def test_hosted_chat_chains_resets_and_keeps_tools_local(app, monkeypatch):
+    monkeypatch.setenv("RESEARCH_AGENT_MODE", "hosted")
+    monkeypatch.setenv("FOUNDRY_PROJECT_ENDPOINT", "https://synthetic.example/api/projects/demo")
+    monkeypatch.setenv("FOUNDRY_AGENT_NAME", "research")
+    result = ResearchResult(
+        question="Question",
+        answer=ResearchAnswer(summary="No evidence available.", evidence_ids=[], limitations=[]),
+        evidence=[],
+        sources=[],
+        activity=[],
+        trace_id="hosted-trace",
+        model_verified=True,
+    )
+    hosted = Mock(return_value={**result.model_dump(mode="json"), "response_id": "resp_1"})
+    local = Mock(side_effect=AssertionError("Local agent must not run"))
+    monkeypatch.setattr(ui, "ask_hosted", hosted)
+    monkeypatch.setattr(ui, "ask_research", local)
+    app.run()
+    assert not app.chat_input[0].disabled
+    assert any("Foundry hosted" in item.value for item in app.caption)
+    assert any("not uploaded" in item.value for item in app.caption)
+    app.chat_input[0].set_value("Question").run()
+    hosted.assert_called_once_with("Question", None)
+    assert not any(item.label == "Submit" for item in app.button)
+    app.chat_input[0].set_value("Follow up").run()
+    assert hosted.call_args.args == ("Follow up", "resp_1")
+    button(app, "New conversation").click().run()
+    assert "hosted_response_id" not in app.session_state
+    app.chat_input[0].set_value("New question").run()
+    assert hosted.call_args.args == ("New question", None)
+    monkeypatch.setenv("FOUNDRY_AGENT_NAME", "other-agent")
+    app.run()
+    assert app.session_state["research_history"] == []
+    assert "hosted_response_id" not in app.session_state
+    local.assert_not_called()
+    assert not app.exception
+
+
+def test_hosted_failure_displays_error_without_falling_back(app, monkeypatch):
+    monkeypatch.setenv("RESEARCH_AGENT_MODE", "hosted")
+    monkeypatch.setenv("FOUNDRY_PROJECT_ENDPOINT", "https://synthetic.example")
+    monkeypatch.setenv("FOUNDRY_AGENT_NAME", "research")
+    monkeypatch.setattr(
+        ui, "ask_hosted", Mock(side_effect=ResearchError("Access denied: Azure AI User required."))
+    )
+    local = Mock()
+    monkeypatch.setattr(ui, "ask_research", local)
+    app.run()
+    app.chat_input[0].set_value("Question").run()
+    assert any("Azure AI User" in item.value for item in app.error)
+    assert app.session_state["research_history"] == []
+    assert "hosted_response_id" not in app.session_state
+    local.assert_not_called()
+
+
 def test_failed_evaluation_clears_previous_result_and_redacts_error(app, monkeypatch):
     evaluate = Mock(return_value={"passed": True})
     monkeypatch.setattr(ui, "run_evaluation", evaluate)
@@ -285,7 +340,7 @@ def test_empty_workbench_has_concise_copy_without_internal_notes(app, monkeypatc
     app.run()
     assert not app.exception
     assert app.chat_input[0].placeholder == "Ask a research question"
-    assert not app.caption
+    assert [item.value for item in app.caption] == ["Agent: local · runs on this machine"]
     assert not app.warning
     displayed = " ".join(
         item.value for kind in (app.info, app.caption, app.markdown) for item in kind

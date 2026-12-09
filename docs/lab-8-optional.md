@@ -164,6 +164,15 @@ python -m workshop_lab finance ui
 Open `http://127.0.0.1:8503`. The app binds to loopback only; pass `--port` to
 change the port.
 
+The UI runs on your machine. Workbook loading and calculations stay local;
+your Entra sign-in calls the Foundry agent for the narrative.
+To host the UI in Azure instead, first complete the
+[Azure preparation](setup.md#optional-azure-deployment), publish with
+`azd deploy finance-agent`, then run `python deploy\ui.py finance`.
+The optional UI project reads the root subscription, region, Foundry project
+ID and model deployment and prints its URL. `azd down --purge` removes both
+deployment paths.
+
 **Expected:**
 
 1. **Analyze** with the sample ledger shows the workbook name and value count.
@@ -219,4 +228,4 @@ python -m pytest tests\test_finance.py
 ```
 
 Continue to [Lab 9](lab-9-optional.md) to connect Power BI and Foundry IQ,
-evaluate the agent and deploy the app.
+evaluate the agent from the local app. Azure UI hosting is optional.

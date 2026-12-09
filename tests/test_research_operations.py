@@ -579,7 +579,9 @@ def test_hosted_client_uses_agent_bound_real_sdk_shape_with_transport_double(sta
         def create(self, **kwargs):
             calls["request"] = kwargs
             return SimpleNamespace(
-                id="resp_1", output_text=_result(kwargs["input"]).model_dump_json()
+                id="resp_1",
+                status="completed",
+                output_text=_result(kwargs["input"]).model_dump_json(),
             )
 
     monkeypatch.setattr(projects, "AIProjectClient", ClientDouble)
@@ -606,3 +608,97 @@ def test_hosted_client_rejects_missing_configuration(state, monkeypatch):
     monkeypatch.delenv("FOUNDRY_AGENT_NAME", raising=False)
     with pytest.raises(ResearchError, match="FOUNDRY_PROJECT_ENDPOINT"):
         ask_hosted("synthetic question")
+
+
+def test_agent_mode_defaults_local_even_with_foundry_configured(monkeypatch):
+    from workshop_lab.research.hosted_client import agent_mode
+
+    monkeypatch.delenv("RESEARCH_AGENT_MODE", raising=False)
+    monkeypatch.setenv("FOUNDRY_PROJECT_ENDPOINT", "https://synthetic.example")
+    assert agent_mode() == "local"
+
+
+@pytest.mark.parametrize("endpoint", ["http://remote.example", "https://u:p@host", "https://h?q=x"])
+def test_hosted_settings_reject_unsafe_endpoint(monkeypatch, endpoint):
+    from workshop_lab.research.hosted_client import hosted_settings
+
+    monkeypatch.setenv("FOUNDRY_PROJECT_ENDPOINT", endpoint)
+    monkeypatch.setenv("FOUNDRY_AGENT_NAME", "research")
+    with pytest.raises(ResearchError, match="HTTPS"):
+        hosted_settings()
+
+
+@pytest.mark.parametrize(
+    ("status", "message"),
+    [(401, "az login"), (403, "Azure AI User"), (404, "not found"), (503, "network access")],
+)
+def test_hosted_failures_are_actionable_and_do_not_leak_details(monkeypatch, status, message):
+    from unittest.mock import MagicMock
+
+    from azure.ai import projects
+
+    from workshop_lab.research.hosted_client import ask_hosted
+
+    monkeypatch.setenv("FOUNDRY_PROJECT_ENDPOINT", "https://synthetic.example/api/projects/demo")
+    monkeypatch.setenv("FOUNDRY_AGENT_NAME", "research")
+    project = MagicMock()
+    monkeypatch.setattr(projects, "AIProjectClient", project)
+    error = RuntimeError("private transport detail")
+    error.status_code = status
+    client = project.return_value.__enter__.return_value.get_openai_client.return_value
+    client.__enter__.return_value.responses.create.side_effect = error
+    with pytest.raises(ResearchError, match=message) as caught:
+        ask_hosted("Question")
+    assert "private transport detail" not in str(caught.value)
+    assert "no local fallback" in str(caught.value).lower()
+
+
+def test_hosted_invalid_output_is_not_success(monkeypatch):
+    from unittest.mock import MagicMock
+
+    from azure.ai import projects
+
+    from workshop_lab.research.hosted_client import ask_hosted
+
+    monkeypatch.setenv("FOUNDRY_PROJECT_ENDPOINT", "https://synthetic.example/api/projects/demo")
+    monkeypatch.setenv("FOUNDRY_AGENT_NAME", "research")
+    project = MagicMock()
+    monkeypatch.setattr(projects, "AIProjectClient", project)
+    client = project.return_value.__enter__.return_value.get_openai_client.return_value
+    response = client.__enter__.return_value.responses.create.return_value
+    response.status = "completed"
+    response.output_text = '{"answer": "bad"}'
+    with pytest.raises(ResearchError, match="result contract"):
+        ask_hosted("Question")
+
+
+def test_hosted_failed_response_reports_execution_not_contract_error(monkeypatch):
+    from unittest.mock import MagicMock
+
+    from azure.ai import projects
+
+    from workshop_lab.research.hosted_client import ask_hosted
+
+    monkeypatch.setenv("FOUNDRY_PROJECT_ENDPOINT", "https://synthetic.example/api/projects/demo")
+    monkeypatch.setenv("FOUNDRY_AGENT_NAME", "research")
+    project = MagicMock()
+    monkeypatch.setattr(projects, "AIProjectClient", project)
+    client = project.return_value.__enter__.return_value.get_openai_client.return_value
+    client.__enter__.return_value.responses.create.return_value.status = "failed"
+    with pytest.raises(ResearchError, match="execution did not complete"):
+        ask_hosted("Question")
+
+
+def test_hosted_model_failure_logs_category_without_content(state, monkeypatch, caplog):
+    from workshop_lab.research import agent
+    from workshop_lab.research.models import ModelInferenceError
+
+    async def fail(*args, **kwargs):
+        raise ModelInferenceError("private diagnostic", kind="authentication", host="private")
+
+    monkeypatch.setattr(agent, "run_research", fail)
+    adapter = hosting.create_hosted_agent(state)
+    with pytest.raises(ModelInferenceError):
+        asyncio.run(adapter.run("private question"))
+    assert "kind=authentication" in caplog.text
+    assert "private" not in caplog.text

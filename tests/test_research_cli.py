@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 from workshop_lab.cli import main
 from workshop_lab.research.models import ResearchAnswer, ResearchResult
 
@@ -135,3 +137,53 @@ def test_ui_launcher_is_loopback_noninteractive_and_disables_usage_tracking(tmp_
     assert "--server.headless=true" in arguments
     assert "--browser.gatherUsageStats=false" in arguments
     assert environment["RESEARCH_STATE_DIR"] == str(tmp_path.resolve())
+
+
+def test_hosted_cli_routes_without_model_settings_and_preserves_response_id(
+    tmp_path, monkeypatch, capsys
+):
+    from workshop_lab.research import hosted_client
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("RESEARCH_AGENT_MODE", "hosted")
+    for key in ("LLM_ENDPOINT", "LLM_MODEL", "LLM_API_KEY"):
+        monkeypatch.delenv(key, raising=False)
+    calls = []
+
+    def ask(question, previous):
+        calls.append((question, previous))
+        return {"response_id": "resp_next", "model_verified": True}
+
+    monkeypatch.setattr(hosted_client, "ask_hosted", ask)
+    assert main(["research", "ask", "Follow up", "--previous-response-id", "resp_prior"]) == 0
+    assert calls == [("Follow up", "resp_prior")]
+    assert json.loads(capsys.readouterr().out)["response_id"] == "resp_next"
+
+
+@pytest.mark.parametrize(
+    ("mode", "option", "message"),
+    [
+        ("hosted", ["--thread", "local-thread"], "only to local"),
+        ("hosted", ["--no-memory"], "only to local"),
+        ("local", ["--previous-response-id", "resp_1"], "requires hosted"),
+        ("typo", [], "must be local or hosted"),
+    ],
+)
+def test_cli_rejects_mixed_modes(tmp_path, monkeypatch, capsys, mode, option, message):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("RESEARCH_AGENT_MODE", mode)
+    assert main(["research", "ask", "Question", *option]) == 2
+    assert message in json.loads(capsys.readouterr().err)["detail"]
+
+
+def test_hosted_preflight_validates_target_without_network(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("RESEARCH_AGENT_MODE", "hosted")
+    monkeypatch.setenv("FOUNDRY_PROJECT_ENDPOINT", "https://synthetic.example/api/projects/demo")
+    monkeypatch.setenv("FOUNDRY_AGENT_NAME", "research")
+    monkeypatch.delenv("LLM_MODEL", raising=False)
+    assert main(["research", "preflight", "--state-dir", str(tmp_path)]) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["agent_mode"] == "hosted"
+    assert report["hosted_target"]["agent_name"] == "research"
+    assert report["hosted_agent_verified"] is False

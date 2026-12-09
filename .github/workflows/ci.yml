@@ -40,3 +40,4 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: az bicep install
       - run: az bicep build --file infra/main.bicep --stdout > /dev/null
+      - run: az bicep build --file infra/ui.bicep --stdout > /dev/null

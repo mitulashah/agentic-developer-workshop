@@ -11,6 +11,7 @@ from typing import Any
 
 import streamlit as st
 
+from workshop_lab.research.hosted_client import agent_mode, ask_hosted, hosted_settings
 from workshop_lab.research.models import Evidence, ResearchError, ResearchResult, SourceStatus
 
 MAX_PDF_BYTES = 20 * 1024 * 1024
@@ -248,18 +249,29 @@ def render_result(result: ResearchResult, state_dir: Path | None = None) -> None
 
 
 def research_view(state_dir: Path) -> None:
-    missing = missing_model_settings()
+    mode = agent_mode()
+    if mode == "hosted":
+        try:
+            endpoint, name = hosted_settings()
+            st.caption(redact(f"Agent: Foundry hosted · {name} · {endpoint}"))
+        except ResearchError as error:
+            st.error(error_message(error))
+            return
+    else:
+        st.caption("Agent: local · runs on this machine")
+    missing = missing_model_settings() if mode == "local" else []
     if missing:
         st.info("Chat unavailable: missing " + ", ".join(missing) + ".")
     history = st.session_state.setdefault("research_history", [])
     if history and st.button("New conversation"):
         history.clear()
+        st.session_state.pop("hosted_response_id", None)
         st.rerun()
     for result in history:
         with st.chat_message("user"):
             st.write(redact(result.question))
         with st.chat_message("assistant"):
-            render_result(result, state_dir)
+            render_result(result, state_dir if mode == "local" else None)
     question = st.chat_input("Ask a research question", disabled=bool(missing))
     if question:
         with st.chat_message("user"):
@@ -267,15 +279,25 @@ def research_view(state_dir: Path) -> None:
         with st.chat_message("assistant"):
             try:
                 with st.status("Researching…", expanded=True) as status:
-                    result = ask_research(question, state_dir, list(history))
+                    if mode == "hosted":
+                        payload = ask_hosted(question, st.session_state.get("hosted_response_id"))
+                        result = ResearchResult.model_validate(payload)
+                        st.session_state["hosted_response_id"] = payload["response_id"]
+                    else:
+                        result = ask_research(question, state_dir, list(history))
                     status.update(label="Research complete", state="complete", expanded=False)
                 history.append(result)
-                render_result(result, state_dir)
+                render_result(result, state_dir if mode == "local" else None)
             except Exception as error:
                 st.error(error_message(error))
 
 
 def sources_view(state_dir: Path) -> None:
+    if agent_mode() == "hosted":
+        st.caption(
+            "Local source inspection and PDF ingestion. Files added here are not uploaded "
+            "to the hosted agent; its sources and state are separate."
+        )
     try:
         registry = registry_for(state_dir)
         statuses = registry.statuses()
@@ -371,6 +393,8 @@ def evaluation_rows(report: dict) -> list[dict]:
 
 
 def evaluation_view(state_dir: Path) -> None:
+    if agent_mode() == "hosted":
+        st.caption("Evaluations run locally, not against the hosted agent.")
     missing = missing_model_settings()
     if missing:
         st.session_state["live_evaluation"] = False
@@ -396,10 +420,21 @@ def evaluation_view(state_dir: Path) -> None:
 def main() -> None:
     st.set_page_config(page_title="Trading Analytics & Research", layout="wide")
     state_dir = Path(os.environ.get("RESEARCH_STATE_DIR", ".research-lab"))
-    state_key = str(state_dir.resolve())
+    try:
+        mode = agent_mode()
+    except ResearchError as error:
+        st.error(error_message(error))
+        return
+    state_key = (
+        str(state_dir.resolve()),
+        mode,
+        os.getenv("FOUNDRY_PROJECT_ENDPOINT", "") if mode == "hosted" else "",
+        os.getenv("FOUNDRY_AGENT_NAME", "") if mode == "hosted" else "",
+    )
     if st.session_state.get("research_state_directory") != state_key:
         for key in (
             "research_history",
+            "hosted_response_id",
             "source_evidence",
             "ingestion_receipt",
             "evaluation_report",

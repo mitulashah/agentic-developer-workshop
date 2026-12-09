@@ -36,6 +36,14 @@ comparison and finance analysis apps and unfinished participant exercises.
   are rejected unless every number matches a cited figure. Keep
   `python -m workshop_lab finance evaluate` passing.
 - Research state defaults to `artifacts/research`.
+- `RESEARCH_AGENT_MODE=local|hosted` selects research UI/CLI chat; local stays
+  the default even when a Foundry project endpoint exists. Hosted clients use
+  `FOUNDRY_PROJECT_ENDPOINT`, `FOUNDRY_AGENT_NAME` and DefaultAzureCredential,
+  require Foundry User (formerly Azure AI User, role ID
+  `53ca6127-db72-4b80-b1b0-d745d6d5456d`) on the project and never fall back to local inference.
+  Keep hosted response IDs separate from local history; local sources,
+  ingestion and evaluations are not synchronized to the hosted agent.
+  Do not offer local trace-bound feedback for hosted results.
 - Use real Microsoft Agent Framework native read-only source tools and structured
   answers. Require actual source-tool activity and valid returned evidence IDs.
   Config/inference failure is not deterministic success or an offline fallback.
@@ -115,10 +123,20 @@ comparison and finance analysis apps and unfinished participant exercises.
   The custom bridge uses `history_source="agent"` and SDK-required `store=true`;
   retained SDK responses are separate from content-free telemetry. Default
   `AGENTSERVER_STATE_ROOT` stays under research state in `host-sdk`, not home.
-- Azure deployment is `azure.yaml` (azd `foundry` layer from the `azure.ai.agents`
-  extension plus the `apps` Bicep layer in `infra/`). Keep `DEPLOY_*` switches,
+- Azure deployment is the agent-only root `azure.yaml` (azd `foundry` layer
+  from the `azure.ai.agents` extension plus common settings and optional
+  extraction in `infra/main.bicep`). Bare azd up/deploy must never select UI
+  services. All labs default to local UIs calling Foundry agents.
+  UI hosting belongs only to `optional/ui/azure.yaml` and `infra/ui.bicep`,
+  invoked explicitly with `python deploy/ui.py <track>`. Its `DEPLOY_*_UI`
+  flags default false. Root down must clean up the companion UI environment.
+  Keep deployment prompt JSON instructions/schemas consistent with the Python
+  prompt agents; publish exercise instruction changes with agent-create.
+  Keep `DEPLOY_*` switches,
   least-privilege managed-identity roles and no secrets in templates; validate with
-  `az bicep build --file infra/main.bicep` and per-layer `azd provision <layer> --preview`.
+  `az bicep build --file infra/main.bicep`,
+  `az bicep build --file infra/ui.bicep` and per-layer
+  `azd provision <layer> --preview`.
   A what-if preview is not a live deployment.
 
 ## Participant documentation
