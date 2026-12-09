@@ -52,6 +52,8 @@ Workshop material is [MIT licensed](LICENSE); dependencies and public source
 documents keep their own licenses.
 
 - [Agent architecture and diagrams](docs/architecture.md)
+- [One-off Azure AI Search setup](docs/ai-search-setup.md): create the PDF search
+  pipeline and Foundry IQ knowledge source without the labs
 - [Microsoft Agent Framework](https://github.com/microsoft/agent-framework)
 - [Foundry Agent Service](https://learn.microsoft.com/azure/ai-foundry/agents/overview)
 - [OpenTelemetry Python](https://opentelemetry.io/docs/languages/python/)
