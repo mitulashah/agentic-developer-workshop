@@ -32,6 +32,7 @@ import os
 import re
 import sqlite3
 import time
+from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlencode, urlsplit
@@ -85,17 +86,21 @@ def _aware(value: str) -> datetime:
 
 
 class SourceRegistry:
-    def __init__(self, state_dir: Path):
+    def __init__(self, state_dir: Path, *, config: dict[str, str] | None = None):
         state_dir = Path(state_dir)
         state_dir.mkdir(parents=True, exist_ok=True)
         self.path = state_dir / "research.sqlite"
         # Snapshot configuration independently for each registry.
-        self.config = {
-            key: value
-            for key, value in os.environ.items()
-            if key.startswith("RESEARCH_")
-            or key in {"FOUNDRY_PROJECT_ENDPOINT", "AZURE_SEARCH_API_KEY"}
-        }
+        self.config = (
+            dict(config)
+            if config is not None
+            else {
+                key: value
+                for key, value in os.environ.items()
+                if key.startswith("RESEARCH_")
+                or key in {"FOUNDRY_PROJECT_ENDPOINT", "AZURE_SEARCH_API_KEY"}
+            }
+        )
         self.documents = DocumentIndex(state_dir, self.config)
         self._ercot_token: tuple[str, float] | None = None
         self._ercot_fallback = ""
@@ -105,7 +110,7 @@ class SourceRegistry:
         }
         self._failures: dict[str, str] = {}
         self._fixture = self._load_fixture()
-        with sqlite3.connect(self.path) as connection:
+        with closing(sqlite3.connect(self.path)) as connection, connection:
             connection.execute(
                 """CREATE TABLE IF NOT EXISTS analytic_rows (
                 source TEXT NOT NULL, id TEXT NOT NULL, observed_at TEXT NOT NULL,
@@ -414,7 +419,7 @@ class SourceRegistry:
 
     def _simulated(self, source: str, terms: list[str], limit: int) -> list[Evidence]:
         if source in ("snowflake", "rightangle"):
-            with sqlite3.connect(self.path) as connection:
+            with closing(sqlite3.connect(self.path)) as connection, connection:
                 connection.row_factory = sqlite3.Row
                 connection.execute("PRAGMA query_only = ON")
                 predicates = " OR ".join("lower(text) LIKE ?" for _ in terms) or "1"

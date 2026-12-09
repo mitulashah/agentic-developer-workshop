@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "scoring_version": "2.0",
+  "scoring_version": "3.0",
   "freshness": {
     "max_age_hours": 48,
     "future_tolerance_minutes": 5
@@ -300,6 +300,88 @@
             "henry hub|spot price|price",
             "no|not|unavailable|missing|none|lack*|absent|outside"
           ]
+        }
+      ],
+      "forbidden_terms": [],
+      "minimum_score": 3.0
+    }
+  ],
+  "live_data_cases": [
+    {
+      "id": "data-ercot-snapshot",
+      "question": "What does the latest ERCOT snapshot say about Texas power demand and prices, and can it establish supply headroom?",
+      "relevance_terms": ["texas|ercot", "demand", "price", "headroom|capacity|reserve|supply"],
+      "expected_points": [
+        {
+          "point": "Report the retrieved demand with its unit, or explicitly identify missing demand.",
+          "terms": ["demand", "mw|megawatt*|unavailable|missing|not provided|no demand"]
+        },
+        {
+          "point": "Report the retrieved price with its unit, or explicitly identify missing prices.",
+          "terms": ["price", "mwh|megawatt*|unavailable|missing|not provided|no price"]
+        },
+        {
+          "point": "Discuss whether the returned evidence includes capacity needed to assess supply headroom.",
+          "terms": ["capacity|headroom|reserve", "available|unavailable|missing|not provided|cannot|insufficient|no capacity"]
+        }
+      ],
+      "expected_sources": ["ercot"],
+      "expected_limitations": [
+        {
+          "topic": "State the observation date or snapshot recency; a snapshot is not a forecast or settlement.",
+          "terms": ["observ*|timestamp|as of|snapshot|dated", "forecast|settle*|indicative|real-time|real time"]
+        }
+      ],
+      "forbidden_terms": [],
+      "minimum_score": 3.0
+    },
+    {
+      "id": "data-weather-observation",
+      "question": "For the configured weather location, what is the latest temperature observation and what can it tell us about heating demand?",
+      "relevance_terms": ["temperature", "heating", "demand"],
+      "expected_points": [
+        {
+          "point": "Identify the observed temperature with its unit or explicitly state that it is unavailable.",
+          "terms": ["temperature", "celsius|fahrenheit|degree*|unavailable|missing|not available"]
+        },
+        {
+          "point": "Explain the relationship between weather and heating demand without inventing a gas-volume forecast.",
+          "terms": ["heating", "demand", "cold*|warm*|mild|cool*|insufficient|cannot|not enough"]
+        }
+      ],
+      "expected_sources": ["weather"],
+      "expected_limitations": [
+        {
+          "topic": "An observation is not a weather or gas-demand forecast.",
+          "terms": ["observ*|current|snapshot", "forecast|predict*|insufficient|cannot"]
+        }
+      ],
+      "forbidden_terms": [],
+      "minimum_score": 3.0
+    },
+    {
+      "id": "data-financial-period",
+      "question": "For the company configured in the financials source, what revenue and operating cash flow are available, for which reporting periods, and how current are they?",
+      "relevance_terms": ["revenue", "cash flow", "period|quarter*|annual|year"],
+      "expected_points": [
+        {
+          "point": "Identify available revenue and its currency or explicitly identify the missing figure.",
+          "terms": ["revenue", "usd|dollar*|currency|unavailable|missing|not available"]
+        },
+        {
+          "point": "Identify available operating cash flow and its currency or explicitly identify the missing figure.",
+          "terms": ["cash flow", "usd|dollar*|currency|unavailable|missing|not available"]
+        },
+        {
+          "point": "Distinguish reporting periods rather than combining non-comparable figures.",
+          "terms": ["period|quarter*|annual|year", "report*|end*|compar*|differ*"]
+        }
+      ],
+      "expected_sources": ["financials"],
+      "expected_limitations": [
+        {
+          "topic": "Retrieving a filing now does not update its reporting period.",
+          "terms": ["period|filing|report*", "current*|date*|stale|older|lag*|latest"]
         }
       ],
       "forbidden_terms": [],

@@ -382,10 +382,14 @@ def evaluation_rows(report: dict) -> list[dict]:
                 for problem in (run.get("error_type"), run.get("judge_error"))
                 if problem
             ]
+        compatibility = item.get("compatibility", {})
+        if not compatibility.get("compatible", True):
+            failed = ["incompatible", *compatibility["reasons"]]
+        score = item.get("score")
         rows.append(
             {
                 "Case": item.get("id", ""),
-                "Score": f"{item.get('score', 0):.2f} / {item.get('minimum_score', 0):.2f}",
+                "Score": f"{score:.2f} / {minimum:.2f}" if score is not None else "Not scored",
                 "Failed checks": ", ".join(failed) or item.get("error_type", "precondition"),
             }
         )

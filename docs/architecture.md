@@ -393,6 +393,12 @@ the same score; `--judge llm` also asks the configured model to grade it, and a
 failed judge call is reported rather than replaced. `--repeat` averages runs and
 `--baseline` reports the score change per question and metric. Answers with
 unverified citations or no source-tool activity are not scored.
+By default, model cases use isolated synthetic sources and an empty document
+index. `--live --source-data live` selects separate live-data questions and
+expectations without sample-specific figures. Reports include configured and
+effective source modes and evidence provenance; incompatible evidence receives
+no content or judge scores. Baseline comparisons require the same scoring
+version and source-data expectations, and skip cases whose source modes differ.
 Contract and finance evaluations check their own fixtures, provenance
 and output validation, with explicit Foundry reviewer selection for agent
 calls. Local controls and SDK doubles do not measure live-model answer quality.

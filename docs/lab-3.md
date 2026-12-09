@@ -30,8 +30,9 @@ agent is the starting point, not the goal.
 **Objective:** understand how the Lab 1 baseline scores answer content.
 
 Your baseline is `artifacts\research\lab1-baseline.json`. It scores five
-research questions 1 to 5 on these metrics. Keep the same model and
-sample-source configuration when comparing candidates.
+research questions 1 to 5 on these metrics. Keep the same model when comparing
+candidates. These scenarios always use isolated synthetic sources and a fresh
+document index, even if your environment or `.env` selects live integrations.
 
 | Metric | What it measures |
 |---|---|
@@ -45,6 +46,8 @@ Each question's expected points, sources and limitations are in
 `fixtures\research-evals.json`. A question passes when every metric is at least
 its `minimum_score`. Answers that make up evidence IDs or skip the source tools
 are not scored. The JSON report keeps every answer and the reason for each score.
+It also records configured source modes, effective modes and the returned evidence.
+Incompatible data is flagged without content scores, including judge scores.
 
 The default scores are deterministic checks against the expected points, so the
 same answer always gets the same score. To have the model grade the answers as
@@ -106,6 +109,14 @@ keep a change, make the candidate report your new baseline and repeat steps 3
 and 4.
 **Troubleshooting:** live answers vary between runs. If a score moves without a
 code change, rerun with `--repeat 3` before drawing a conclusion.
+If the baseline uses an older scoring version, save a new baseline before
+comparing. Reports using different source-data expectations cannot be compared;
+cases with changed source modes are listed as unscored.
+
+For connected sources, run `evaluate --live --source-data live` and save a
+separate baseline. Its expectations cover the available observations, units,
+reporting periods and limitations, not the sample figures. All evidence must
+be live; the ERCOT mock fallback is incompatible with these expectations.
 
 In the UI, open **Workshop tools** and press **Run evaluation**; tick **Include
 live-model cases** first to call the model.

@@ -385,6 +385,31 @@ def test_evaluation_shows_counts_and_failed_cases_not_raw_json(app, monkeypatch)
     ]
 
 
+def test_evaluation_displays_incompatible_case_without_a_score():
+    assert ui.evaluation_rows(
+        {
+            "live_cases": [
+                {
+                    "id": "gas",
+                    "passed": False,
+                    "score": None,
+                    "minimum_score": 3,
+                    "compatibility": {
+                        "compatible": False,
+                        "reasons": ["rightangle uses live data"],
+                    },
+                }
+            ]
+        }
+    ) == [
+        {
+            "Case": "gas",
+            "Score": "Not scored",
+            "Failed checks": "incompatible, rightangle uses live data",
+        }
+    ]
+
+
 def test_report_an_issue_records_feedback_for_the_answer_trace(tmp_path, monkeypatch):
     feedback = Mock(return_value={"id": "feedback-1"})
     monkeypatch.setattr(ui, "improvement_for", lambda path: SimpleNamespace(feedback=feedback))

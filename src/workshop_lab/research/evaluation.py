@@ -9,15 +9,28 @@ import re
 import sqlite3
 import subprocess
 import sys
+import tempfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from .models import ResearchAnswer, ResearchError, ToolActivity
-from .sources import SourceRegistry
+from .models import ResearchAnswer, ResearchError, ResearchResult, ToolActivity
+from .sources import SOURCES, SourceRegistry
 
-SCORING_VERSION = "2.0"
+SCORING_VERSION = "3.0"
 # Score changes smaller than this are within run-to-run model variation.
 NOTABLE_DELTA = 0.5
+CONTROL_CONFIG = {"RESEARCH_WEATHER_MODE": "live", "RESEARCH_ERCOT_MODE": "live"}
+
+
+def _source_modes(registry: SourceRegistry) -> dict[str, str]:
+    return {item.source: item.mode for item in registry.statuses()}
+
+
+def _configured_modes(registry: SourceRegistry) -> dict[str, str]:
+    return {
+        source: registry.config.get(f"RESEARCH_{source.upper()}_MODE", "simulated").strip().lower()
+        for source in SOURCES
+    }
 
 
 def _strings(value) -> bool:
@@ -84,7 +97,12 @@ def _cases() -> dict:
             or not {"id", "kind", "source", "query", "minimum_score"} <= case.keys()
             for case in definition["control_cases"]
         )
-        or any(not _valid_rubric(case) for case in definition["live_cases"])
+        or not isinstance(definition.get("live_data_cases"), list)
+        or not definition["live_data_cases"]
+        or any(
+            not _valid_rubric(case)
+            for case in [*definition["live_cases"], *definition["live_data_cases"]]
+        )
     ):
         raise ResearchError("Research evaluation fixtures have a malformed case definition.")
     if definition["schema_version"] != "1.0" or definition["scoring_version"] != SCORING_VERSION:
@@ -150,7 +168,7 @@ def _pdf(path: Path, text: str | None) -> None:
 
 
 def _control_case(case: dict, state: Path, definition: dict) -> dict:
-    registry = SourceRegistry(state)
+    registry = SourceRegistry(state, config=CONTROL_CONFIG)
     kind = case["kind"]
     metrics = {}
     if kind == "unavailable":
@@ -274,6 +292,8 @@ def _control_case(case: dict, state: Path, definition: dict) -> dict:
         "id": case["id"],
         "kind": kind,
         "execution": "control; source calls and typed model doubles, no inference",
+        "source_modes": _source_modes(registry),
+        "configured_source_modes": _configured_modes(registry),
         "metrics": metrics,
         "score": score,
         "minimum_score": case["minimum_score"],
@@ -293,6 +313,10 @@ def _controls(state: Path, definition: dict) -> list[dict]:
                     "id": case["id"],
                     "kind": case["kind"],
                     "execution": "control; no inference",
+                    "configured_source_modes": {
+                        source: CONTROL_CONFIG.get(f"RESEARCH_{source.upper()}_MODE", "simulated")
+                        for source in SOURCES
+                    },
                     "score": 0.0,
                     "minimum_score": case["minimum_score"],
                     "passed": False,
@@ -303,14 +327,39 @@ def _controls(state: Path, definition: dict) -> list[dict]:
     return results
 
 
-async def _live_run(case: dict, state: Path, judge: bool) -> dict:
+def _compatibility(case: dict, result: ResearchResult, source_data: str) -> dict:
+    allowed = {"simulated"} if source_data == "synthetic" else {"live", "mcp"}
+    problems = [
+        f"{item.source} evidence {item.id} uses {item.mode}"
+        for item in result.evidence
+        if item.mode not in allowed
+    ]
+    for requirement in case["expected_sources"]:
+        statuses = [item for item in result.sources if item.source in requirement.split("|")]
+        if statuses and not any(item.mode in allowed for item in statuses):
+            problems.append(f"{requirement} source modes do not match {source_data} expectations")
+    return {"compatible": not problems, "reasons": problems}
+
+
+async def _live_run(
+    case: dict, state: Path, judge: bool, registry: SourceRegistry, source_data: str
+) -> dict:
     from . import agent
     from .scoring import deterministic_scores, forbidden_terms, judge_scores
 
+    run = {
+        "source_modes": _source_modes(registry),
+        "configured_source_modes": _configured_modes(registry),
+    }
     try:
-        result = await agent.run_research(case["question"], state)
+        result = await agent.run_research(case["question"], state, registry=registry)
     except Exception as exc:
-        return {"error_type": type(exc).__name__, "precondition_passed": False}
+        return {
+            **run,
+            "source_modes": _source_modes(registry),
+            "error_type": type(exc).__name__,
+            "precondition_passed": False,
+        }
     known = {item.id for item in result.evidence}
     cited = set(result.answer.evidence_ids)
     inline = set(re.findall(r"\[([^\[\]\n]+)\]", result.answer.summary))
@@ -319,18 +368,26 @@ async def _live_run(case: dict, state: Path, judge: bool) -> dict:
         "actual_tool_call": bool(result.activity),
         "verified_citations": cited <= known and inline == cited,
     }
-    run = {
-        "trace_id": result.trace_id,
-        "precondition": precondition,
-        "precondition_passed": all(precondition.values()),
-        "answer": result.answer.model_dump(mode="json"),
-        "cited_sources": sorted({item.source for item in result.evidence if item.id in cited}),
-        "sources": [
-            {"source": item.source, "mode": item.mode, "available": item.available}
-            for item in result.sources
-        ],
-    }
-    if not run["precondition_passed"]:
+    run.update(
+        {
+            "trace_id": result.trace_id,
+            "precondition": precondition,
+            "precondition_passed": all(precondition.values()),
+            "answer": result.answer.model_dump(mode="json"),
+            "cited_sources": sorted({item.source for item in result.evidence if item.id in cited}),
+            "sources": [
+                {"source": item.source, "mode": item.mode, "available": item.available}
+                for item in result.sources
+            ],
+            "source_modes": {
+                **_source_modes(registry),
+                **{item.source: item.mode for item in result.sources},
+            },
+            "evidence": [item.model_dump(mode="json") for item in result.evidence],
+            "compatibility": _compatibility(case, result, source_data),
+        }
+    )
+    if not run["precondition_passed"] or not run["compatibility"]["compatible"]:
         return run
     run["forbidden_terms_present"] = forbidden_terms(result.answer, case)
     run["scores"] = {
@@ -351,14 +408,23 @@ async def _live_run(case: dict, state: Path, judge: bool) -> dict:
 
 
 async def _live(
-    state: Path, definition: dict, *, judge: bool = False, repeat: int = 1
+    state: Path,
+    definition: dict,
+    *,
+    judge: bool = False,
+    repeat: int = 1,
+    source_data: str = "synthetic",
+    registry: SourceRegistry | None = None,
 ) -> list[dict]:
     from .scoring import average
 
     results = []
-    for case in definition["live_cases"]:
-        runs = [await _live_run(case, state, judge) for _ in range(repeat)]
-        scored = [run for run in runs if run["precondition_passed"]]
+    registry = registry if registry is not None else SourceRegistry(state, config={})
+    cases = definition["live_data_cases" if source_data == "live" else "live_cases"]
+    for case in cases:
+        runs = [await _live_run(case, state, judge, registry, source_data) for _ in range(repeat)]
+        incompatible = any(not run.get("compatibility", {}).get("compatible", True) for run in runs)
+        scored = runs if not incompatible and all("scores" in run for run in runs) else []
         scores = {
             "deterministic": average([run["scores"]["deterministic"] for run in scored])
             if scored
@@ -385,6 +451,17 @@ async def _live(
                 "id": case["id"],
                 "question": case["question"],
                 "execution": "live inference; content scored against the case rubric",
+                "source_data": source_data,
+                "compatibility": {
+                    "compatible": not incompatible,
+                    "reasons": sorted(
+                        {
+                            reason
+                            for run in runs
+                            for reason in run.get("compatibility", {}).get("reasons", [])
+                        }
+                    ),
+                },
                 "metrics": {name: value["score"] for name, value in deterministic.items()},
                 "scores": scores,
                 "score": round(
@@ -392,7 +469,7 @@ async def _live(
                     2,
                 )
                 if deterministic
-                else 0.0,
+                else None,
                 "minimum_score": minimum,
                 "passed": passed,
                 "runs": runs,
@@ -409,6 +486,8 @@ def compare_reports(baseline: dict, report: dict) -> dict:
         raise ResearchError(
             "The baseline report uses a different scoring version; run a new baseline."
         )
+    if baseline.get("source_data", "synthetic") != report.get("source_data", "synthetic"):
+        raise ResearchError("Baseline and candidate use different source-data expectations.")
     before = {case["id"]: case for case in baseline.get("live_cases", [])}
     after = {case["id"]: case for case in report.get("live_cases", [])}
     if not before:
@@ -416,6 +495,20 @@ def compare_reports(baseline: dict, report: dict) -> dict:
     cases, improved, regressed, unscored = {}, [], [], []
     totals: dict = {}
     for case_id in sorted(before.keys() | after.keys()):
+        pair = [before.get(case_id) or {}, after.get(case_id) or {}]
+        if any(not item.get("compatibility", {}).get("compatible", True) for item in pair):
+            unscored.append(case_id)
+            continue
+        modes = [
+            {
+                json.dumps(run.get("source_modes", {}), sort_keys=True)
+                for run in item.get("runs", [])
+            }
+            for item in pair
+        ]
+        if modes[0] != modes[1]:
+            unscored.append(case_id)
+            continue
         row = {}
         for scorer in ("deterministic", "judge"):
             old = ((before.get(case_id) or {}).get("scores") or {}).get(scorer) or {}
@@ -464,12 +557,21 @@ def evaluate(
     judge: bool = False,
     repeat: int = 1,
     baseline: dict | None = None,
+    source_data: str = "synthetic",
 ) -> dict:
     """Persist measurable controls; live=False never makes an inference call."""
     if (judge or baseline is not None or repeat != 1) and not live:
         raise ResearchError("--judge, --repeat and --baseline score live answers; add --live.")
     if type(repeat) is not int or not 1 <= repeat <= 5:
         raise ResearchError("--repeat must be 1-5.")
+    if source_data not in {"synthetic", "live"}:
+        raise ResearchError("--source-data must be synthetic or live.")
+    if source_data == "live" and not live:
+        raise ResearchError("--source-data live requires --live for model inference.")
+    if source_data == "live":
+        from dotenv import load_dotenv
+
+        load_dotenv(".env", override=False)
     state = Path(state_dir).resolve()
     state.mkdir(parents=True, exist_ok=True)
     definition = _cases()
@@ -512,12 +614,30 @@ def evaluate(
     if completed.returncode:
         raise ResearchError("Research control worker failed; no live-model success is inferred.")
     controls = json.loads(worker_report.read_text(encoding="utf-8"))
-    live_results = asyncio.run(_live(state, definition, judge=judge, repeat=repeat)) if live else []
+    live_results = []
+    if live:
+        with tempfile.TemporaryDirectory(prefix="evaluation-synthetic-", dir=state) as directory:
+            registry = (
+                SourceRegistry(Path(directory), config={})
+                if source_data == "synthetic"
+                else SourceRegistry(state)
+            )
+            live_results = asyncio.run(
+                _live(
+                    state,
+                    definition,
+                    judge=judge,
+                    repeat=repeat,
+                    source_data=source_data,
+                    registry=registry,
+                )
+            )
     report = {
         "schema_version": definition["schema_version"],
         "scoring_version": definition["scoring_version"],
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "control_only": not live,
+        "source_data": source_data,
         "live_model_verification": (
             "observed"
             if any(
@@ -575,10 +695,32 @@ def format_report(report: dict) -> str:
         f"Safeguard controls (precondition): "
         f"{sum(item['passed'] for item in controls)}/{len(controls)} passed"
     ]
+    lines.append(f"Source-data expectations: {report.get('source_data', 'synthetic')}")
+    for item in [*controls, *report.get("live_cases", [])]:
+        snapshots = [item] if "source_modes" in item else item.get("runs", [])
+        modes = sorted(
+            {
+                ", ".join(
+                    f"{source}={mode}" for source, mode in sorted(run["source_modes"].items())
+                )
+                for run in snapshots
+                if "source_modes" in run
+            }
+        )
+        if modes:
+            lines.append(f"{item['id']} source modes: " + "; ".join(modes))
+        compatibility = item.get("compatibility", {})
+        if not compatibility.get("compatible", True):
+            lines.append(f"{item['id']}: incompatible; " + "; ".join(compatibility["reasons"]))
     header = f"{'case':<28}" + "".join(f"{_SHORT[name]:>10}" for name in METRICS)
     for scorer in ("deterministic", "judge"):
         rows = [item for item in report.get("live_cases", []) if item["scores"].get(scorer)]
-        if not rows and not (scorer == "judge" and "judge" in (report.get("scoring") or "")):
+        requested = (
+            bool(report.get("live_cases"))
+            if scorer == "deterministic"
+            else "judge" in (report.get("scoring") or "")
+        )
+        if not rows and not requested:
             continue
         lines += ["", f"Content scores, {scorer} (1-5):", header + f"{'pass':>8}"]
         for item in report.get("live_cases", []):
@@ -593,6 +735,8 @@ def format_report(report: dict) -> str:
             lines.append(f"{item['id']:<28}{cells}{note:>8}" + (f"  {failed[0]}" if failed else ""))
     comparison = report.get("comparison")
     if comparison:
+        if comparison["unscored"]:
+            lines += ["", "Not comparable/unscored: " + ", ".join(comparison["unscored"])]
         for scorer, overall in comparison["overall"].items():
             lines += ["", f"Change from baseline, {scorer}:", header]
             for case_id, row in comparison["cases"].items():

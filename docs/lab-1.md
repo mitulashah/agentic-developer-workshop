@@ -83,8 +83,7 @@ it as current.
 
 **Objective (Model):** score the agent's answers to five set research questions and
 save the scores as the baseline you improve against in [Lab 3](lab-3.md).
-**Prerequisites:** model settings from [setup](setup.md), with sources still
-using sample data.
+**Prerequisites:** model settings from [setup](setup.md).
 
 ```powershell
 python -m workshop_lab research evaluate --live --out artifacts\research\lab1-baseline.json
@@ -107,8 +106,9 @@ score. The last line is `Full report: artifacts\research\lab1-baseline.json`.
 The command exits with code 1 when any question does not pass; that is expected
 for a baseline.
 
-`--live` calls the model; it does not switch sources to live data. Passing the
-safeguards is a precondition, not an answer-quality score.
+`--live` calls the model against isolated synthetic sources and a fresh document
+index, regardless of your source settings. The report records each source's mode.
+Passing the safeguards is a precondition, not an answer-quality score.
 
 **Exercise:** write down the two or three lowest scores, as question and metric
 (for example `live-gas-exposure` and `limits`). For each one, open the report,
@@ -148,9 +148,18 @@ add that source's settings; values already set in your terminal take precedence
 over `.env`. A live source that is misconfigured or unreachable returns an
 error, never sample data. ERCOT is the exception: it uses a local mock of the
 ERCOT Public API until you add credentials, and labels that evidence `mock`.
-Safeguard controls always use sample data; live-model evaluations use your
-configured sources. Keep the sample-source configuration through Lab 3 so
-your Lab 1 baseline stays comparable.
+Safeguard controls and the default live-model evaluation remain isolated from
+these settings, so your Lab 1 baseline stays usable in Lab 3.
+To evaluate configured live data instead, use separate expectations:
+
+```powershell
+python -m workshop_lab research evaluate --live --source-data live --out artifacts\research\live-data.json
+```
+
+These questions cover ERCOT snapshots, the configured weather location and the
+configured financials company without expecting sample figures. Simulated or
+mock evidence is marked incompatible and receives no content scores. Do not
+compare this report with your synthetic Lab 1 baseline.
 
 | Source | Live option |
 |---|---|

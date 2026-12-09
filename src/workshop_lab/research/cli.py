@@ -62,6 +62,12 @@ def parser() -> argparse.ArgumentParser:
             command.add_argument("--all", action="store_true")
         if name == "evaluate":
             command.add_argument("--live", action="store_true")
+            command.add_argument(
+                "--source-data",
+                choices=("synthetic", "live"),
+                default="synthetic",
+                help="Synthetic scenarios (default) or separate configured live-data expectations.",
+            )
             command.add_argument("--out", type=Path)
             command.add_argument(
                 "--judge",
@@ -208,6 +214,7 @@ def main(argv: list[str] | None = None) -> int:
                 judge=args.judge == "llm",
                 repeat=args.repeat,
                 baseline=baseline,
+                source_data=args.source_data,
             )
             if args.out:
                 args.out.parent.mkdir(parents=True, exist_ok=True)

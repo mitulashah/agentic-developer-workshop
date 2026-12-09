@@ -3,6 +3,7 @@
 import asyncio
 import gc
 import json
+import os
 import shutil
 import sys
 from pathlib import Path
@@ -323,7 +324,7 @@ def _patch_live(monkeypatch, summaries):
 
     answers = iter(summaries)
 
-    async def run_research(question, state_dir):
+    async def run_research(question, state_dir, *, registry):
         return _result(question).model_copy(
             update={
                 "answer": _answer(next(answers)),
@@ -391,6 +392,252 @@ def test_live_answers_with_unverified_citations_are_not_scored(state, monkeypatc
 def test_live_only_options_require_live(state):
     with pytest.raises(ResearchError, match="--live"):
         evaluation.evaluate(state, judge=True)
+    with pytest.raises(ResearchError, match="requires --live"):
+        evaluation.evaluate(state, source_data="live")
+
+
+@pytest.mark.parametrize("mode", ["live", "mcp"])
+def test_synthetic_model_evaluation_ignores_environment_dotenv_and_user_index(
+    state, monkeypatch, mode
+):
+    from dotenv import load_dotenv
+
+    from workshop_lab.research import agent
+    from workshop_lab.research.sources import SourceRegistry
+
+    document = state / "participant.txt"
+    document.write_text("Participant research on Gulf gas", encoding="utf-8")
+    SourceRegistry(state, config={}).documents.ingest(document)
+    dotenv = state / ".env"
+    dotenv.write_text(
+        "RESEARCH_SNOWFLAKE_MODE=mcp\nRESEARCH_INDEX=foundry-iq\n"
+        "RESEARCH_PDF_EXTRACTOR=unsupported\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("RESEARCH_SNOWFLAKE_MODE", mode)
+    monkeypatch.setenv("RESEARCH_ERCOT_MODE", "live")
+    monkeypatch.setenv("RESEARCH_INDEX", "foundry-iq")
+    monkeypatch.setenv("RESEARCH_MEMORY", "search")
+    for key in ("RESEARCH_PDF_EXTRACTOR",):
+        monkeypatch.delenv(key, raising=False)
+    registries = []
+
+    async def run_research(question, state_dir, *, registry):
+        load_dotenv(dotenv, override=False)
+        assert not registry.config
+        assert set(evaluation._source_modes(registry).values()) == {"simulated"}
+        assert registry.search("snowflake", "gas")
+        assert not registry.search("research", "Participant")
+        registries.append(registry.path)
+        raise ResearchError("Inference double deliberately does not return a model answer.")
+
+    monkeypatch.setattr(agent, "run_research", run_research)
+    report = evaluation.evaluate(state, live=True)
+    assert len(registries) == 5
+    assert all(not path.exists() for path in registries)
+    assert report["source_data"] == "synthetic"
+    assert all(
+        set(run["configured_source_modes"].values()) == {"simulated"}
+        for case in report["live_cases"]
+        for run in case["runs"]
+    )
+    assert SourceRegistry(state, config={}).search("research", "Participant")
+    assert all(not case["scores"]["deterministic"] for case in report["live_cases"])
+    assert all(case["score"] is None for case in report["live_cases"])
+    assert os.getenv("RESEARCH_SNOWFLAKE_MODE") == mode
+
+
+@pytest.mark.parametrize("mode", ["live", "mock"])
+def test_incompatible_synthetic_evidence_is_not_scored_or_judged(state, monkeypatch, mode):
+    from workshop_lab.research import agent, scoring
+
+    evidence = [_gas_evidence()[0].model_copy(update={"mode": mode})]
+
+    async def run_research(question, state_dir, *, registry):
+        return _result(question).model_copy(
+            update={
+                "answer": _answer("Supply 82,000 exceeds demand 67,000 by 15,000 MMBtu [ra-1]."),
+                "evidence": evidence,
+                "activity": [
+                    evaluation.ToolActivity(
+                        tool="search_source",
+                        source="rightangle",
+                        evidence_ids=["ra-1"],
+                        elapsed_ms=0,
+                    )
+                ],
+                "model_verified": True,
+            }
+        )
+
+    async def judge_scores(*args):
+        pytest.fail("Incompatible evidence must never reach the judge.")
+
+    monkeypatch.setattr(agent, "run_research", run_research)
+    monkeypatch.setattr(scoring, "judge_scores", judge_scores)
+    definition = {"live_cases": [{**_RUBRIC, "id": "gas", "question": "gas"}]}
+    (case,) = asyncio.run(evaluation._live(state, definition, judge=True))
+    assert not case["compatibility"]["compatible"]
+    assert case["runs"][0]["precondition_passed"]
+    assert "scores" not in case["runs"][0]
+    assert case["scores"] == {"deterministic": {}, "judge": {}}
+    assert case["score"] is None and not case["passed"]
+    assert case["runs"][0]["evidence"][0]["mode"] == mode
+    report = {"controls": [], "live_cases": [case]}
+    assert "incompatible" in evaluation.format_report(report)
+
+
+def test_live_data_cases_do_not_use_synthetic_rubrics_and_reject_mock(state, monkeypatch):
+    from workshop_lab.research import agent
+    from workshop_lab.research.sources import SourceRegistry
+
+    definition = evaluation._cases()
+    assert not (
+        {case["id"] for case in definition["live_cases"]}
+        & {case["id"] for case in definition["live_data_cases"]}
+    )
+    assert not any(
+        any(character.isdigit() for character in term)
+        for case in definition["live_data_cases"]
+        for point in case["expected_points"]
+        for term in point["terms"]
+    )
+    calls = []
+
+    async def run_research(question, state_dir, *, registry):
+        calls.append(question)
+        evidence = registry.search("ercot", "Texas power demand")
+        return _result(question).model_copy(
+            update={
+                "evidence": evidence,
+                "sources": registry.statuses(),
+                "answer": ResearchAnswer(
+                    summary="Mock ERCOT snapshot [" + evidence[0].id + "].",
+                    evidence_ids=[evidence[0].id],
+                    limitations=["Mock, not live."],
+                ),
+                "activity": [
+                    evaluation.ToolActivity(
+                        tool="search_source",
+                        source="ercot",
+                        evidence_ids=[evidence[0].id],
+                        elapsed_ms=0,
+                    )
+                ],
+                "model_verified": True,
+            }
+        )
+
+    monkeypatch.setattr(agent, "run_research", run_research)
+    registry = SourceRegistry(state, config={"RESEARCH_ERCOT_MODE": "live"})
+    results = asyncio.run(
+        evaluation._live(state, definition, source_data="live", registry=registry)
+    )
+    assert calls == [case["question"] for case in definition["live_data_cases"]]
+    assert all(not case["compatibility"]["compatible"] for case in results)
+    assert all(case["score"] is None for case in results)
+    assert results[0]["runs"][0]["configured_source_modes"]["ercot"] == "live"
+    assert results[0]["runs"][0]["source_modes"]["ercot"] == "mock"
+    simulated = SourceRegistry(state, config={})
+    empty = _result("Texas power").model_copy(update={"sources": simulated.statuses()})
+    assert not evaluation._compatibility(definition["live_data_cases"][0], empty, "live")[
+        "compatible"
+    ]
+
+
+def test_comparison_rejects_different_expectations_or_source_modes(state, monkeypatch):
+    _patch_live(monkeypatch, ["Supply 82,000 exceeds demand 67,000 by 15,000 MMBtu [ra-1]."])
+    definition = {"live_cases": [{**_RUBRIC, "id": "gas", "question": "gas"}]}
+    (case,) = asyncio.run(evaluation._live(state, definition))
+    report = {"scoring_version": evaluation.SCORING_VERSION, "live_cases": [case]}
+    with pytest.raises(ResearchError, match="different source-data"):
+        evaluation.compare_reports(report, {**report, "source_data": "live"})
+    changed = json.loads(json.dumps(report))
+    changed["live_cases"][0]["runs"][0]["source_modes"]["snowflake"] = "mcp"
+    comparison = evaluation.compare_reports(report, changed)
+    assert comparison["unscored"] == ["gas"] and not comparison["overall"]
+
+
+def test_live_snapshot_scores_new_figures_without_fixture_headroom(state, monkeypatch):
+    from workshop_lab.research import agent
+    from workshop_lab.research.models import SourceStatus
+
+    evidence = _gas_evidence()[0].model_copy(
+        update={
+            "id": "ercot:live:snapshot",
+            "source": "ercot",
+            "mode": "live",
+            "text": "Texas power demand 73,421 MW; price USD 73.25 per MWh.",
+            "units": "MW; USD/MWh",
+        }
+    )
+    summary = (
+        "Texas power demand is 73,421 MW and the price is USD 73.25 per MWh "
+        "[ercot:live:snapshot]. Supply capacity is not provided, so headroom cannot "
+        "be established. This observation is a real-time snapshot, not a forecast."
+    )
+
+    async def run_research(question, state_dir, *, registry):
+        return _result(question).model_copy(
+            update={
+                "evidence": [evidence],
+                "sources": [
+                    SourceStatus(
+                        source="ercot",
+                        provider="test",
+                        mode="live",
+                        available=True,
+                        detail="snapshot",
+                    )
+                ],
+                "answer": ResearchAnswer(
+                    summary=summary, evidence_ids=[evidence.id], limitations=["Snapshot only."]
+                ),
+                "activity": [
+                    evaluation.ToolActivity(
+                        tool="search_source",
+                        source="ercot",
+                        evidence_ids=[evidence.id],
+                        elapsed_ms=0,
+                    )
+                ],
+                "model_verified": True,
+            }
+        )
+
+    monkeypatch.setattr(agent, "run_research", run_research)
+    definition = {"live_data_cases": [evaluation._cases()["live_data_cases"][0]]}
+    (case,) = asyncio.run(evaluation._live(state, definition, source_data="live"))
+    assert case["compatibility"]["compatible"] and case["passed"]
+    assert case["metrics"]["response_completeness"] == 5
+    assert case["metrics"]["groundedness"] == 5
+    recorded = case["runs"][0]["evidence"][0]
+    assert recorded["text"] == evidence.text and recorded["units"] == evidence.units
+    assert recorded["observed_at"] == evidence.observed_at.isoformat().replace("+00:00", "Z")
+
+
+def test_one_incompatible_repeat_suppresses_case_scores(state, monkeypatch):
+    from workshop_lab.research import agent
+
+    good = "Supply 82,000 exceeds demand 67,000 by 15,000 MMBtu [ra-1]."
+    _patch_live(monkeypatch, [good, good])
+    runner = agent.run_research
+    calls = 0
+
+    async def mixed_modes(question, state_dir, *, registry):
+        nonlocal calls
+        result = await runner(question, state_dir, registry=registry)
+        calls += 1
+        if calls == 2:
+            result.evidence = [item.model_copy(update={"mode": "live"}) for item in result.evidence]
+        return result
+
+    monkeypatch.setattr(agent, "run_research", mixed_modes)
+    definition = {"live_cases": [{**_RUBRIC, "id": "gas", "question": "gas"}]}
+    (case,) = asyncio.run(evaluation._live(state, definition, repeat=2))
+    assert case["runs"][0]["scores"]["deterministic"]
+    assert not case["compatibility"]["compatible"]
+    assert not case["scores"]["deterministic"] and case["score"] is None
 
 
 def test_missing_hosting_sdk_is_explicit(state, monkeypatch):
