@@ -1,8 +1,8 @@
 # Lab 3: evaluate and improve answer quality
 
 In this lab you finish one improvement, score the research agent's answers for
-content, improve the lowest-scoring answers one change at a time with GitHub
-Copilot, inspect telemetry and hand the work over.
+content, improve the lowest-scoring answers one change at a time with
+GitHub Copilot, inspect telemetry and hand the work over.
 
 **Prerequisites:** Lab 2 complete. Steps marked **Model** need the model
 settings from [setup](setup.md); the other steps run locally without them.
