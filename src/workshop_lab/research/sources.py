@@ -562,9 +562,14 @@ class SourceRegistry:
                 if stage == "API request" and getattr(error, "code", None) == 401:
                     # A rejected token is not reused; the next search signs in again.
                     self._ercot_token = None
+                from .inference_errors import redact
+
                 # Never expose credentials or URLs; the fallback is labeled mock.
+                secrets = (username, password, key)
+                if self._ercot_token:
+                    secrets += (self._ercot_token[0],)
                 self._ercot_fallback = (
-                    ercot.describe_failure(error, stage)
+                    redact(ercot.describe_failure(error, stage), secrets)
                     + "; using the mock ERCOT Public API (mode mock)"
                 )
         if snapshot is not None:
