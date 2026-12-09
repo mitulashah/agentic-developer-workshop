@@ -8,6 +8,8 @@ Live configuration (all credentials remain server-side):
 * SNOWFLAKE: RESEARCH_SNOWFLAKE_ACCOUNT/USER/WAREHOUSE/DATABASE/SCHEMA/ROLE
   plus key-pair PRIVATE_KEY_FILE (optional PRIVATE_KEY_FILE_PWD) or PASSWORD;
   optional snowflake.connector. Only RESEARCH_ANALYTICS is queried.
+  RESEARCH_SNOWFLAKE_MODE=mcp instead calls one fixed Cortex Search tool on a
+  Snowflake-managed MCP server (MCP_URL/MCP_TOKEN/MCP_TOOL); see snowflake_mcp.py.
 * RIGHTANGLE: RESEARCH_RIGHTANGLE_ENDPOINT/TOKEN; customer-approved fixed
   read-only HTTPS GET adapter returning {"records": [evidence-like records]}.
   Approval and enterprise connectivity are the operator's responsibility.
@@ -35,7 +37,7 @@ from pathlib import Path
 from urllib.parse import urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-from . import ercot
+from . import ercot, snowflake_mcp
 from .documents import (
     DocumentIndex,
     document_settings,
@@ -142,6 +144,10 @@ class SourceRegistry:
 
     def _configuration(self, source: str) -> tuple[bool, str]:
         mode = self._modes[source]
+        if source == "snowflake" and mode == "mcp":
+            return snowflake_mcp.validate(
+                *(self._setting(source, f"MCP_{key}") for key in ("URL", "TOKEN", "TOOL"))
+            )
         if mode not in {"simulated", "live"} and not (source == "ercot" and mode == "mock"):
             return False, "Invalid mode; choose simulated or live."
         if source == "research":
@@ -340,6 +346,7 @@ class SourceRegistry:
                         if source == "ercot"
                         else self._modes[source]
                         if self._modes[source] == "live"
+                        or (source == "snowflake" and self._modes[source] == "mcp")
                         else "simulated"
                     ),
                     available=available,
@@ -349,6 +356,8 @@ class SourceRegistry:
         return statuses
 
     def _provider(self, source: str) -> str:
+        if source == "snowflake" and self._modes[source] == "mcp":
+            return "Snowflake managed MCP (Cortex Search)"
         if source == "research":
             try:
                 return provider_label(*document_settings(self.config))
@@ -593,6 +602,8 @@ class SourceRegistry:
         return results[:limit]
 
     def _live_snowflake(self, query: str, terms: list[str], limit: int) -> list[Evidence]:
+        if self._modes["snowflake"] == "mcp":
+            return self._mcp_snowflake(query, limit)
         import snowflake.connector
 
         settings = {
@@ -641,3 +652,26 @@ class SourceRegistry:
             )
             for row in rows
         ]
+
+    def _mcp_snowflake(self, query: str, limit: int) -> list[Evidence]:
+        result = snowflake_mcp.call(
+            *(self._setting("snowflake", f"MCP_{key}") for key in ("URL", "TOKEN", "TOOL")),
+            query,
+            limit,
+        )
+        evidence = []
+        for row in snowflake_mcp.rows(result, limit):
+            try:
+                item = self._evidence(
+                    "snowflake",
+                    {**row, "record": {"tool": self._setting("snowflake", "MCP_TOOL")}},
+                    "snowflake://RESEARCH_ANALYTICS#" + row["id"],
+                    "live",
+                )
+            except ValueError:
+                raise ResearchError(
+                    "Snowflake MCP returned an invalid observed_at; it must be timezone-aware "
+                    "ISO 8601."
+                ) from None
+            evidence.append(item.model_copy(update={"provider": self._provider("snowflake")}))
+        return evidence

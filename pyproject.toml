@@ -23,7 +23,7 @@ dependencies = [
 [project.optional-dependencies]
 ui = ["streamlit==1.67.0"]
 dev = ["pytest>=8.3,<10", "ruff>=0.11,<1"]
-research = ["pypdf>=5,<7", "azure-identity>=1.19,<2"]
+research = ["pypdf>=5,<7", "azure-identity>=1.19,<2", "mcp==2.3.0"]
 hosted-client = ["azure-ai-projects==2.11.0", "azure-identity>=1.19,<2"]
 snowflake = ["snowflake-connector-python>=3.14,<5"]
 telemetry = [

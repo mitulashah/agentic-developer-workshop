@@ -31,7 +31,7 @@ class Evidence(BaseModel):
 class SourceStatus(BaseModel):
     source: SourceName
     provider: str
-    mode: Literal["live", "simulated", "mock"]
+    mode: Literal["live", "simulated", "mock", "mcp"]
     available: bool
     detail: str
 
