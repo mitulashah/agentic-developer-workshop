@@ -71,7 +71,26 @@ makes them pass. Show me the plan; don't edit any files yet.
 `fixtures\`. Those files are the exercise; changing them to get a pass is
 cheating. Tell the agent why and ask for a new plan.
 
-## 3. Ask the agent to implement the plan and validate it
+## 3. Ask the agent to write a failing test first
+
+**Why:** a failing test proves the problem exists and tells the agent when it
+is done.
+
+Ask:
+
+```text
+Following the plan, add tests to test_report.py for the --compare option that
+fail today. Run python -m unittest -v and show me the failures. Don't change
+report.py yet, and don't edit acceptance.py, policy.json or fixtures.
+```
+
+**Expected:** your new tests fail because `report.py` has no `--compare` option
+yet, and every existing test passes.
+
+**If a new test passes straight away:** it doesn't show the problem. Ask the
+agent why, and for a test that does.
+
+## 4. Ask for the smallest fix and have the agent validate it
 
 **Why:** the agent can run the tests and fix its own failures, but you stay the
 reviewer.
@@ -79,21 +98,21 @@ reviewer.
 Ask:
 
 ```text
-Implement the plan. Add tests to test_report.py, then run
+Make the new tests pass with the smallest change to report.py. Run
 python -m unittest -v and python acceptance.py --stage compare and fix
-failures until both pass. Don't edit acceptance.py, policy.json or fixtures.
+failures until both pass. Don't change or delete existing assertions, and
+don't edit acceptance.py, policy.json or fixtures.
 ```
 
-Read each command before you let the agent run it, and read the diff when it
-finishes. Reject any change you don't understand. Then check it yourself:
+Read each command before you let the agent run it. Then check it yourself:
 
 ```powershell
 python report.py --compare fixtures\baseline.json fixtures\candidate.json
 python acceptance.py --stage compare
 ```
 
-**Expected:** the first command prints the following and exits with code 1,
-because the `lookup` case passed before and fails now:
+**Expected:** the first command prints these lists (the key order can differ)
+and exits with code 1, because the `lookup` case passed before and fails now:
 
 ```text
 {"regressed": ["lookup"], "fixed": ["missing_source"], "unchanged": ["denied_write", "timeout_recovery"], "missing": [], "added": []}
@@ -101,63 +120,28 @@ because the `lookup` case passed before and fails now:
 
 The acceptance check prints `OK`.
 
-## 4. Ask the agent to write a failing test first
-
-**Why:** a failing test proves the problem exists and tells the agent when it
-is done.
-
-The next task adds a `--policy` option: with `--compare`, it turns the
-comparison into a pass or fail decision using the latency limit in
-`policy.json`. Start a fresh conversation so the first task doesn't distract the
-agent, and see the acceptance tests fail:
-
-```powershell
-python acceptance.py --stage gate
-```
-
-**Expected:** `FAILED`; the comparison tests still pass.
-
-Ask:
-
-```text
-python acceptance.py --stage gate fails. Read the GateChecks tests in
-acceptance.py. Write tests in test_report.py for the --policy option that fail
-today, run python -m unittest -v, and show me the failures. Don't write the
-fix yet.
-```
-
-**Expected:** your new tests fail because `--policy` doesn't exist yet, and
-every other test passes.
-
-**If a new test passes straight away:** it doesn't show the problem. Ask the
-agent why, and for a test that does.
-
-## 5. Ask for the smallest fix, then push back
+## 5. Review the diff and push back
 
 **Why:** the agent often does more than you asked; keep it focused.
 
-Ask:
-
-```text
-Make the new tests pass with the smallest change to report.py. Run
-python -m unittest -v and python acceptance.py --stage gate and fix failures
-until both pass. Don't change or delete existing assertions, and don't edit
-acceptance.py, policy.json or fixtures.
-```
-
-Review the diff and push back when the agent:
+Read the whole diff. Push back when the agent:
 
 - changes or removes existing tests to make them pass;
 - edits `acceptance.py`, `policy.json` or anything in `fixtures\`;
-- hard-codes fixture names or expected results instead of applying the policy;
-- breaks `--compare` without `--policy`, or `python report.py <file>`.
+- hard-codes fixture names or expected results instead of comparing the runs;
+- breaks `python report.py <file>`;
+- adds things you didn't ask for, such as a `--policy` option.
 
 Say what is wrong and what you expect instead, for example: "Don't remove that
-assertion; the comparison output must stay the same. Find another way."
+assertion; `python report.py <file>` must print the same summary. Find another
+way." Reject any change you don't understand.
 
-**Expected:** both commands pass, and
-`python report.py --compare fixtures\baseline.json fixtures\slow.json --policy policy.json`
-prints a `FAIL` decision with the reason `LATENCY_LIMIT`.
+**Expected:** the diff changes only `report.py` and `test_report.py`, and you
+can explain every line.
+
+**Optional extra practice:** repeat steps 2 to 5 for
+`python acceptance.py --stage gate`, which adds a `--policy` option that turns
+the comparison into a pass or fail decision based on `policy.json`.
 
 ## Check your work
 
@@ -165,7 +149,7 @@ Ask the agent to run these and report the results, then confirm them yourself:
 
 ```powershell
 python -m unittest -v
-python acceptance.py --stage gate
+python acceptance.py --stage compare
 python -m pytest
 git --no-pager diff --stat
 ```
