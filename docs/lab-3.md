@@ -150,7 +150,7 @@ git --no-pager diff --check
 ```
 
 **Expected:** every check passes and the diff contains only your intended change.
-**Troubleshooting:** also run `python acceptance.py --stage gate` to confirm
+**Troubleshooting:** also run `python acceptance.py --stage compare` to confirm
 your Lab 2 work still passes.
 
 ## 7. Promote a reviewed improvement (optional)
