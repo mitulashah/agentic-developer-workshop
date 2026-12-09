@@ -1,13 +1,14 @@
-# Lab 5, optional: conversation history, memory and Foundry IQ
+# Lab 5, optional: conversation history, memory, Foundry IQ and Snowflake MCP
 
 In this optional lab you let the research agent follow a conversation, keep
 user preferences across conversations, and index research PDFs with an Azure AI Search
 custom indexer (Document Intelligence layout, APIM embeddings), retrieved
-through a Foundry IQ knowledge base.
+through a Foundry IQ knowledge base. You can also connect the `snowflake`
+source to live Snowflake data through a Snowflake-managed MCP server.
 
 **Prerequisites:** [Lab 4](lab-4-optional.md), step 1. Steps 2 and 3 need an
 Azure subscription and Azure AI Search; step 3 also needs a Foundry project.
-Step 1 runs locally.
+Step 4 needs a Snowflake account. Step 1 runs locally.
 
 ## 1. Conversation history and local memory
 
@@ -221,3 +222,62 @@ Optional names: `RESEARCH_SEARCH_DATA_SOURCE`, `RESEARCH_SEARCH_INDEXER`,
 When you're finished, delete the search service with
 `az search service delete -g <resource-group> -n <search-name>` and the
 container's PDFs.
+
+## 4. Live Snowflake through Snowflake-managed MCP
+
+**Objective:** read live Snowflake data through a Snowflake-managed MCP server
+instead of the Python connector.
+
+This step is optional. Every lab runs with the built-in simulated Snowflake
+data, and the connector path from [Lab 1](lab-1.md#snowflake) still works. Pick
+one Snowflake connection:
+
+| `RESEARCH_SNOWFLAKE_MODE` | Connection |
+|---|---|
+| `simulated` (default) | Built-in synthetic rows; no Snowflake account needed. |
+| `live` | Snowflake Python connector with a read-only service user ([Lab 1](lab-1.md#snowflake)). |
+| `mcp` | A Snowflake-managed MCP server that exposes one fixed search tool. |
+
+The agent calls only the one search tool you name, with your search words.
+It never writes SQL, and the MCP server never runs SQL the model wrote. What
+the tool searches, and which rows it can return, is set up in Snowflake.
+
+You need:
+
+- a Snowflake-managed MCP server with one search tool, set up as described in
+  [Snowflake MCP setup](snowflake-mcp-setup.md);
+- a least-privilege Snowflake credential for that server, such as a token for
+  a role that can only use the search tool. Ask your Snowflake administrator
+  for it, and keep it out of the repository.
+
+Add the settings to `.env`:
+
+```text
+RESEARCH_SNOWFLAKE_MODE=mcp
+RESEARCH_SNOWFLAKE_MCP_URL=<MCP server URL from your Snowflake administrator>
+RESEARCH_SNOWFLAKE_MCP_TOKEN=<least-privilege Snowflake token>
+RESEARCH_SNOWFLAKE_MCP_TOOL=<name of the search tool>
+```
+
+Verify:
+
+```powershell
+python -m workshop_lab research status
+python -m workshop_lab research search snowflake "gas" --limit 3
+```
+
+**Expected:** `status` shows `snowflake` in `mcp` mode. The search returns rows
+from your Snowflake search tool with Snowflake citations, and each row keeps
+its own observation date and units.
+
+**Troubleshooting:**
+
+- Errors from the MCP server never fall back to simulated data. Set
+  `RESEARCH_SNOWFLAKE_MODE=simulated`, or remove it, to return to the
+  synthetic rows.
+- If the search fails, check that the token is valid, that its role can use
+  the search tool (see [Snowflake MCP setup](snowflake-mcp-setup.md)), and
+  that `RESEARCH_SNOWFLAKE_MCP_TOOL` matches the tool's name on the server.
+- The hosted agent from Lab 4 can sign in to Snowflake with Microsoft Entra
+  ID only if your Snowflake account supports and is configured for Entra
+  External OAuth. Otherwise, use `mcp` mode locally.
