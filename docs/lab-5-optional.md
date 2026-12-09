@@ -6,7 +6,8 @@ custom indexer (Document Intelligence layout, APIM embeddings), retrieved
 through a Foundry IQ knowledge base.
 
 **Prerequisites:** [Lab 4](lab-4-optional.md), step 1. Steps 2 and 3 need an
-Azure subscription and a Foundry project; step 1 runs locally.
+Azure subscription and Azure AI Search; step 3 also needs a Foundry project.
+Step 1 runs locally.
 
 ## 1. Conversation history and local memory
 
@@ -33,26 +34,64 @@ In the research UI, keep asking in the same chat to follow up, and select
 history: send a second request with `previous_response_id` set to the first
 response's `id`.
 
-## 2. Foundry memory store
+## 2. Memory in Azure AI Search
 
-**Objective:** keep preferences in a Foundry memory store instead of the local
-file.
+**Objective:** keep preferences in an Azure AI Search index instead of the
+local file, so they follow you across machines.
 
-Memory stores are a Foundry preview feature. They need chat and embedding model
-deployments in your project and the **Azure AI User** role.
+With `RESEARCH_MEMORY=search`, `memory add` asks your research model (the
+`LLM_*` settings from Lab 1) to turn your text into short preference
+statements. Each statement is embedded through your APIM embedding endpoint
+and stored with your scope. When you ask a question, the agent finds the
+closest memories with a keyword and vector search.
+
+You need:
+
+- an Azure AI Search service (Basic or higher) with its managed identity on;
+- an APIM embedding endpoint protected by a Microsoft Entra app, and the
+  embedding model's vector size;
+- working model settings from Lab 1.
+
+| Identity | Needs |
+| --- | --- |
+| You | **Search Service Contributor** on the search service (creates the index) |
+| You | **Search Index Data Contributor** on the search service (adds, reads and deletes memories) |
+| You and the search managed identity | A token for the APIM app ID URI that APIM accepts. If the Entra app requires assignment, assign an app role to both. |
 
 ```powershell
-python -m pip install -e '.[hosted]'
-python -c "import os; from azure.identity import DefaultAzureCredential; from azure.ai.projects import AIProjectClient; from azure.ai.projects.models import MemoryStoreDefaultDefinition as D, MemoryStoreDefaultOptions as O; p=AIProjectClient(endpoint=os.environ['FOUNDRY_PROJECT_ENDPOINT'], credential=DefaultAzureCredential(), allow_preview=True); print(p.beta.memory_stores.create(name='research-memory', definition=D(chat_model='<chat-deployment>', embedding_model='<embedding-deployment>', options=O(user_profile_enabled=True, chat_summary_enabled=False))).name)"
-$env:RESEARCH_MEMORY = 'foundry'
-$env:RESEARCH_MEMORY_STORE = 'research-memory'
-python -m workshop_lab research memory add "Report power in MWh and gas in MMBtu."
-python -m workshop_lab research memory list
+az search service update -g <resource-group> -n <search-name> --identity-type SystemAssigned --auth-options aadOrApiKey --aad-auth-failure-mode http401WithBearerChallenge
+$search = az search service show -g <resource-group> -n <search-name> --query id -o tsv
+$me = az ad signed-in-user show --query id -o tsv
+az role assignment create --assignee $me --role "Search Service Contributor" --scope $search
+az role assignment create --assignee $me --role "Search Index Data Contributor" --scope $search
 ```
 
-**Expected:** `list` shows the memories Foundry extracted for the
-`RESEARCH_MEMORY_SCOPE` scope (default `workshop-user`). Foundry can only
-forget a whole scope: `research memory forget --all`.
+Configure memory and create the index (example values; use your own):
+
+```powershell
+$env:RESEARCH_MEMORY = 'search'
+$env:RESEARCH_MEMORY_INDEX = 'research-memory'
+$env:RESEARCH_SEARCH_ENDPOINT = 'https://<search-name>.search.windows.net'
+$env:RESEARCH_SEARCH_EMBEDDING_URL = 'https://apim-aigovernancehub-dev-me2-001.azure-api.net/foundry-apim/search-embedding'
+$env:RESEARCH_SEARCH_EMBEDDING_AUTH_RESOURCE_ID = 'api://6f3ed4ee-e178-4e10-90a0-7b14c3a888ce/.default'
+$env:RESEARCH_SEARCH_EMBEDDING_DIMENSIONS = '<vector size of the APIM embedding model>'
+python -m workshop_lab research memory setup
+python -m workshop_lab research memory add "I trade the ERCOT North hub. Report power in MWh and gas in MMBtu."
+python -m workshop_lab research memory list
+python -m workshop_lab research ask "How exposed is the Gulf gas book if Houston weather stays mild?"
+```
+
+**Expected:**
+
+- `memory setup` reports the index name, `embedding_dimensions` and `auth`.
+- `memory add` returns one or more short statements the model extracted, each
+  with an `id`. Text that holds no preference returns an error and stores
+  nothing.
+- `memory list` shows only memories for `RESEARCH_MEMORY_SCOPE` (default
+  `workshop-user`).
+- `ask` reports `memories_used` and still cites evidence from this turn.
+- `research memory forget <id>` deletes one memory; `research memory forget --all`
+  deletes every memory in your scope.
 
 ## 3. Foundry IQ over a custom search indexer
 
@@ -163,6 +202,11 @@ Optional names: `RESEARCH_SEARCH_DATA_SOURCE`, `RESEARCH_SEARCH_INDEXER`,
 - HTTP 403 from search or storage means a role is missing or hasn't applied
   yet. HTTP 400 from `search-setup` usually means semantic ranker or the
   managed identity isn't enabled.
+- `memory add` errors from APIM embedding mean you can't get a token for the
+  APIM app or the vector size doesn't match
+  `RESEARCH_SEARCH_EMBEDDING_DIMENSIONS`. Recall errors from the vectorizer mean
+  the search managed identity can't. If the size was wrong, delete the memory
+  index and run `memory setup` again.
 - Extraction, sign-in, search and memory errors never fall back to the local
   extractor, index or memory. Unset `RESEARCH_INDEX` or `RESEARCH_MEMORY` to
   return to the local defaults.

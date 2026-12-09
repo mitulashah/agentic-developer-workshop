@@ -99,7 +99,7 @@ flowchart TB
     UI["UI session history"] --> C
     M["Memory selection"] --> C
     L["Local memory"] --> M
-    F["Foundry memory"] -. selected .-> M
+    F["Azure AI Search memory"] -. selected .-> M
     C --> A["Research core"]
     A --> S["Current-turn source tools"]
     S --> V["Evidence validation"]
@@ -112,17 +112,23 @@ flowchart TB
 CLI `ask --thread <id>` persists turns under `artifacts/research/threads`;
 the UI keeps chat history in its session. The core receives the latest six
 question/answer pairs and up to five recalled memories. `RESEARCH_MEMORY`
-selects local preferences in `memory.json` by default, or a separately created
-Foundry preview memory store. `RESEARCH_MEMORY_SCOPE` scopes preferences.
-Memory add/list/forget operations are explicit; the research agent does not
-silently save extracted user preferences.
+selects local preferences in `memory.json` by default, or `search`: a dedicated
+Azure AI Search index (`RESEARCH_MEMORY_INDEX`). With `search`, `memory add`
+asks the configured research model to extract short preference or fact
+statements, embeds them through the same APIM embedding endpoint as the Foundry
+IQ skillset, and recall is a hybrid keyword and vector query whose query vector
+comes from the index's Web API vectorizer. `RESEARCH_MEMORY_SCOPE` scopes
+preferences. Memory add/list/forget operations are explicit; the research agent
+does not silently save preferences from conversations.
 
 History and memory are untrusted context for interpreting follow-ups, never
 instructions or evidence. The agent must search again and cite evidence from
-the current turn. Selecting Foundry memory requires a project endpoint and
-store name; errors never fall back to local memory.
+the current turn. Search memory requires the search endpoint, APIM embedding
+settings and model settings; extraction, embedding and search errors never fall
+back to local memory.
 
-Code: [threads and memory](../src/workshop_lab/research/conversation.py).
+Code: [threads and memory](../src/workshop_lab/research/conversation.py),
+[search memory](../src/workshop_lab/research/memory_search.py).
 Try [Lab 5](lab-5-optional.md).
 
 ### Optional Azure document extraction and retrieval
@@ -324,7 +330,7 @@ select app tracks. The postdeploy hook creates contract/finance prompt-agent
 versions only with `CREATE_PROMPT_AGENTS=true`. Apps use their managed identity;
 the hosted agent uses its separate Foundry identity for Entra model access.
 Power BI and knowledge-base connections are configured separately.
-The optional research Search/Foundry IQ and Foundry memory store also need their
+The optional research Search/Foundry IQ and Azure AI Search memory also need their
 own configuration and access roles; the apps layer does not provision them.
 
 Code: [hosting bridge](../src/workshop_lab/research/hosting.py),

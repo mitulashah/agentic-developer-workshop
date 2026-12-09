@@ -68,7 +68,8 @@ comparison and finance analysis apps and unfinished participant exercises.
   layout), `RESEARCH_INDEX=foundry-iq` (Azure AI Search custom indexer pipeline: blob
   data source, Document Intelligence layout markdown skillset, APIM Web API
   embeddings and vectorizer, custom index, `searchIndex` knowledge source) and
-  `RESEARCH_MEMORY=foundry` are opt-in with no local fallback; Foundry IQ
+  `RESEARCH_MEMORY=search` (Azure AI Search index, model-extracted memories,
+  APIM embeddings) are opt-in with no local fallback; Foundry IQ
   results become evidence only when their blob URL is a content-addressed file
   in the configured container. Its citations are section-level (the layout
   markdown has no pages), observation is retrieval time, and the embedding
