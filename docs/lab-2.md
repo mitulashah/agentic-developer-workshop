@@ -1,61 +1,92 @@
-# Lab 2: Copilot practice, then a research improvement
+# Lab 2: practice with Copilot, then start your improvement
 
-In this lab you use Copilot on two small practice exercises, then start the
-research improvement you chose in Lab 1.
+Every time you change the research agent, you rerun its evaluation and need to
+know whether the change made things better or worse. In this lab you use
+Copilot to build that check into a small tool, `report.py`, then use the same
+test-first approach to start the research-agent improvement you chose in
+[Lab 1, step 4](lab-1.md#4-save-a-baseline-and-choose-your-improvement).
 
-**Prerequisites:** Lab 1 and Copilot access.
+At the end you have a tool that compares two evaluation runs and gives a
+pass/fail decision, and a test for your research improvement.
 
-## 1. Give Copilot a focused task
+**Prerequisites:** Lab 1 and access to GitHub Copilot in your editor.
 
-**Objective:** give Copilot context and tests instead of asking for a whole solution.
+**Terms used in this lab:**
 
-```powershell
-Get-Content .github\copilot-instructions.md
-Get-Content report.py
-Get-Content test_report.py
-python -m unittest -v
-```
+- **Evaluation run:** a JSON file listing test cases. Each case has an `id`, a
+  `passed` result (`true` or `false`) and a `latency_ms` (how long it took).
+- **Baseline** and **candidate:** the run before your change and the run after it.
+- **Regression:** a case that passed in the baseline and fails in the candidate.
+- **Acceptance check:** `acceptance.py`, a script that tests your finished
+  feature. It fails until you have built the feature.
 
-**Expected:** the existing summary tests pass.
-**Exercise:** ask Copilot to read the comparison acceptance stage, list the
-files, behaviors and tests it would change, and wait for your review before editing.
-**Troubleshooting:** if Copilot proposes changing fixtures or `acceptance.py`,
-reject it. Fix `report.py` instead.
+## 1. See the problem
 
-## 2. Compare two runs by case
-
-**Objective:** find per-case changes that matching pass totals hide.
-**Scope:** edit only `report.py` and `test_report.py`. Keep the existing summary
-output. Do not add dependencies.
-
-Input files contain exactly `{"cases": [...]}`. Each case has exactly three
-fields: a unique, non-empty string `id`, a Boolean `passed`, and a non-negative
-integer `latency_ms` (a Boolean `latency_ms` is invalid).
-
-`--compare BASELINE CANDIDATE` prints one JSON object with these fields, each a
-sorted list of IDs:
-
-| Field | Meaning |
-|---|---|
-| `regressed` | Shared case passed in baseline, fails in candidate. |
-| `fixed` | Shared case failed in baseline, passes in candidate. |
-| `unchanged` | Shared case has the same pass/fail result. |
-| `missing` | Baseline ID absent from candidate. |
-| `added` | Candidate ID absent from baseline. |
-
-Exit 1 if `regressed` or `missing` is non-empty, otherwise 0. Exit 2 for invalid
-input or arguments, with the error on stderr and no JSON on stdout.
+**Why:** two runs with the same score can still hide a broken case.
 
 ```powershell
 python report.py fixtures\baseline.json
 python report.py fixtures\candidate.json
+```
+
+**Expected:**
+
+```text
+{"failed": ["missing_source"], "passed": 3, "total": 4}
+{"failed": ["lookup"], "passed": 3, "total": 4}
+```
+
+Both runs pass 3 of 4 cases, but a different case fails in each: the candidate
+fixed `missing_source` and broke `lookup`. Today `report.py` only summarizes
+one run, so it cannot show this.
+
+## 2. Plan the change with Copilot
+
+**Why:** Copilot works best with context and tests, and you should review its
+plan before it edits anything.
+
+Open Copilot Chat in agent mode and ask:
+
+```text
+Read .github/copilot-instructions.md, report.py, test_report.py and the
+ComparisonChecks tests in acceptance.py. List the changes you would make to
+report.py and test_report.py to add the --compare option described in
+docs/lab-2.md step 3, and the tests you would add. Don't edit anything yet.
+```
+
+**Expected:** a plan that changes only `report.py` and `test_report.py`.
+Reject any plan that edits `acceptance.py`, `policy.json` or the files in
+`fixtures\`; those define the exercise.
+
+## 3. Build the comparison
+
+**What to build:** `python report.py --compare BASELINE CANDIDATE` prints one
+JSON object listing case IDs in five groups. Each list is sorted
+alphabetically.
+
+| Group | Case IDs that... |
+|---|---|
+| `regressed` | passed in the baseline and fail in the candidate |
+| `fixed` | failed in the baseline and pass in the candidate |
+| `unchanged` | have the same result in both runs |
+| `missing` | are in the baseline but not in the candidate |
+| `added` | are in the candidate but not in the baseline |
+
+Exit codes: `1` if anything regressed or is missing, otherwise `0`. Exit `2`
+for a bad file or arguments, with the error on stderr and nothing on stdout.
+Running `report.py` with one file must still print the summary from step 1.
+
+First confirm the acceptance check fails:
+
+```powershell
 python acceptance.py --stage compare
 ```
 
-**Expected before you start:** both summaries report three of four passing and
-exit 1. The comparison acceptance check fails.
-**Exercise:** implement the comparison. Add tests for ordering, duplicate IDs,
-malformed Booleans and missing IDs.
+**Expected:** `FAILED (failures=2)`.
+
+Let Copilot implement the plan, review the diff, then ask it for tests that
+cover sorted output, duplicate IDs, `"passed": "false"` (a string, not a
+Boolean) and a missing case. Run:
 
 ```powershell
 python report.py --compare fixtures\baseline.json fixtures\candidate.json
@@ -63,78 +94,113 @@ python -m unittest -v
 python acceptance.py --stage compare
 ```
 
-**Expected when done:** `lookup` regresses, `missing_source` is fixed, and
-`denied_write` and `timeout_recovery` are unchanged. The comparison exits 1 and
-the acceptance check passes.
-**Troubleshooting:** a case that failed in both files is not a new regression.
-
-## 3. Add a policy gate
-
-**Objective:** add a policy gate on top of the comparison.
-**Scope:** `report.py` and `test_report.py`. Do not edit `policy.json`.
-
-The policy file is exactly `{"max_latency_ms": <non-negative integer>}`.
-Booleans, strings, negative values and extra fields are invalid, and `--policy`
-without `--compare` is invalid. The output adds `decision` (`PASS` or `FAIL`)
-and `reasons`, a sorted list of unique values from `REGRESSION`,
-`MISSING_CASE` and `LATENCY_LIMIT`. The gate passes only when no
-baseline-passing case regresses, no baseline ID is missing, and every candidate
-latency is at or below the limit. Exit 0 for PASS, 1 for FAIL, 2 for invalid
-input.
-
-```powershell
-python acceptance.py --stage gate
-python report.py --compare fixtures\baseline.json fixtures\good.json --policy policy.json
-```
-
-**Expected before you start:** the gate acceptance check fails.
-**Exercise:** implement the gate and report every reason that applies. Test
-latency 950 versus 949, rejection of Boolean values, missing IDs, and an added
-case that must not hide a missing baseline case.
-
-```powershell
-python -m unittest -v
-python acceptance.py --stage compare
-python acceptance.py --stage gate
-git --no-pager diff -- report.py test_report.py
-```
-
-**Expected when done:** both acceptance checks pass.
-**Troubleshooting:** if a check fails, fix `report.py`, not the fixtures, policy
-or acceptance script.
-
-## 4. Start the research improvement
-
-**Objective:** use the same test-first approach on the research agent.
-**Prerequisites:** your Lab 1 baseline and chosen improvement.
-
-The agent receives a question, calls read-only source tools and returns a
-structured answer with citations:
+**Expected:** the comparison prints the following and exits with code 1,
+because `lookup` regressed:
 
 ```text
-CLI / Streamlit / hosting adapter
-  -> Microsoft Agent Framework agent + read-only function tools
-  -> source registry
-     -> PDF research | Snowflake | RightAngle | weather | financials | ERCOT
-  -> evidence + tool activity
-  -> structured answer + citations + limitations
-  -> local run records, telemetry and evaluation
+{"regressed": ["lookup"], "fixed": ["missing_source"], "unchanged": ["denied_write", "timeout_recovery"], "missing": [], "added": []}
 ```
+
+The unit tests and the acceptance check pass (`OK`).
+
+## 4. Add a pass/fail gate
+
+**Why:** a team needs one yes/no answer to "can this change ship?". A
+**policy** sets the rules, and the gate applies them.
+
+**What to build:** add `--policy policy.json` to `--compare`. `policy.json`
+contains `{"max_latency_ms": 1500}`. The output adds:
+
+- `decision`: `PASS` or `FAIL`.
+- `reasons`: every rule that failed, sorted: `LATENCY_LIMIT` (a candidate case
+  took longer than `max_latency_ms`), `MISSING_CASE` and `REGRESSION`.
+
+Exit codes: `0` for PASS, `1` for FAIL, `2` for bad input. A policy value that
+isn't a whole number of 0 or more (for example `true`, `"950"` or `-1`), an
+extra field, or `--policy` without `--compare` is bad input.
+
+```powershell
+python acceptance.py --stage gate
+```
+
+**Expected before you start:** the gate check fails. Ask Copilot to implement
+the gate with tests for: a latency exactly at the limit (passes), one
+millisecond over (fails), a Boolean policy value (rejected), and an added case
+that must not hide a missing one. Then run:
+
+```powershell
+python report.py --compare fixtures\baseline.json fixtures\good.json --policy policy.json
+python report.py --compare fixtures\baseline.json fixtures\slow.json --policy policy.json
+python -m unittest -v
+python acceptance.py --stage gate
+```
+
+**Expected:** `good.json` gives `"decision": "PASS"` with exit code 0, and
+`slow.json` gives `"decision": "FAIL"` with `"reasons": ["LATENCY_LIMIT"]`.
+`candidate.json` would fail with `REGRESSION` and `missing.json` with
+`MISSING_CASE`. The tests and the gate check pass.
+
+## 5. Start your research improvement
+
+**Why:** the research agent's own tests work the same way. Write a test that
+shows the problem, then change the code until it passes.
+
+The agent answers a question by calling read-only search tools on its sources,
+then returns a cited answer. The source code is in `src/workshop_lab/research/`
+and its tests are in `tests/`.
+
+Ask Copilot, naming the improvement you chose in Lab 1:
+
+```text
+I want to <your improvement from Lab 1, step 4>. Find the code and existing
+tests involved. Propose one failing test for the problem, then the smallest
+code change that makes it pass. Don't edit anything yet.
+```
+
+Review the plan, let Copilot add the test, and confirm it fails:
 
 ```powershell
 python -m pytest
 ```
 
-**Exercise:** implement your improvement with a test for one failure case. When
-done:
+**Expected:** your new test fails and every other test passes. Then let Copilot
+make the code change and rerun `python -m pytest` until everything passes. You
+finish and evaluate this change in [Lab 3](lab-3.md).
 
-1. Each evidence item still shows its source, provider, mode, ID, dates with
-   timezone, units and citation.
-2. An empty search result does not produce a made-up answer.
-3. Source queries stay fixed and read-only, and a requested live source that is
-   unavailable fails instead of returning simulated data.
-4. PDF content keeps page citations, and quantities in different units are not
-   converted or added together.
+Your change must keep the agent's rules:
 
-**Troubleshooting:** keep the change small and read-only. If the model is not
-configured, finish the local checks and continue in [Lab 3](lab-3.md).
+- Every piece of evidence still shows its source, ID, date (with time zone),
+  units and citation.
+- No search results means no made-up answer.
+- Sources stay read-only, and a live source that isn't available returns an
+  error, not sample data.
+- PDF citations keep their page numbers, and quantities in different units
+  (for example MMBtu and MW) are never added together.
+
+## Check your work
+
+```powershell
+python -m unittest -v
+python acceptance.py --stage gate
+python -m pytest
+git --no-pager diff --stat
+```
+
+- The unit tests and the gate acceptance check pass.
+- `git diff --stat` shows `report.py`, `test_report.py` and your research
+  change, and nothing in `fixtures\`, `policy.json` or `acceptance.py`.
+- `python -m pytest` passes, or only your new research test still fails.
+
+## Troubleshooting
+
+- **The acceptance check fails after your change:** read the failing test's
+  name and expected output in `acceptance.py`, then fix `report.py`. Don't
+  change the fixtures, the policy or the acceptance script.
+- **`lookup` shows as unchanged or missing:** cases are matched by `id`, not by
+  their position in the file.
+- **A case that failed in both runs shows as regressed:** a regression must
+  have passed in the baseline.
+- **Your research change keeps growing:** pick a smaller failure case from the
+  Lab 1 list.
+- **The model isn't configured:** finish the local tests here and continue in
+  [Lab 3](lab-3.md).
