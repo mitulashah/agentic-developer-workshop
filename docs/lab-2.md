@@ -1,14 +1,15 @@
 # Lab 2: work with your coding agent
 
 This workshop teaches you to work well with GitHub Copilot as your coding
-agent. The research agent from Lab 1 is the codebase you practice on. In this
+agent. You explore the research agent from Lab 1, then practice changes on a
+small script in the same repository. In this
 lab you chat with the agent about the code, ask it for a plan, have it write a
 failing test first, ask for the smallest fix and have it run the tests to
 validate the result. You push back whenever a suggestion is wrong.
 
-At the end you have done each of these once, and you have a new test and a
-first code change for the research-agent improvement you chose in
-[Lab 1, step 4](lab-1.md#4-save-a-baseline-and-choose-your-improvement).
+At the end you have done each of these once on a small practice script. In
+[Lab 3](lab-3.md) you use the same skills to improve the research agent's
+answers.
 
 **Prerequisites:** Lab 1, and GitHub Copilot signed in with this repository
 open.
@@ -100,30 +101,35 @@ because the `lookup` case passed before and fails now:
 
 The acceptance check prints `OK`.
 
-**Optional extra practice:** repeat steps 2 and 3 for
-`python acceptance.py --stage gate`, which adds a pass/fail decision based on
-`policy.json`.
-
 ## 4. Ask the agent to write a failing test first
 
 **Why:** a failing test proves the problem exists and tells the agent when it
 is done.
 
-Now work on the research agent. Start a fresh conversation so the warm-up
-doesn't distract the agent, and ask, filling in the improvement you chose in
-Lab 1:
+The next task adds a `--policy` option: with `--compare`, it turns the
+comparison into a pass or fail decision using the latency limit in
+`policy.json`. Start a fresh conversation so the first task doesn't distract the
+agent, and see the acceptance tests fail:
 
-```text
-I want to <your improvement from Lab 1, step 4>. Find the code in
-src/workshop_lab/research and the tests in tests/ that cover this. Write one
-test that fails today because of this problem, run python -m pytest, and
-show me the failure. Don't write the fix yet.
+```powershell
+python acceptance.py --stage gate
 ```
 
-**Expected:** your new test fails for the reason you described and every other
-test passes.
+**Expected:** `FAILED`; the comparison tests still pass.
 
-**If the test passes straight away:** it doesn't show the problem. Ask the
+Ask:
+
+```text
+python acceptance.py --stage gate fails. Read the GateChecks tests in
+acceptance.py. Write tests in test_report.py for the --policy option that fail
+today, run python -m unittest -v, and show me the failures. Don't write the
+fix yet.
+```
+
+**Expected:** your new tests fail because `--policy` doesn't exist yet, and
+every other test passes.
+
+**If a new test passes straight away:** it doesn't show the problem. Ask the
 agent why, and for a test that does.
 
 ## 5. Ask for the smallest fix, then push back
@@ -133,23 +139,25 @@ agent why, and for a test that does.
 Ask:
 
 ```text
-Make the new test pass with the smallest change. Run python -m pytest and
-validate that everything passes. Don't change or delete existing assertions.
+Make the new tests pass with the smallest change to report.py. Run
+python -m unittest -v and python acceptance.py --stage gate and fix failures
+until both pass. Don't change or delete existing assertions, and don't edit
+acceptance.py, policy.json or fixtures.
 ```
 
 Review the diff and push back when the agent:
 
 - changes or removes existing tests to make them pass;
-- drops a source, ID, date, unit or citation from the evidence;
-- makes up an answer when a search finds nothing, or returns sample data when
-  a live source is unavailable;
-- adds together quantities in different units (for example MMBtu and MW).
+- edits `acceptance.py`, `policy.json` or anything in `fixtures\`;
+- hard-codes fixture names or expected results instead of applying the policy;
+- breaks `--compare` without `--policy`, or `python report.py <file>`.
 
 Say what is wrong and what you expect instead, for example: "Don't remove that
-assertion; the citation must stay. Find another way."
+assertion; the comparison output must stay the same. Find another way."
 
-**Expected:** `python -m pytest` passes. In [Lab 3](lab-3.md) you finish this
-change and score the agent's answers to see whether it improved them.
+**Expected:** both commands pass, and
+`python report.py --compare fixtures\baseline.json fixtures\slow.json --policy policy.json`
+prints a `FAIL` decision with the reason `LATENCY_LIMIT`.
 
 ## Check your work
 
@@ -157,14 +165,14 @@ Ask the agent to run these and report the results, then confirm them yourself:
 
 ```powershell
 python -m unittest -v
-python acceptance.py --stage compare
+python acceptance.py --stage gate
 python -m pytest
 git --no-pager diff --stat
 ```
 
 - All three test commands pass.
-- The diff shows `report.py`, `test_report.py` and your research change, and
-  nothing in `acceptance.py`, `policy.json` or `fixtures\`.
+- The diff shows only `report.py` and `test_report.py`, and nothing in
+  `acceptance.py`, `policy.json` or `fixtures\`.
 - You can explain every line the agent changed.
 
 ## Troubleshooting
@@ -177,5 +185,5 @@ git --no-pager diff --stat
   say "Don't edit acceptance.py or fixtures" in your prompt.
 - **It loops on the same failure:** stop it, share the failing test output and
   ask what the test expects before it tries another fix.
-- **The research change keeps growing:** pick a smaller case from the Lab 1
-  list.
+- **The change keeps growing:** stop the agent, ask for the smallest change
+  that makes one failing test pass, and review it before going on.

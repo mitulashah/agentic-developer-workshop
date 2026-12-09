@@ -2,7 +2,7 @@
 
 In this lab you check which sources the agent can use, add a public research
 report, ask research questions the agent answers from all of its sources, and
-save a local evaluation baseline. Complete [setup](setup.md) before you start.
+save a baseline of answer quality. Complete [setup](setup.md) before you start.
 Use only public or synthetic data in steps 1 to 4. Step 5 shows how to connect
 your own systems when you're ready.
 
@@ -19,7 +19,7 @@ python -m workshop_lab research preflight
 **Expected:** each source listed as simulated and available, and preflight
 reporting your model settings.
 **Troubleshooting:** if preflight reports missing settings, you can still do
-steps 2 and 4; fix the settings using [setup](setup.md) before step 3.
+step 2; fix the settings using [setup](setup.md) before step 3.
 
 ## 2. Add a public research report
 
@@ -79,27 +79,44 @@ operational data is dated January 14, 2027, 14:00 UTC, and the sample financial
 disclosure is dated September 30, 2026. Answers should say so rather than treat
 it as current.
 
-## 4. Save a baseline and choose your improvement
+## 4. Save a baseline of answer quality
 
-**Objective:** record a baseline and pick one small improvement to build in
-Labs 2 and 3.
+**Objective:** score the agent's answers to five set research questions and
+save the scores as the baseline you improve against in [Lab 3](lab-3.md).
+**Prerequisites:** model settings from [setup](setup.md).
 
 ```powershell
-python -m workshop_lab research evaluate --out artifacts\research\lab1-baseline.json
+python -m workshop_lab research evaluate --live --out artifacts\research\lab1-baseline.json
 ```
 
-**Expected:** `Safeguard controls (precondition): 8/8 passed` and the path of
-the saved report. No model call is made.
-**Exercise:** pick **one** improvement based on what you saw in step 3, and
-agree the scope, tests and one failure case before you edit any code:
+**Expected:** `Safeguard controls (precondition): 8/8 passed`, then a
+`Content scores, deterministic (1-5):` table with one row per question and a
+score from 1 to 5 for each metric:
 
-- Fix a PDF page-citation or text-extraction edge case.
-- Make the answer say when its sources cover different dates or periods.
-- Flag quantities from different sources that cannot be compared or added.
-- Add one fixed read-only source query template with synthetic positive and
-  negative cases.
+| Column | Metric | What it measures |
+|---|---|---|
+| `ground` | `groundedness` | Every figure in the answer appears in, or is calculated from, the evidence it cites. |
+| `relev` | `relevance` | The answer addresses every part of the question. |
+| `complete` | `response_completeness` | The answer covers the question's expected points. |
+| `cite` | `citation_quality` | Each figure is cited and the expected sources are used. |
+| `limits` | `limitation_quality` | The answer states the expected limitations, such as sample or stale data. |
 
-**Troubleshooting:** if the change grows too large, pick a smaller case.
+The `pass` column is `yes` when every metric reaches the question's minimum
+score. The last line is `Full report: artifacts\research\lab1-baseline.json`.
+The command exits with code 1 when any question does not pass; that is expected
+for a baseline.
+
+**Exercise:** write down the two or three lowest scores, as question and metric
+(for example `live-gas-exposure` and `limits`). For each one, open the report,
+find the question under `live_cases` and read its `runs[].answer` and the
+`reason` for the score. Note in one sentence what the answer misses. You bring
+this list to Lab 3; don't change any code yet.
+
+**Troubleshooting:** if the table is missing, or a row shows `-` instead of
+scores followed by an error type, the model call failed; fix the settings in [setup](setup.md) and run
+the command again. Without model settings you can still run
+`python -m workshop_lab research evaluate`, which checks the safeguards only
+and saves no content scores.
 
 ## 5. Graduate to live sources
 
