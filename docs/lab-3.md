@@ -30,7 +30,8 @@ agent is the starting point, not the goal.
 **Objective:** understand how the Lab 1 baseline scores answer content.
 
 Your baseline is `artifacts\research\lab1-baseline.json`. It scores five
-research questions 1 to 5 on these metrics:
+research questions 1 to 5 on these metrics. Keep the same model and
+sample-source configuration when comparing candidates.
 
 | Metric | What it measures |
 |---|---|
@@ -95,7 +96,9 @@ python -m workshop_lab research evaluate --live --baseline artifacts\research\la
 change for every question and metric and an average row. Changes of 0.5 or more
 are listed as improved or regressed in the report's `comparison` section.
 **Exercise:** keep the change only if the targeted metric rises and no other
-metric falls. Otherwise revert it and try a different hypothesis. Use the same
+metric falls for any question. Otherwise revert the change and try a different
+hypothesis. Unscored answers are not improvements; resolve their errors before
+comparing. Use the same
 `--judge` and `--repeat` options for the baseline and the candidate. When you
 keep a change, make the candidate report your new baseline and repeat steps 3
 and 4.
