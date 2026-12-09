@@ -2,7 +2,7 @@
 
 In this lab you check which sources the agent can use, add a public research
 report, ask research questions the agent answers from all of its sources, and
-save a local evaluation baseline. Complete [setup](setup.md) before you start.
+save an answer-content baseline. Complete [setup](setup.md) before you start.
 Use only public or synthetic data in steps 1 to 4. Step 5 shows how to connect
 your own systems when you're ready.
 
@@ -19,7 +19,7 @@ python -m workshop_lab research preflight
 **Expected:** each source listed as simulated and available, and preflight
 reporting your model settings.
 **Troubleshooting:** if preflight reports missing settings, you can still do
-steps 2 and 4; fix the settings using [setup](setup.md) before step 3.
+step 2; fix the settings using [setup](setup.md) before steps 3 and 4.
 
 ## 2. Add a public research report
 
@@ -81,25 +81,45 @@ it as current.
 
 ## 4. Save a baseline and choose your improvement
 
-**Objective:** record a baseline and pick one small improvement to build in
-Labs 2 and 3.
+**Objective (Model):** score the answers and pick one small improvement to
+build with GitHub Copilot in Lab 2 and measure in Lab 3.
+**Prerequisites:** model settings from [setup](setup.md), with sources still
+using sample data.
 
 ```powershell
-python -m workshop_lab research evaluate --out artifacts\research\lab1-baseline.json
+python -m workshop_lab research evaluate --live --out artifacts\research\lab1-baseline.json
 ```
 
 **Expected:** `Safeguard controls (precondition): 8/8 passed` and the path of
-the saved report. No model call is made.
-**Exercise:** pick **one** improvement based on what you saw in step 3, and
-agree the scope, tests and one failure case before you edit any code:
+the saved report, plus live answers to five research questions scored 1 to 5 on
+`groundedness`, `relevance`, `response_completeness`, `citation_quality` and
+`limitation_quality`. `--live` calls the model; it does not switch sources to
+live data. Passing the safeguards is a precondition, not an answer-quality score.
 
-- Fix a PDF page-citation or text-extraction edge case.
-- Make the answer say when its sources cover different dates or periods.
-- Flag quantities from different sources that cannot be compared or added.
-- Add one fixed read-only source query template with synthetic positive and
-  negative cases.
+**Exercise:** read a low-scoring answer and its score reasons in the report.
+Choose **one** improvement that should raise a specific metric, for example:
 
-**Troubleshooting:** if the change grows too large, pick a smaller case.
+- Draw on every relevant source to cover the question's expected points
+  (`response_completeness`).
+- Address each part of the question rather than giving a general overview
+  (`relevance`).
+- State which dates or periods the sources cover (`limitation_quality`).
+- Cite every figure with the evidence that supports it (`citation_quality`).
+- Keep figures in their source units rather than inventing a conversion or
+  combined figure (`groundedness`).
+- Explain what synthetic or stale data cannot establish (`limitation_quality`).
+
+Write down the question, target metric, desired answer behavior and one small
+testable change. Include a missing, stale, contradictory or invalid evidence
+case. Use the expected points in `fixtures\research-evals.json` to choose the
+change, not to rewrite the scoring rubric. Keep this report unchanged for
+[Lab 3](lab-3.md), and keep the model and sample-source configuration the same
+through Labs 2 and 3.
+
+**Troubleshooting:** low content scores are a starting point for improvement.
+If the report has errors or unscored answers, fix the model settings and rerun
+before choosing a change. Fix failing safeguards first. If the change grows
+too large, pick a smaller case.
 
 ## 5. Graduate to live sources
 
@@ -113,8 +133,9 @@ add that source's settings; values already set in your terminal take precedence
 over `.env`. A live source that is misconfigured or unreachable returns an
 error, never sample data. ERCOT is the exception: it uses a local mock of the
 ERCOT Public API until you add credentials, and labels that evidence `mock`.
-`research evaluate` always uses sample data, so your
-Lab 1 baseline stays comparable.
+Safeguard controls always use sample data; live-model evaluations use your
+configured sources. Keep the sample-source configuration for Labs 2 and 3 so
+your Lab 1 baseline stays comparable.
 
 | Source | Live option |
 |---|---|

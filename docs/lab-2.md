@@ -3,7 +3,7 @@
 This workshop teaches you to work well with GitHub Copilot as your coding
 agent. The research agent from Lab 1 is the codebase you practice on. In this
 lab you chat with the agent about the code, ask it for a plan, have it write a
-failing test first, ask for the smallest fix and have it run the tests to
+failing test first, ask for the smallest change and have it run the tests to
 validate the result. You push back whenever a suggestion is wrong.
 
 At the end you have done each of these once, and you have a new test and a
@@ -106,27 +106,31 @@ The acceptance check prints `OK`.
 
 ## 4. Ask the agent to write a failing test first
 
-**Why:** a failing test proves the problem exists and tells the agent when it
-is done.
+**Why:** a failing test describes the answer behavior you want to add and
+gives the agent a concrete target.
 
 Now work on the research agent. Start a fresh conversation so the warm-up
 doesn't distract the agent, and ask, filling in the improvement you chose in
 Lab 1:
 
 ```text
-I want to <your improvement from Lab 1, step 4>. Find the code in
-src/workshop_lab/research and the tests in tests/ that cover this. Write one
-test that fails today because of this problem, run python -m pytest, and
-show me the failure. Don't write the fix yet.
+I want to <your improvement from Lab 1, step 4> to raise <target metric>
+for <evaluation question>. The desired answer behavior is <what should
+change>. Find the code in src/workshop_lab/research and the tests in tests/
+that cover this. Write one test for the new behavior, including the evidence
+case I chose. Run python -m pytest and show why the test fails before the
+change. Don't implement the change yet.
 ```
 
-**Expected:** your new test fails for the reason you described and every other
-test passes.
+**Expected:** your new test fails because the desired behavior is not yet
+implemented, and every other test passes. The test checks the behavior your
+change controls; Lab 3 measures its effect on live answer quality.
 
-**If the test passes straight away:** it doesn't show the problem. Ask the
-agent why, and for a test that does.
+**If the test passes straight away:** ask whether the behavior already exists
+or the test misses what you intended. Refine the test or choose a different
+improvement from your baseline scores.
 
-## 5. Ask for the smallest fix, then push back
+## 5. Ask for the smallest change, then push back
 
 **Why:** the agent often does more than you asked; keep it focused.
 
@@ -148,8 +152,9 @@ Review the diff and push back when the agent:
 Say what is wrong and what you expect instead, for example: "Don't remove that
 assertion; the citation must stay. Find another way."
 
-**Expected:** `python -m pytest` passes. In [Lab 3](lab-3.md) you finish this
-change and score the agent's answers to see whether it improved them.
+**Expected:** `python -m pytest` passes. In [Lab 3](lab-3.md) you compare live
+answer scores against your Lab 1 baseline to see whether the targeted metric
+rose without lowering any other metric.
 
 ## Check your work
 

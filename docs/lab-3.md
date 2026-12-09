@@ -1,24 +1,27 @@
 # Lab 3: evaluate and improve answer quality
 
-In this lab you finish one improvement, score the research agent's answers for
-content, improve the lowest-scoring answers one change at a time with
+In this lab you measure your Lab 2 improvement against the Lab 1 content
+baseline, improve the lowest-scoring answers one change at a time with
 GitHub Copilot, inspect telemetry and hand the work over.
 
 **Prerequisites:** Lab 2 complete. Steps marked **Model** need the model
 settings from [setup](setup.md); the other steps run locally without them.
 
-## 1. Finish one improvement
+## 1. Review your Lab 2 improvement
 
-**Objective:** complete the change you started with GitHub Copilot in Lab 2.
+**Objective:** confirm the change adds the answer behavior you chose in Lab 1,
+ready to compare its content scores in step 3.
+**Prerequisites:** your unchanged `artifacts\research\lab1-baseline.json`
+report from Lab 1, step 4.
 
 ```powershell
 python -m pytest
 git --no-pager diff --stat
 ```
 
-**Expected:** existing tests pass and your new failure case is covered.
+**Expected:** existing tests pass and your new answer-behavior test passes.
 **Exercise:** show the behavior before and after your change and read the diff,
-not only the test count.
+not only the test count. Name the question and metric you expect to improve.
 **Troubleshooting:** narrow failures to the behavior you changed. Fix the code
 rather than removing assertions or editing practice fixtures.
 
@@ -34,16 +37,17 @@ python -m workshop_lab research evaluate --out artifacts\research\lab3-local.jso
 made. The controls cover source-mode labels, citation grounding, stale or future
 evidence, an unavailable live source, the labeled ERCOT mock fallback, document
 injection, read-only SQL and PDF provenance. Compare the report with your Lab 1
-baseline.
+baseline's `controls` section; the content-score comparison follows in step 3.
 **Troubleshooting:** fix a failing control before going further; a crash-free
 agent is the starting point, not the goal.
 
 ## 3. Score answer content (Model)
 
-**Objective:** record a baseline of how good the live answers are.
+**Objective:** measure the Lab 2 change against your Lab 1 content baseline.
+Keep the same model and sample-source configuration.
 
 ```powershell
-python -m workshop_lab research evaluate --live --out artifacts\research\lab3-baseline.json
+python -m workshop_lab research evaluate --live --baseline artifacts\research\lab1-baseline.json --out artifacts\research\lab3-baseline.json
 ```
 
 **Expected:** a table of five research questions, each scored 1 to 5 on:
@@ -62,8 +66,22 @@ its `minimum_score`. Answers that make up evidence IDs or skip the source tools
 are not scored. The JSON report keeps every answer and the reason for each score.
 
 The default scores are deterministic checks against the expected points, so the
-same answer always gets the same score. To have the model grade the answers as
-well, and to average out run-to-run variation, add:
+same answer always gets the same score.
+
+The `Change from baseline` table compares each question and metric with Lab 1.
+Keep the Lab 2 change only if the targeted metric rises and no other metric
+falls for any question. Otherwise, revise it or revert it and try a different
+improvement, then rerun this comparison before continuing. Passing tests alone
+does not demonstrate better answers. Once you keep the change, use
+`lab3-baseline.json` as the baseline for the next improvement in steps 4 and 5.
+
+**Troubleshooting:** an unscored answer is not an improvement; resolve its error
+before comparing. A controls-only Lab 1 report cannot be used here. Run Lab 1,
+step 4 on the pre-change code to capture live scores, then restore your change
+and rerun this comparison.
+
+Optionally, after comparing the Lab 2 change, establish a new baseline with
+model-graded answers and repeated runs:
 
 ```powershell
 python -m workshop_lab research evaluate --live --judge llm --repeat 3 --out artifacts\research\lab3-baseline.json
@@ -73,6 +91,8 @@ The metric names match Microsoft Foundry evaluators (`groundedness`,
 `relevance`, `response_completeness`), so you can move these questions to Foundry
 evaluations later. A judge call that fails is reported as an error, never
 replaced with the deterministic score.
+Use the same `--judge llm --repeat 3` options for subsequent candidates if you
+choose this baseline.
 
 ## 4. Find the weakest answers and form a hypothesis
 
