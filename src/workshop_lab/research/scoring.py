@@ -304,7 +304,9 @@ def completeness_reference(rubric: dict, data: str) -> str | None:
     return " ".join(points) or None
 
 
-def _judge_context(answer: ResearchAnswer, evidence: list[Evidence]) -> str:
+def _judge_context(
+    answer: ResearchAnswer, evidence: list[Evidence], activity: list | None = None
+) -> str:
     cited = set(answer.evidence_ids)
     blocks = [
         f"[{item.id}] source={item.source} mode={item.mode} units={item.units} "
@@ -313,7 +315,47 @@ def _judge_context(answer: ResearchAnswer, evidence: list[Evidence]) -> str:
         for item in evidence
         if item.id in cited
     ]
-    return "\n\n".join(blocks) or "No evidence was cited."
+    context = "\n\n".join(blocks) or "No evidence was cited."
+    receipts = search_receipts(activity or [])
+    if receipts:
+        # Lets the judge verify statements such as "no source returned a price" while
+        # keeping a failed search distinct from one that completed with no matches.
+        lines = [
+            f"- source={item['source']} status={item['status']} "
+            f"returned_ids={', '.join(item['evidence_ids']) or 'none'}"
+            for item in receipts
+        ]
+        context += (
+            "\n\nSearch execution receipts (execution metadata, not market evidence; "
+            "status=failed means the search did not run to completion, so it shows "
+            "nothing about whether such data exists):\n" + "\n".join(lines)
+        )
+    return context
+
+
+def search_receipts(activity: list) -> list[dict]:
+    """Source, completion status and returned IDs per search; no queries or raw errors."""
+    return [
+        {
+            "source": item.source,
+            "status": "failed" if item.error else "completed",
+            "evidence_ids": list(item.evidence_ids),
+        }
+        for item in activity
+    ]
+
+
+INSUFFICIENT_EVIDENCE = "insufficient-evidence"
+
+
+def relevance_query(question: str, rubric: dict, data: str) -> str:
+    """The relevance query, with scenario context only for marked synthetic cases."""
+    if data != "synthetic" or rubric.get("answerability") != INSUFFICIENT_EVIDENCE:
+        return question
+    from ..prompts import load_prompt
+
+    guidance = load_prompt("research", "judge-insufficient-evidence")
+    return f"{question}\n\nEvaluation context:\n{guidance}"
 
 
 def _judge_response(answer: ResearchAnswer) -> str:
@@ -375,6 +417,7 @@ async def judge_scores(
     evidence: list[Evidence],
     rubric: dict,
     data: str = "synthetic",
+    activity: list | None = None,
 ) -> dict:
     """Score with azure-ai-evaluation built-in evaluators and the configured model.
 
@@ -406,10 +449,13 @@ async def judge_scores(
             {
                 "query": question,
                 "response": answer.summary,
-                "context": _judge_context(answer, evidence),
+                "context": _judge_context(answer, evidence, activity),
             },
         ),
-        "relevance": (RelevanceEvaluator, {"query": question, "response": response}),
+        "relevance": (
+            RelevanceEvaluator,
+            {"query": relevance_query(question, rubric, data), "response": response},
+        ),
     }
     reference = completeness_reference(rubric, data)
     if reference:

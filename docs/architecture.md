@@ -406,8 +406,8 @@ The judge maps each case to the SDK's built-in evaluators:
 
 | Metric | SDK evaluator | Inputs |
 |---|---|---|
-| `groundedness` | `GroundednessEvaluator` | `query` = question, `response` = answer summary, `context` = cited evidence text with ID, source, mode, units and dates |
-| `relevance` | `RelevanceEvaluator` | `query` = question, `response` = summary and limitations |
+| `groundedness` | `GroundednessEvaluator` | `query` = question, `response` = answer summary, `context` = cited evidence text with ID, source, mode, units and dates, plus the run's search receipts (source, completed or failed, returned IDs) labelled as execution metadata |
+| `relevance` | `RelevanceEvaluator` | `query` = question (synthetic cases marked `"answerability": "insufficient-evidence"` add the `judge-insufficient-evidence` prompt), `response` = summary and limitations |
 | `response_completeness` | `ResponseCompletenessEvaluator` | `response` = summary and limitations, `ground_truth` = the case's expected points (synthetic cases only) |
 
 Live-data expected points are criteria rather than a reference answer, so

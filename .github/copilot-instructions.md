@@ -115,7 +115,12 @@ comparison and finance analysis apps and unfinished participant exercises.
   defaulting to whether `LLM_REASONING_EFFORT` is set, selects the SDK's
   reasoning-model parameters); a failed judge is
   reported, never replaced by deterministic scores, and judge scores compare only
-  with a baseline from the same judge and SDK version. Don't tune rubrics
+  with a baseline from the same judge and SDK version. Groundedness context adds
+  the run's own search receipts (source, completed/failed, returned IDs; no queries
+  or raw errors) labelled as execution metadata. Only synthetic cases marked
+  `"answerability": "insufficient-evidence"` get the
+  `judge-insufficient-evidence` prompt appended to the relevance query; scores and
+  minimums are not adjusted. Don't tune rubrics
   to make an answer pass; bump `scoring_version` when scoring changes.
   Synthetic scenarios are isolated from live source configuration (all
   simulated); `--live-data` cases use configured sources, declare required
