@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import asyncio
 import math
+import os
 import re
 from collections.abc import Iterable
 
@@ -223,6 +224,59 @@ def judge_identity() -> dict:
     return {"scorer": JUDGE_PACKAGE, "version": installed, "metrics": list(JUDGE_METRICS)}
 
 
+class JudgeError(Exception):
+    """A judge failure whose message is secret-free and shown in the report."""
+
+
+_TRUE = {"true", "1", "yes"}
+_FALSE = {"false", "0", "no"}
+
+
+def judge_reasoning_model(settings) -> bool:
+    """Whether the judge model is a reasoning model (max_completion_tokens, no temperature).
+
+    LLM_REASONING_MODEL decides; when unset, a configured LLM_REASONING_EFFORT implies one.
+    """
+    value = os.environ.get("LLM_REASONING_MODEL", "").strip().lower()
+    if not value:
+        return bool(settings.reasoning_effort)
+    if value in _TRUE | _FALSE:
+        return value in _TRUE
+    raise JudgeError("LLM_REASONING_MODEL must be true or false.")
+
+
+def _quiet_sdk_logs() -> None:
+    # The SDK's prompty loggers print a full traceback to stdout for every failed request;
+    # the judge reports one clear error instead. A user-set PF_LOGGING_LEVEL is kept.
+    os.environ.setdefault("PF_LOGGING_LEVEL", "CRITICAL")
+
+
+def _judge_failure(error: BaseException, settings, reasoning: bool) -> JudgeError:
+    import openai
+
+    from .inference_errors import classify_inference_error, exception_chain
+
+    if isinstance(error, JudgeError):
+        return error
+    for item in exception_chain(error):
+        if isinstance(item, openai.APIStatusError) and item.status_code == 400:
+            text = str(item).lower()
+            if not reasoning and "max_tokens" in text:
+                return JudgeError(
+                    "The judge model rejected max_tokens, so it is a reasoning model; "
+                    "set LLM_REASONING_MODEL=true and rerun."
+                )
+            if reasoning and ("max_completion_tokens" in text or "temperature" in text):
+                return JudgeError(
+                    "The judge model rejected reasoning-model parameters; "
+                    "set LLM_REASONING_MODEL=false and rerun."
+                )
+    if isinstance(error, (TimeoutError, asyncio.TimeoutError)):
+        return JudgeError("The judge model did not respond within 180 seconds.")
+    # Same secret-free classification as the research agent's model calls.
+    return JudgeError("Judge: " + str(classify_inference_error(error, settings)))
+
+
 def completeness_reference(rubric: dict, data: str) -> str | None:
     """Ground truth for ResponseCompletenessEvaluator, or None when there is none.
 
@@ -260,7 +314,7 @@ async def _judge_model_config(settings) -> dict:
 
     if settings.api != "chat":
         # The SDK's evaluators call Chat Completions; there is no fallback between APIs.
-        raise ValueError("azure-ai-evaluation judges through Chat Completions; set LLM_API=chat.")
+        raise JudgeError("azure-ai-evaluation judges through Chat Completions; set LLM_API=chat.")
     config = OpenAIModelConfiguration(
         type="openai", base_url=settings.endpoint, model=settings.model, api_key=""
     )
@@ -271,7 +325,7 @@ async def _judge_model_config(settings) -> dict:
     elif settings.key_header:
         # The SDK's own client follows redirects and would forward a custom key header
         # to another host (httpx strips only Authorization), so it is not used here.
-        raise ValueError(
+        raise JudgeError(
             "--judge llm can't send LLM_API_KEY_HEADER safely; use bearer key or Entra auth."
         )
     else:
@@ -288,7 +342,7 @@ def _judge_result(output: dict, metric: str) -> dict:
         or not 1 <= score <= 5
     ):
         status = output.get(f"{metric}_status") or "no score"
-        raise ValueError(f"azure-ai-evaluation returned no valid {metric} score ({status}).")
+        raise JudgeError(f"azure-ai-evaluation returned no valid {metric} score ({status}).")
     return {"score": float(score), "reason": str(output.get(f"{metric}_reason") or "")}
 
 
@@ -310,11 +364,16 @@ async def judge_scores(
         ResponseCompletenessEvaluator,
     )
 
-    from workshop_lab.settings import LiveSettings
+    from workshop_lab.settings import ConfigurationError, LiveSettings
 
-    settings = LiveSettings.from_environment()
+    try:
+        settings = LiveSettings.from_environment()
+    except ConfigurationError as exc:
+        raise JudgeError(str(exc)) from None
     config = await _judge_model_config(settings)
-    options = {"is_reasoning_model": True} if settings.reasoning_effort else {}
+    reasoning = judge_reasoning_model(settings)
+    options = {"is_reasoning_model": True} if reasoning else {}
+    _quiet_sdk_logs()
     response = _judge_response(answer)
     calls = {
         # Groundedness reads the summary only: limitations describe the evidence's
@@ -341,7 +400,10 @@ async def judge_scores(
 
     scores = {}
     for metric, (evaluator, inputs) in calls.items():
-        output = await asyncio.wait_for(asyncio.to_thread(run, evaluator, inputs), timeout=180)
+        try:
+            output = await asyncio.wait_for(asyncio.to_thread(run, evaluator, inputs), timeout=180)
+        except Exception as exc:
+            raise _judge_failure(exc, settings, reasoning) from None
         scores[metric] = _judge_result(output, metric)
     return scores
 

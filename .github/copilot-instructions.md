@@ -111,7 +111,9 @@ comparison and finance analysis apps and unfinished participant exercises.
   preconditions, not the goal. The deterministic rubric scorer keeps CI
   repeatable; the optional `--judge llm` runs azure-ai-evaluation built-in
   evaluators (groundedness, relevance, and response_completeness only with a
-  synthetic reference) on the `LLM_*` Chat Completions model; a failed judge is
+  synthetic reference) on the `LLM_*` Chat Completions model (`LLM_REASONING_MODEL`,
+  defaulting to whether `LLM_REASONING_EFFORT` is set, selects the SDK's
+  reasoning-model parameters); a failed judge is
   reported, never replaced by deterministic scores, and judge scores compare only
   with a baseline from the same judge and SDK version. Don't tune rubrics
   to make an answer pass; bump `scoring_version` when scoring changes.

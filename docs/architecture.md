@@ -392,8 +392,13 @@ question. The default scorer is deterministic, so the same answer always gets
 the same score; `--judge llm` also grades it with the `azure-ai-evaluation`
 SDK (the optional `evaluation` extra) on the configured Chat Completions model
 with bearer-key or Entra auth (not `LLM_API_KEY_HEADER`, because the SDK's client
-follows redirects and would forward a custom key header to another host),
-and a failed judge call is reported rather than replaced. `--repeat` averages runs and
+follows redirects and would forward a custom key header to another host).
+`LLM_REASONING_MODEL=true` passes the SDK's `is_reasoning_model` flag to every
+evaluator, so it sends `max_completion_tokens` instead of `max_tokens` and no
+sampling parameters; it defaults to true when `LLM_REASONING_EFFORT` is set. A
+model that rejects either set of parameters produces a judge error naming the
+setting to change, and any failed judge call is reported rather than replaced.
+`--repeat` averages runs and
 `--baseline` reports the score change per question and metric. Answers with
 unverified citations or no source-tool activity are not scored, and a case
 with any failed repeat reports no aggregate score.

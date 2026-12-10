@@ -407,7 +407,7 @@ async def _live_run(
     scenarios: Path | None = None,
 ) -> dict:
     from . import agent
-    from .scoring import deterministic_scores, forbidden_terms, judge_scores
+    from .scoring import JudgeError, deterministic_scores, forbidden_terms, judge_scores
 
     requires = _requirements(case, data)
     registry = _registry(state, data, scenarios)
@@ -475,7 +475,7 @@ async def _live_run(
             )
         except Exception as exc:
             # A failed judge is reported; deterministic scores are never relabeled as judge scores.
-            run["judge_error"] = type(exc).__name__
+            run["judge_error"] = str(exc) if isinstance(exc, JudgeError) else type(exc).__name__
     return run
 
 
@@ -715,6 +715,7 @@ def evaluate(
             "LLM_ENDPOINT",
             "LLM_MODEL",
             "LLM_REASONING_EFFORT",
+            "LLM_REASONING_MODEL",
             "FOUNDRY_PROJECT_ENDPOINT",
             "AZURE_SEARCH_API_KEY",
         }

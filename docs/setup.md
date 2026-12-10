@@ -95,6 +95,17 @@ LLM_REASONING_EFFORT=low
 
 The agent uses only the API you choose and never switches on failure.
 
+The optional Lab 3 judge (`research evaluate --judge llm`) always uses Chat
+Completions. If your model is a reasoning model that rejects `max_tokens`, also
+set:
+
+```dotenv
+LLM_REASONING_MODEL=true
+```
+
+When `LLM_REASONING_EFFORT` is set, the judge already treats the model as a
+reasoning model; set `LLM_REASONING_MODEL=false` to override that.
+
 ```powershell
 python -m workshop_lab research preflight
 ```
