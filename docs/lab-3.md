@@ -75,7 +75,10 @@ replaced with the deterministic score.
 
 **Troubleshooting:** if the command reports that `--judge llm` needs
 `azure-ai-evaluation`, run the install command above. Install it without
-`-c requirements.lock`: the SDK needs pandas 2.
+`-c requirements.lock`: the SDK needs pandas 2. If the judge column reports
+`The judge model rejected max_tokens`, your model is a reasoning model: add
+`LLM_REASONING_MODEL=true` to `.env` and rerun. If it reports that the model
+rejected reasoning-model parameters, set `LLM_REASONING_MODEL=false`.
 
 ## 3. Find the weakest answers and form a hypothesis
 

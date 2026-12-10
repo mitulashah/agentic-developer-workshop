@@ -390,36 +390,10 @@ def test_sdk_judge_maps_evidence_and_uses_a_reference_only_for_synthetic_data(
     tmp_path, monkeypatch
 ):
     import math
-    import sys
-    import types
 
     from workshop_lab.research import scoring
 
-    calls, outputs = [], {}
-
-    def evaluator(metric):
-        class Evaluator:
-            def __init__(self, config, **options):
-                self.config = config
-
-            def __call__(self, **inputs):
-                calls.append((metric, self.config, inputs))
-                return outputs.get(metric, {metric: 4.0, f"{metric}_reason": "ok"})
-
-        return Evaluator
-
-    fake = types.ModuleType("azure.ai.evaluation")
-    fake.OpenAIModelConfiguration = dict
-    fake.GroundednessEvaluator = evaluator("groundedness")
-    fake.RelevanceEvaluator = evaluator("relevance")
-    fake.ResponseCompletenessEvaluator = evaluator("response_completeness")
-    monkeypatch.setitem(sys.modules, "azure.ai.evaluation", fake)
-    monkeypatch.chdir(tmp_path)
-    for name in ("LLM_AUTH", "LLM_API", "LLM_API_KEY_HEADER", "LLM_REASONING_EFFORT"):
-        monkeypatch.delenv(name, raising=False)
-    monkeypatch.setenv("LLM_ENDPOINT", "https://judge.example/openai/v1/")
-    monkeypatch.setenv("LLM_MODEL", "judge-model")
-    monkeypatch.setenv("LLM_API_KEY", "test-key")
+    calls, outputs, _ = _fake_evaluation_sdk(tmp_path, monkeypatch)
     answer = ResearchAnswer(
         summary=_GOOD, evidence_ids=["ra-1"], limitations=["Synthetic scenario data."]
     )
@@ -442,14 +416,128 @@ def test_sdk_judge_maps_evidence_and_uses_a_reference_only_for_synthetic_data(
     assert "response_completeness" not in {metric for metric, *_ in calls}
 
     outputs["relevance"] = {"relevance": math.nan, "relevance_status": "skipped"}
-    with pytest.raises(ValueError, match="no valid relevance score"):
+    with pytest.raises(scoring.JudgeError, match="no valid relevance score"):
         asyncio.run(scoring.judge_scores("gas", answer, evidence, _RUBRIC, "synthetic"))
 
     calls.clear()
     monkeypatch.setenv("LLM_API_KEY_HEADER", "Ocp-Apim-Subscription-Key")
-    with pytest.raises(ValueError, match="LLM_API_KEY_HEADER"):
+    with pytest.raises(scoring.JudgeError, match="LLM_API_KEY_HEADER"):
         asyncio.run(scoring.judge_scores("gas", answer, evidence, _RUBRIC, "synthetic"))
     assert not calls
+
+
+def _fake_evaluation_sdk(tmp_path, monkeypatch):
+    """Stand-in azure.ai.evaluation recording each evaluator's options and inputs."""
+    import sys
+    import types
+
+    calls, outputs, options = [], {}, {}
+
+    def evaluator(metric):
+        class Evaluator:
+            def __init__(self, config, **kwargs):
+                self.config = config
+                options[metric] = kwargs
+
+            def __call__(self, **inputs):
+                calls.append((metric, self.config, inputs))
+                result = outputs.get(metric, {metric: 4.0, f"{metric}_reason": "ok"})
+                if isinstance(result, BaseException):
+                    raise result
+                return result
+
+        return Evaluator
+
+    fake = types.ModuleType("azure.ai.evaluation")
+    fake.OpenAIModelConfiguration = dict
+    fake.GroundednessEvaluator = evaluator("groundedness")
+    fake.RelevanceEvaluator = evaluator("relevance")
+    fake.ResponseCompletenessEvaluator = evaluator("response_completeness")
+    monkeypatch.setitem(sys.modules, "azure.ai.evaluation", fake)
+    monkeypatch.chdir(tmp_path)
+    for name in (
+        "LLM_AUTH",
+        "LLM_API",
+        "LLM_API_KEY_HEADER",
+        "LLM_REASONING_EFFORT",
+        "LLM_REASONING_MODEL",
+        "PF_LOGGING_LEVEL",
+    ):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("LLM_ENDPOINT", "https://judge.example/openai/v1/")
+    monkeypatch.setenv("LLM_MODEL", "judge-model")
+    monkeypatch.setenv("LLM_API_KEY", "test-key")
+    return calls, outputs, options
+
+
+def test_judge_reasoning_model_setting_reaches_every_evaluator(tmp_path, monkeypatch):
+    import httpx
+    import openai
+
+    from workshop_lab.research import scoring
+
+    _, outputs, options = _fake_evaluation_sdk(tmp_path, monkeypatch)
+    answer = ResearchAnswer(summary=_GOOD, evidence_ids=["ra-1"], limitations=[])
+    args = ("gas", answer, _gas_evidence(), _RUBRIC, "synthetic")
+    metrics = {"groundedness", "relevance", "response_completeness"}
+
+    asyncio.run(scoring.judge_scores(*args))
+    assert set(options) == metrics and not any(options.values())
+
+    monkeypatch.setenv("LLM_REASONING_MODEL", "true")
+    asyncio.run(scoring.judge_scores(*args))
+    assert options == {metric: {"is_reasoning_model": True} for metric in metrics}
+
+    # An explicit false overrides the reasoning effort that otherwise implies one.
+    options.clear()
+    monkeypatch.setenv("LLM_REASONING_EFFORT", "low")
+    monkeypatch.setenv("LLM_REASONING_MODEL", "false")
+    asyncio.run(scoring.judge_scores(*args))
+    assert set(options) == metrics and not any(options.values())
+    monkeypatch.delenv("LLM_REASONING_MODEL")
+    asyncio.run(scoring.judge_scores(*args))
+    assert all(value == {"is_reasoning_model": True} for value in options.values())
+
+    monkeypatch.setenv("LLM_REASONING_MODEL", "maybe")
+    with pytest.raises(scoring.JudgeError, match="true or false"):
+        asyncio.run(scoring.judge_scores(*args))
+
+    # The SDK wraps the model's 400; the judge names the setting to change instead.
+    monkeypatch.delenv("LLM_REASONING_EFFORT")
+    monkeypatch.delenv("LLM_REASONING_MODEL")
+    request = httpx.Request("POST", "https://judge.example/openai/v1/chat/completions")
+    rejected = openai.BadRequestError(
+        "Unsupported parameter: 'max_tokens' is not supported with this model. "
+        "Use 'max_completion_tokens' instead.",
+        response=httpx.Response(400, request=request),
+        body=None,
+    )
+    try:
+        raise RuntimeError("wrapped by the SDK") from rejected
+    except RuntimeError as error:
+        outputs["groundedness"] = error
+    with pytest.raises(scoring.JudgeError, match="LLM_REASONING_MODEL=true") as caught:
+        asyncio.run(scoring.judge_scores(*args))
+    assert "test-key" not in str(caught.value)
+    assert os.environ["PF_LOGGING_LEVEL"] == "CRITICAL"
+
+
+def test_judge_error_message_is_reported(state, monkeypatch):
+    from workshop_lab.research import scoring
+
+    async def judge_scores(*args):
+        raise scoring.JudgeError(
+            "The judge model rejected max_tokens; set LLM_REASONING_MODEL=true"
+        )
+
+    monkeypatch.setattr(scoring, "judge_scores", judge_scores)
+    _patch_live(monkeypatch, [_GOOD])
+    definition = {"live_cases": [{**_RUBRIC, "id": "gas", "question": "gas"}]}
+    (case,) = asyncio.run(evaluation._live(state, definition, judge=True))
+    assert "LLM_REASONING_MODEL=true" in case["runs"][0]["judge_error"]
+    assert not case["scores"]["judge"] and not case["passed"]
+    report = {"controls": [], "live_cases": [case], "scoring": "deterministic rubric and judge"}
+    assert "LLM_REASONING_MODEL=true" in evaluation.format_report(report)
 
 
 def test_judge_scores_are_compared_only_with_the_same_judge(state, monkeypatch):
