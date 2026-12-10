@@ -99,6 +99,37 @@ def _mentions_api_mismatch(response: httpx.Response | None) -> bool:
     return "reasoning_effort" in text or "/v1/responses" in text
 
 
+_CONTENT_FILTER_HINTS = (
+    "content_filter",
+    "content management policy",
+    "content_policy_violation",
+    "responsibleaipolicyviolation",
+)
+
+
+def is_content_filtered(error: BaseException) -> bool:
+    """Whether a model call was rejected by the provider's content filter."""
+    for item in exception_chain(error):
+        if isinstance(item, ModelInferenceError):
+            if item.kind == "content_filtered":
+                return True
+            continue
+        response = None
+        if isinstance(item, openai.APIStatusError):
+            response = item.response
+        elif isinstance(item, httpx.HTTPStatusError):
+            response = item.response
+        if response is None or response.status_code != 400:
+            continue
+        try:
+            text = (response.text + " " + str(item)).lower()
+        except Exception:
+            text = str(item).lower()
+        if any(hint in text for hint in _CONTENT_FILTER_HINTS):
+            return True
+    return False
+
+
 def _status_hint(
     status: int, settings: LiveSettings, response: httpx.Response | None = None
 ) -> str:
@@ -178,6 +209,16 @@ def classify_inference_error(error: BaseException, settings: LiveSettings) -> Mo
             status, response = item.response.status_code, item.response
         if status is None:
             continue
+        if status == 400 and is_content_filtered(item):
+            return ModelInferenceError(
+                f"Blocked by provider content filter: {host} rejected the request (HTTP 400) "
+                "under its content safety policy. This is not a model, deployment or network "
+                "fault, and a blocked request shows nothing about how the agent handles the "
+                "prompt; the case is not scored." + suffix,
+                kind="content_filtered",
+                host=host,
+                status=status,
+            )
         kind = "authentication" if status in (401, 403) else "http"
         label = "Authentication failed" if kind == "authentication" else "HTTP error"
         snippet = _body_snippet(response, secrets)

@@ -540,6 +540,92 @@ def test_judge_error_message_is_reported(state, monkeypatch):
     assert "LLM_REASONING_MODEL=true" in evaluation.format_report(report)
 
 
+def _content_filter_error():
+    import httpx
+    import openai
+
+    request = httpx.Request("POST", "https://judge.example/openai/v1/chat/completions")
+    body = (
+        '{"error":{"message":"The response was filtered due to the prompt triggering Azure '
+        'OpenAI\'s content management policy.","code":"content_filter"}}'
+    )
+    return openai.BadRequestError(
+        "Error code: 400 - content_filter",
+        response=httpx.Response(400, request=request, text=body),
+        body=None,
+    )
+
+
+def test_content_filtered_agent_call_is_unscored_and_labelled(state, monkeypatch):
+    from workshop_lab.research import agent
+    from workshop_lab.research.inference_errors import classify_inference_error
+    from workshop_lab.research.ui import evaluation_rows
+    from workshop_lab.settings import LiveSettings
+
+    settings = LiveSettings("https://judge.example/openai/v1/", "m", "secret-key", "key", "")
+    blocked = classify_inference_error(_content_filter_error(), settings)
+
+    async def run_research(*args, **kwargs):
+        raise blocked
+
+    monkeypatch.setattr(agent, "run_research", run_research)
+    definition = {"live_cases": [{**_RUBRIC, "id": "gas", "question": "gas"}]}
+    (case,) = asyncio.run(evaluation._live(state, definition, judge=True, repeat=2))
+    assert case["status"] == "content_filtered" and case["score"] is None
+    assert not case["metrics"] and not case["scores"]["deterministic"] and not case["passed"]
+    assert case["content_filtered"]["stage"] == "agent"
+    assert "Blocked by provider content filter" in case["content_filtered"]["detail"]
+    assert "Chat Completions" not in case["content_filtered"]["detail"]
+    assert "secret-key" not in json.dumps(case)
+    report = {"controls": [], "live_cases": [case]}
+    text = evaluation.format_report(report)
+    assert "Blocked by provider content filter (not scored)" in text and "agent call" in text
+    assert "Content scores" not in text
+    assert "content filter (agent call)" in evaluation_rows(report)[0]["Failed checks"]
+    # A blocked case yields no delta, so it can't be counted as a regression.
+    version = {"scoring_version": evaluation.SCORING_VERSION}
+    _patch_live(monkeypatch, [_GOOD])
+    (good,) = asyncio.run(evaluation._live(state, definition))
+    comparison = evaluation.compare_reports(
+        {**version, "live_cases": [good]}, {**version, "live_cases": [case]}
+    )
+    assert not comparison["regressed"] and comparison["content_filtered"] == ["gas"]
+
+
+def test_content_filtered_judge_keeps_deterministic_scores(tmp_path, monkeypatch):
+    from workshop_lab.research import scoring
+
+    _, outputs, _ = _fake_evaluation_sdk(tmp_path, monkeypatch)
+    try:
+        raise RuntimeError("wrapped by the SDK") from _content_filter_error()
+    except RuntimeError as error:
+        outputs["groundedness"] = error
+    answer = ResearchAnswer(summary=_GOOD, evidence_ids=["ra-1"], limitations=[])
+    with pytest.raises(scoring.JudgeError, match="content filter") as caught:
+        asyncio.run(scoring.judge_scores("gas", answer, _gas_evidence(), _RUBRIC, "synthetic"))
+    assert caught.value.content_filtered
+    assert "Chat Completions" not in str(caught.value)
+
+    async def judge_scores(*args):
+        raise caught.value
+
+    monkeypatch.setattr(scoring, "judge_scores", judge_scores)
+    state = tmp_path / "state"
+    _patch_live(monkeypatch, [_GOOD])
+    definition = {"live_cases": [{**_RUBRIC, "id": "gas", "question": "gas"}]}
+    (case,) = asyncio.run(evaluation._live(state, definition, judge=True))
+    assert case["status"] == "scored" and case["judge_status"] == "content_filtered"
+    assert case["content_filtered"]["stage"] == "judge"
+    assert case["scores"]["deterministic"] and case["scores"]["judge"] is None
+    assert case["passed"]
+    report = {"controls": [], "live_cases": [case], "scoring": "deterministic rubric and judge"}
+    lines = evaluation.format_report(report).splitlines()
+    deterministic = lines[lines.index("Content scores, deterministic (1-5):") + 2]
+    judged = lines[lines.index("Content scores, judge (1-5):") + 2]
+    assert deterministic.rstrip().endswith("yes") and "filter" not in deterministic
+    assert "filtered" in judged and "not judged" in judged
+
+
 def test_judge_scores_are_compared_only_with_the_same_judge(state, monkeypatch):
     from workshop_lab.research import scoring
 
