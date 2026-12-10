@@ -347,6 +347,16 @@ async def _judge_model_config(settings) -> dict:
 
 
 def _judge_result(output: dict, metric: str) -> dict:
+    properties = output.get(f"{metric}_properties") or {}
+    if isinstance(properties, dict) and properties.get("finish_reason") == "content_filter":
+        # The SDK may still pull a digit out of withheld or truncated text; a filtered
+        # completion is never a verdict.
+        raise JudgeError(
+            "Judge blocked by provider content filter: the judge response was withheld "
+            "(finish_reason content_filter) under the provider's content safety policy. "
+            "The answer was not judged; its deterministic scores stand.",
+            content_filtered=True,
+        )
     score = output.get(metric)
     if (
         isinstance(score, bool)

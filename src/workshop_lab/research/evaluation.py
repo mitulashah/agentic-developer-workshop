@@ -18,7 +18,7 @@ from .models import ResearchAnswer, ResearchError, ToolActivity
 from .sources import SOURCES, SourceRegistry
 
 SCHEMA_VERSION = "1.1"
-SCORING_VERSION = "2.0"
+SCORING_VERSION = "2.1"
 # Score changes smaller than this are within run-to-run model variation.
 NOTABLE_DELTA = 0.5
 # Synthetic scenarios ignore the environment and .env: every source is simulated.

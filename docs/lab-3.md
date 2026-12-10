@@ -79,7 +79,8 @@ replaced with the deterministic score.
 `LLM_REASONING_MODEL=true` to `.env` and rerun. If it reports that the model
 rejected reasoning-model parameters, set `LLM_REASONING_MODEL=false`. If the
 judge column shows `filtered` and `judge blocked by provider content filter`, your
-provider's safety filter refused the judge request, which includes the question.
+provider's safety filter refused the judge request, which includes the question,
+or withheld its response.
 The answer keeps its deterministic scores and has no judge scores; don't change
 the question or the filter to get past it.
 
@@ -129,7 +130,10 @@ baseline. When you
 keep a change, make the candidate report your new baseline and repeat steps 3
 and 4.
 **Troubleshooting:** live answers vary between runs. If a score moves without a
-code change, rerun with `--repeat 3` before drawing a conclusion.
+code change, rerun with `--repeat 3` before drawing a conclusion. If the command
+reports that the baseline uses a different scoring version, the evaluation cases
+changed after you saved it: save the Lab 1 baseline again with the same options,
+then rerun the comparison.
 
 In the UI, open **Workshop tools** and press **Run evaluation**; tick **Include
 live-model cases** first to call the model.

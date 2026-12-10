@@ -552,6 +552,28 @@ def _raise(error):
     return respond
 
 
+def _filtered_completion(request):
+    # A valid-looking answer the provider marked as withheld by its content filter.
+    answer = {"summary": "Mild weather [x].", "evidence_ids": ["x"], "limitations": []}
+    return httpx.Response(
+        200,
+        json={
+            "id": "c",
+            "object": "chat.completion",
+            "created": 0,
+            "model": "test-model",
+            "choices": [
+                {
+                    "index": 0,
+                    "finish_reason": "content_filter",
+                    "message": {"role": "assistant", "content": json.dumps(answer)},
+                }
+            ],
+            "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2},
+        },
+    )
+
+
 def _wrapped(error):
     try:
         raise error
@@ -607,6 +629,11 @@ def _wrapped(error):
             ["TLS failure"],
         ),
         (_raise(RuntimeError("something odd")), "unknown", ["Unknown model inference failure"]),
+        (
+            _filtered_completion,
+            "content_filtered",
+            ["Blocked by provider content filter", "finish_reason content_filter"],
+        ),
     ],
     ids=[
         "http-500",
@@ -619,6 +646,7 @@ def _wrapped(error):
         "dns",
         "tls",
         "unknown",
+        "output-content-filter",
     ],
 )
 def test_model_failures_are_classified_without_secrets_or_fallback(
