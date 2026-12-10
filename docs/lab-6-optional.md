@@ -55,31 +55,90 @@ paths are relative to the current directory.
 project and use it to review and summarize the sample pair.
 **Prerequisites:** step 1 and the Foundry project described above.
 
-Add the settings to `.env`, or set them in the current shell:
+Add the settings to `.env`, or set them in the current shell. Use the same
+project and model deployment for either creation option:
 
 ```powershell
 $env:FOUNDRY_PROJECT_ENDPOINT = 'https://your-resource.services.ai.azure.com/api/projects/your-project'
 $env:CONTRACTS_AGENT_MODEL = 'your-model-deployment'
+```
+
+The default agent name is `contract-comparison`. To use another name, set
+`CONTRACTS_AGENT_NAME` to that exact name in `.env` or the current shell.
+
+### Option A: create with the CLI
+
+```powershell
 python -m workshop_lab contracts agent-create
-python -m workshop_lab contracts compare fixtures\contracts\gas-supply-seller.md fixtures\contracts\gas-supply-buyer.md --reviewer foundry --out artifacts\contracts\seller-vs-buyer-agent.json
 ```
 
 **Expected:** `agent-create` prints `{"name": "contract-comparison", "version": "1"}`;
 running it again creates the next version. Inspect the agent in the Foundry
-portal. `CONTRACTS_AGENT_NAME` changes the agent name.
+portal.
 
-The comparison report has `reviewer: "foundry-agent"`, the agent name and a
-`summary` of how Document B differs from Document A. The agent decides the
+### Option B: create manually in the new Foundry portal
+
+1. Open [Microsoft Foundry](https://ai.azure.com/nextgen) with **New Foundry**
+   enabled, and select the project matching `FOUNDRY_PROJECT_ENDPOINT`.
+   Follow the new portal's [agent creation navigation](https://learn.microsoft.com/en-us/training/support/mcp-get-started-foundry#create-an-agent):
+   **Build** > **Agents** > **Create agent**.
+2. Enter `contract-comparison` as the **Agent name**, or the exact value of
+   `CONTRACTS_AGENT_NAME`, and select **Create**. Use a text prompt agent,
+   without extra tools or an optional harness.
+3. In **Model**, select the deployed model whose deployment name equals
+   `CONTRACTS_AGENT_MODEL`. It must support structured outputs. In
+   **Instructions**, paste the entire contents of
+   [`src\workshop_lab\prompts\contracts\instructions.md`](../src/workshop_lab/prompts/contracts/instructions.md),
+   without Markdown code fences, then save the agent.
+4. Configure the strict JSON response format, not just instructions asking for
+   JSON. The exact definition is `text.format` in
+   [`deploy\agents\contracts.json`](../deploy/agents/contracts.json).
+   Print the complete object to copy:
+
+   ```powershell
+   (Get-Content -Raw deploy\agents\contracts.json | ConvertFrom-Json).text.format | ConvertTo-Json -Depth 100
+   ```
+
+   It specifies `type: "json_schema"`, name `contract_review`, `strict: true`,
+   and the nested `schema`. If your portal exposes response-format settings,
+   use these exact values and the complete nested schema, then save.
+   The documented portal creation flow does not describe a schema editor.
+   If you cannot set all these values there, finish configuration with:
+
+   ```powershell
+   python -m workshop_lab contracts agent-create
+   ```
+
+   This creates a new version under the same name with the repository's exact
+   instructions, model deployment and strict schema. A portal-only agent
+   without that schema is not the equivalent configuration.
+5. Continue with the verification below. The CLI and the app in step 3 use the
+   same project endpoint and agent name; no app changes or separate publishing
+   step are needed.
+
+### Verify either option
+
+```powershell
+python -m workshop_lab contracts compare fixtures\contracts\gas-supply-seller.md fixtures\contracts\gas-supply-buyer.md --reviewer foundry --out artifacts\contracts\seller-vs-buyer-agent.json
+```
+
+**Expected:** the comparison report has `reviewer: "foundry-agent"`, the agent
+name and a `summary` of how Document B differs from Document A. The agent decides the
 status of confidentiality and assignment, the two terms the rules could not
 settle, and cites both documents for each. The other statuses match step 1.
 
 **Troubleshooting:** `Set CONTRACTS_AGENT_MODEL` means the deployment name is
-missing. A 403 means your identity lacks the project role. A model deployment
-that doesn't support structured outputs fails at creation or first call.
-`Agent response failed validation` names the check that failed, such as a
-missing citation or a number in the summary that isn't in either document;
-rerun to see whether it is consistent. `Agent call failed` usually means the
-agent name doesn't exist in the project.
+missing. A 403 means your identity lacks the project role.
+`Agent call failed` can mean the agent name does not exist in the configured
+project: check the project endpoint and exact name, including
+`CONTRACTS_AGENT_NAME`. A deployment without structured-output support fails
+at creation or first call; choose a supported deployment and create a new
+version. For a manually created agent returning prose or malformed JSON,
+check that the saved version includes the complete strict `contract_review`
+response format, not only the instructions; use `agent-create` to restore it.
+`Agent response failed validation` also names content checks such as a missing
+citation or a number in the summary that is not in either document; confirm
+the exact instructions and schema before retrying.
 
 ## 3. Use the app
 
