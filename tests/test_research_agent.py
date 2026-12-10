@@ -678,6 +678,39 @@ def test_classifier_walks_context_chain_and_redacts_tokens():
     assert "abc.def.ghi" not in str(failure) and "[redacted]" in str(failure)
 
 
+@pytest.mark.parametrize(
+    ("cause", "kind"),
+    [
+        (RuntimeError("something odd"), "unknown"),
+        (httpx.ConnectError("refused"), "network"),
+        (None, "network"),
+    ],
+    ids=["wrapped-non-network", "wrapped-transport", "bare"],
+)
+def test_connection_error_wrapper_is_network_only_with_a_transport_cause(cause, kind):
+    # openai 2.x wraps any exception raised while sending as APIConnectionError; 3.x
+    # re-raises non-transport errors, so build the 2.x chain directly.
+    from openai import APIConnectionError
+
+    from workshop_lab.research.inference_errors import classify_inference_error
+    from workshop_lab.settings import LiveSettings
+
+    request = httpx.Request("POST", "https://apim.example/v1/chat/completions")
+    try:
+        try:
+            if cause is not None:
+                raise cause
+            raise APIConnectionError(request=request)
+        except APIConnectionError:
+            raise
+        except Exception as error:
+            raise APIConnectionError(request=request) from error
+    except APIConnectionError as error:
+        wrapped = error
+    settings = LiveSettings("https://apim.example/v1/", "m", "key-value", "key", "")
+    assert classify_inference_error(wrapped, settings).kind == kind
+
+
 def test_missing_model_configuration_does_not_fake_an_answer(monkeypatch, tmp_path):
     from workshop_lab.research.agent import run_research
 
