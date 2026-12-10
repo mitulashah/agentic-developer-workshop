@@ -18,7 +18,7 @@ from pydantic import ValidationError
 from workshop_lab.settings import ConfigurationError, LiveSettings, entra_token_provider
 
 from ..prompts import load_prompt
-from .inference_errors import classify_inference_error, redact
+from .inference_errors import classify_inference_error, filtered_completion_error, redact
 from .models import (
     CitationError,
     Evidence,
@@ -405,6 +405,9 @@ async def run_research(
                         agent.run(message, options=model_options(settings)),
                         timeout=120,
                     )
+                    if str(getattr(response, "finish_reason", "") or "") == "content_filter":
+                        # Provider-withheld output is never parsed or scored as an answer.
+                        raise filtered_completion_error(settings, "agent")
                     if not isinstance(response.value, ResearchAnswer):
                         raise ResearchError("The model did not return a typed ResearchAnswer.")
                     return response.value

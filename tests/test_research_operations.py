@@ -626,6 +626,22 @@ def test_content_filtered_judge_keeps_deterministic_scores(tmp_path, monkeypatch
     assert "filtered" in judged and "not judged" in judged
 
 
+def test_judge_output_withheld_by_content_filter_is_not_a_verdict(tmp_path, monkeypatch):
+    from workshop_lab.research import scoring
+
+    _, outputs, _ = _fake_evaluation_sdk(tmp_path, monkeypatch)
+    # The SDK parsed a plausible score from text the provider then cut off.
+    outputs["relevance"] = {
+        "relevance": 4.0,
+        "relevance_reason": "partial",
+        "relevance_properties": {"finish_reason": "content_filter"},
+    }
+    answer = ResearchAnswer(summary=_GOOD, evidence_ids=["ra-1"], limitations=[])
+    with pytest.raises(scoring.JudgeError, match="withheld") as caught:
+        asyncio.run(scoring.judge_scores("gas", answer, _gas_evidence(), _RUBRIC, "synthetic"))
+    assert caught.value.content_filtered
+
+
 def test_judge_scores_are_compared_only_with_the_same_judge(state, monkeypatch):
     from workshop_lab.research import scoring
 

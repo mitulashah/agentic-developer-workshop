@@ -139,7 +139,7 @@ answer is produced or saved.
 | --- | --- | --- |
 | `Authentication failed: ... HTTP 401/403` | The endpoint or gateway rejected the key or token. | Check `LLM_API_KEY`, or set `LLM_API_KEY_HEADER` if the gateway expects another header. With Entra, assign **Azure AI User** on the model resource. |
 | `Authentication failed: Entra ID sign-in` | `DefaultAzureCredential` could not get a token. | Run `az login` (add `--tenant` if needed) or check the managed identity. |
-| `Blocked by provider content filter` | The provider's content safety policy refused the request (HTTP 400, `content_filter`). | Nothing to fix in your settings; rephrase your own question if it was unintended. Evaluations report such cases as not scored. |
+| `Blocked by provider content filter` | The provider's content safety policy refused the request (HTTP 400, `content_filter`) or withheld the response (`finish_reason content_filter`). | Nothing to fix in your settings; rephrase your own question if it was unintended. Evaluations report such cases as not scored. |
 | `HTTP error: ... HTTP 400` mentioning `reasoning_effort` or `/v1/responses` | The model doesn't support tools with reasoning on Chat Completions. | Set `LLM_API=responses`, or `LLM_REASONING_EFFORT=none` if the model supports it. |
 | `HTTP error: ... HTTP <code>` | The endpoint returned an error; a short response excerpt is shown. | 404: check the `/v1/` URL and `LLM_MODEL`. 429: wait or raise quota. 5xx: retry later or check the gateway. Redirects are not followed. |
 | `Network error: DNS lookup failure` | The host name could not be resolved. | Check the `LLM_ENDPOINT` host and your DNS, VPN or private endpoint. |

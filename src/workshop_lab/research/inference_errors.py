@@ -107,6 +107,23 @@ _CONTENT_FILTER_HINTS = (
 )
 
 
+def filtered_completion_error(settings: LiveSettings, stage: str = "model") -> ModelInferenceError:
+    """A completion the provider ended with finish_reason content_filter.
+
+    The output was withheld or cut short by the provider's safety policy, so it is not a
+    valid answer and shows nothing about how the agent handles the prompt.
+    """
+    host = urlsplit(settings.endpoint).hostname or "the model endpoint"
+    return ModelInferenceError(
+        f"Blocked by provider content filter: {host} withheld the {stage} response "
+        "(finish_reason content_filter) under its content safety policy. This is not a "
+        "model, deployment or network fault, and filtered output is not a valid answer; "
+        "the case is not scored. No offline fallback was used.",
+        kind="content_filtered",
+        host=host,
+    )
+
+
 def is_content_filtered(error: BaseException) -> bool:
     """Whether a model call was rejected by the provider's content filter."""
     for item in exception_chain(error):
