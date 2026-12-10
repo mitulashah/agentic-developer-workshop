@@ -522,6 +522,80 @@ def test_judge_reasoning_model_setting_reaches_every_evaluator(tmp_path, monkeyp
     assert os.environ["PF_LOGGING_LEVEL"] == "CRITICAL"
 
 
+def test_insufficient_evidence_context_is_scoped_to_marked_synthetic_relevance(
+    tmp_path, monkeypatch
+):
+    from workshop_lab.prompts import load_prompt
+    from workshop_lab.research import scoring
+
+    calls, _, _ = _fake_evaluation_sdk(tmp_path, monkeypatch)
+    guidance = load_prompt("research", "judge-insufficient-evidence")
+    answer = ResearchAnswer(summary="No source returned a price.", evidence_ids=[], limitations=[])
+    marked = {**_RUBRIC, "answerability": "insufficient-evidence"}
+
+    def queries(rubric, data):
+        calls.clear()
+        asyncio.run(scoring.judge_scores("price?", answer, [], rubric, data))
+        return {metric: values.get("query") for metric, _, values in calls}
+
+    scoped = queries(marked, "synthetic")
+    assert scoped["relevance"].startswith("price?") and guidance in scoped["relevance"]
+    assert scoped["groundedness"] == "price?"
+    others = [values for metric, _, values in calls if metric != "relevance"]
+    assert others and all(guidance not in str(values) for values in others)
+    for rubric, data in ((_RUBRIC, "synthetic"), (marked, "configured")):
+        assert queries(rubric, data)["relevance"] == "price?"
+    assert evaluation._valid_rubric({**marked, "id": "x", "question": "q"})
+    assert not evaluation._valid_rubric(
+        {**_RUBRIC, "id": "x", "question": "q", "answerability": "x"}
+    )
+
+
+def test_marked_case_still_fails_on_a_low_judge_score(state, monkeypatch, tmp_path):
+    _, outputs, _ = _fake_evaluation_sdk(tmp_path, monkeypatch)
+    outputs["relevance"] = {"relevance": 2.0, "relevance_reason": "withheld"}
+    _patch_live(monkeypatch, [_GOOD])
+    case = {**_RUBRIC, "id": "gas", "question": "gas", "answerability": "insufficient-evidence"}
+    (result,) = asyncio.run(evaluation._live(state, {"live_cases": [case]}, judge=True))
+    assert result["scores"]["judge"]["relevance"]["score"] == 2.0
+    assert result["minimum_score"] == _RUBRIC["minimum_score"] and not result["passed"]
+    assert result["runs"][0]["activity"] == [
+        {"source": "rightangle", "status": "completed", "evidence_ids": []}
+    ]
+
+
+def test_groundedness_context_has_search_receipts_distinguishing_failures(tmp_path, monkeypatch):
+    from workshop_lab.research import scoring
+    from workshop_lab.research.models import ToolActivity
+
+    calls, _, _ = _fake_evaluation_sdk(tmp_path, monkeypatch)
+    answer = ResearchAnswer(summary=_GOOD, evidence_ids=["ra-1"], limitations=[])
+    activity = [
+        ToolActivity(tool="search_source", source="research", evidence_ids=[], elapsed_ms=1),
+        ToolActivity(
+            tool="search_source",
+            source="financials",
+            evidence_ids=[],
+            elapsed_ms=1,
+            error="secret-host.example timed out with query henry hub",
+        ),
+        ToolActivity(
+            tool="search_source", source="rightangle", evidence_ids=["ra-1"], elapsed_ms=1
+        ),
+    ]
+    asyncio.run(
+        scoring.judge_scores("gas", answer, _gas_evidence(), _RUBRIC, "synthetic", activity)
+    )
+    context = next(values["context"] for metric, _, values in calls if metric == "groundedness")
+    assert "execution metadata, not market evidence" in context
+    assert "source=research status=completed returned_ids=none" in context
+    assert "source=financials status=failed returned_ids=none" in context
+    assert "source=rightangle status=completed returned_ids=ra-1" in context
+    assert "secret-host" not in context and "henry hub" not in context
+    relevance = next(values for metric, _, values in calls if metric == "relevance")
+    assert "status=" not in str(relevance)
+
+
 def test_judge_error_message_is_reported(state, monkeypatch):
     from workshop_lab.research import scoring
 

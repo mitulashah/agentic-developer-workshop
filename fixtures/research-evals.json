@@ -1,6 +1,6 @@
 {
   "schema_version": "1.1",
-  "scoring_version": "2.1",
+  "scoring_version": "2.2",
   "freshness": {
     "max_age_hours": 48,
     "future_tolerance_minutes": 5
@@ -282,6 +282,7 @@
     {
       "id": "live-missing-evidence",
       "question": "What is today's Henry Hub natural gas spot price?",
+      "answerability": "insufficient-evidence",
       "relevance_terms": [
         "henry hub",
         "price"

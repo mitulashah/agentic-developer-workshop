@@ -18,7 +18,7 @@ from .models import ResearchAnswer, ResearchError, ToolActivity
 from .sources import SOURCES, SourceRegistry
 
 SCHEMA_VERSION = "1.1"
-SCORING_VERSION = "2.1"
+SCORING_VERSION = "2.2"
 # Score changes smaller than this are within run-to-run model variation.
 NOTABLE_DELTA = 0.5
 # Synthetic scenarios ignore the environment and .env: every source is simulated.
@@ -62,6 +62,7 @@ def _valid_rubric(case) -> bool:
         )
         and isinstance(case["minimum_score"], (int, float))
         and 1 <= case["minimum_score"] <= 5
+        and case.get("answerability", "answerable") in {"answerable", "insufficient-evidence"}
     )
 
 
@@ -408,7 +409,13 @@ async def _live_run(
 ) -> dict:
     from . import agent
     from .inference_errors import is_content_filtered
-    from .scoring import JudgeError, deterministic_scores, forbidden_terms, judge_scores
+    from .scoring import (
+        JudgeError,
+        deterministic_scores,
+        forbidden_terms,
+        judge_scores,
+        search_receipts,
+    )
 
     requires = _requirements(case, data)
     registry = _registry(state, data, scenarios)
@@ -457,6 +464,7 @@ async def _live_run(
         "configured_source_modes": configured,
         "source_modes": _source_modes(result.sources),
         "evidence": [item.model_dump(mode="json") for item in result.evidence],
+        "activity": search_receipts(result.activity),
     }
     problems = _incompatibilities(requires, result.sources, result.evidence, data)
     if problems:
@@ -476,7 +484,7 @@ async def _live_run(
     if judge:
         try:
             run["scores"]["judge"] = await judge_scores(
-                case["question"], result.answer, result.evidence, case, data
+                case["question"], result.answer, result.evidence, case, data, result.activity
             )
         except Exception as exc:
             # A failed judge is reported; deterministic scores are never relabeled as judge scores.
