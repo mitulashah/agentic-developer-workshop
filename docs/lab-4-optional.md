@@ -8,8 +8,9 @@ hosting is needed.
 **Prerequisites:** Labs 1 to 3 complete and model settings in `.env`, with an
 API key or `LLM_AUTH=entra` after `az login` (see [setup](setup.md#2-configure-the-model)).
 Step 4 needs an Azure subscription and the **Foundry Project Manager** role on
-the project, which lets you deploy hosted agents and grant their identity
-roles. Calling the deployed agent needs **Foundry User** (formerly **Azure AI
+the project, which lets you deploy hosted agents. Granting the agent model
+access also needs role-assignment permission on the Foundry account, not just
+the project. Calling the deployed agent needs **Foundry User** (formerly **Azure AI
 User**) on the Foundry project.
 
 ## 1. Serve the agent locally
@@ -72,9 +73,17 @@ question scored 1 to 5 for `groundedness`, `relevance`,
 ## 4. Deploy to Azure
 
 **Objective:** deploy only the research agent to Foundry.
-**Prerequisites:** the [Azure deployment preparation](setup.md#optional-azure-deployment)
-for agent-only provisioning. Unless you explicitly configure key authentication,
-the agent uses its Foundry agent identity for model access.
+**Prerequisites:** the [Azure deployment preparation](setup.md#optional-azure-deployment).
+Unless you explicitly configure key authentication, the agent uses its Foundry
+agent identity for model access.
+
+**Use an existing Foundry project:** follow the
+[existing-project alternative](setup.md#use-an-existing-foundry-project) instead
+of provisioning. It selects your existing project, model deployment and connected
+registry through azd environment settings. Skip both `foundry` and `apps` layers;
+run only the targeted deployment below. Without an existing configured registry,
+this route stops rather than creating one. Confirm that `research-agent` is a
+new workshop agent or one you intend to update.
 
 ```powershell
 azd deploy research-agent
@@ -86,12 +95,20 @@ az role assignment create --assignee-object-id $agent.instance_identity.principa
 azd ai agent invoke research-agent "How exposed is the Gulf gas book if Houston weather stays mild?"
 ```
 
-**Expected:** `show` reports the agent version as active, and `invoke` returns a
-research answer with citations. Application Insights in `rg-lab-foundry`
-receives the agent's telemetry. No Container App is created.
+**Expected:** the image is built in the selected registry, `show` reports the
+agent version as active, and `invoke` returns a research answer with citations.
+For a workshop-provisioned project, Application Insights is in `rg-lab-foundry`;
+an existing project keeps its configured monitoring. No Container App is created.
+The existing-project route creates only the image and hosted agent/version with
+its identity, plus required role assignments; it creates no project, model
+deployment, registry, extraction service, UI or monitoring resources.
+
 The role command grants the agent identity **Foundry User** for model access;
-allow it to propagate before invoking. Skip that command when using a
-server-side model key.
+run it as an account administrator with **Owner** or **Role Based Access Control
+Administrator** on the Foundry account, or have that administrator run it for you.
+Project-scoped **Foundry Project Manager** alone cannot grant this account-level
+role. Allow the assignment to propagate before invoking. Skip that command when
+using a server-side model key.
 
 ## 5. Connect your local CLI and UI
 
@@ -178,6 +195,21 @@ The UI uses its managed identity to call the same hosted agent. Its local
 source state is separate from the agent's state.
 
 ## 7. Clean up
+
+**Existing Foundry project:** delete only the workshop agent you created:
+
+```powershell
+azd ai agent delete research-agent
+```
+
+This deletes the agent and its versions, not the existing project, model
+deployments or registry. If you updated an existing workshop agent, use
+`azd ai agent delete research-agent --version '<lab-version>'` instead. Do not
+delete another team's agent or run `azd down` on the existing-project route.
+Registry images and manually granted roles remain; coordinate their removal
+with the resource administrator.
+
+**Workshop-provisioned project only:**
 
 ```powershell
 azd down --purge

@@ -5,7 +5,7 @@ metadata:
   template: trading-analytics-research-lab@1.0.0
 
 requiredVersions:
-  azd: ">=1.27.1"
+  azd: ">=1.37.0"
   extensions:
     azure.ai.agents: ">=1.3.0"
 
