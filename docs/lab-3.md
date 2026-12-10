@@ -77,7 +77,11 @@ replaced with the deterministic score.
 `azure-ai-evaluation`, run the install command above. If the judge column reports
 `The judge model rejected max_tokens`, your model is a reasoning model: add
 `LLM_REASONING_MODEL=true` to `.env` and rerun. If it reports that the model
-rejected reasoning-model parameters, set `LLM_REASONING_MODEL=false`.
+rejected reasoning-model parameters, set `LLM_REASONING_MODEL=false`. If the
+judge column shows `filtered` and `judge blocked by provider content filter`, your
+provider's safety filter refused the judge request, which includes the question.
+The answer keeps its deterministic scores and has no judge scores; don't change
+the question or the filter to get past it.
 
 ## 3. Find the weakest answers and form a hypothesis
 

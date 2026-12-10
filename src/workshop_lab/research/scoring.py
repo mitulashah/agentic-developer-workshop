@@ -227,6 +227,10 @@ def judge_identity() -> dict:
 class JudgeError(Exception):
     """A judge failure whose message is secret-free and shown in the report."""
 
+    def __init__(self, message: str, *, content_filtered: bool = False):
+        super().__init__(message)
+        self.content_filtered = content_filtered
+
 
 _TRUE = {"true", "1", "yes"}
 _FALSE = {"false", "0", "no"}
@@ -254,10 +258,19 @@ def _quiet_sdk_logs() -> None:
 def _judge_failure(error: BaseException, settings, reasoning: bool) -> JudgeError:
     import openai
 
-    from .inference_errors import classify_inference_error, exception_chain
+    from .inference_errors import classify_inference_error, exception_chain, is_content_filtered
 
     if isinstance(error, JudgeError):
         return error
+    if is_content_filtered(error):
+        # The provider's safety policy blocked the judge prompt (which includes the
+        # question); that says nothing about the answer, so no judge score exists.
+        return JudgeError(
+            "Judge blocked by provider content filter: the judge request was rejected "
+            "(HTTP 400) under the provider's content safety policy. The answer was not "
+            "judged; its deterministic scores stand.",
+            content_filtered=True,
+        )
     for item in exception_chain(error):
         if isinstance(item, openai.APIStatusError) and item.status_code == 400:
             text = str(item).lower()

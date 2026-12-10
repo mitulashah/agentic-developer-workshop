@@ -377,6 +377,16 @@ def evaluation_rows(report: dict) -> list[dict]:
                 }
             )
             continue
+        if item.get("status") == "content_filtered":
+            rows.append(
+                {
+                    "Case": item.get("id", ""),
+                    "Score": "not scored",
+                    "Failed checks": f"blocked by provider content filter "
+                    f"({item['content_filtered']['stage']} call)",
+                }
+            )
+            continue
         minimum = item.get("minimum_score", 0)
         failed = [
             name

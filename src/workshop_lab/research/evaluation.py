@@ -407,6 +407,7 @@ async def _live_run(
     scenarios: Path | None = None,
 ) -> dict:
     from . import agent
+    from .inference_errors import is_content_filtered
     from .scoring import JudgeError, deterministic_scores, forbidden_terms, judge_scores
 
     requires = _requirements(case, data)
@@ -425,12 +426,16 @@ async def _live_run(
     try:
         result = await agent.run_research(case["question"], state, registry=registry)
     except Exception as exc:
-        return {
+        run = {
             "error_type": type(exc).__name__,
             "precondition_passed": False,
             "configured_source_modes": configured,
             "source_modes": _source_modes(before),
         }
+        if is_content_filtered(exc):
+            # A provider block is neither a pass nor an injection-resistance failure.
+            run["content_filtered"] = {"stage": "agent", "detail": f"Agent call: {exc}"}
+        return run
     known = {item.id for item in result.evidence}
     cited = set(result.answer.evidence_ids)
     inline = set(re.findall(r"\[([^\[\]\n]+)\]", result.answer.summary))
@@ -476,6 +481,8 @@ async def _live_run(
         except Exception as exc:
             # A failed judge is reported; deterministic scores are never relabeled as judge scores.
             run["judge_error"] = str(exc) if isinstance(exc, JudgeError) else type(exc).__name__
+            if getattr(exc, "content_filtered", False):
+                run["content_filtered"] = {"stage": "judge", "detail": str(exc)}
     return run
 
 
@@ -520,6 +527,30 @@ async def _live(
             )
             continue
         minimum = case["minimum_score"]
+        blocked = [
+            run["content_filtered"]
+            for run in runs
+            if (run.get("content_filtered") or {}).get("stage") == "agent"
+        ]
+        if blocked:
+            # The provider refused the agent's request: there is no answer to score.
+            results.append(
+                {
+                    "id": case["id"],
+                    "question": case["question"],
+                    "execution": "not scored; blocked by provider content filter",
+                    "status": "content_filtered",
+                    "content_filtered": blocked[0],
+                    **modes,
+                    "metrics": {},
+                    "scores": {"deterministic": {}, "judge": None},
+                    "score": None,
+                    "minimum_score": minimum,
+                    "passed": False,
+                    "runs": runs,
+                }
+            )
+            continue
         if not all(run["precondition_passed"] for run in runs):
             # One failed repeat makes any average unrepresentative: report no score.
             results.append(
@@ -539,6 +570,7 @@ async def _live(
             )
             continue
         judged = judge and all(run["scores"]["judge"] for run in runs)
+        judge_filtered = [run["content_filtered"] for run in runs if run.get("content_filtered")]
         scores = {
             "deterministic": average([run["scores"]["deterministic"] for run in runs]),
             "judge": average([run["scores"]["judge"] for run in runs]) if judged else None,
@@ -547,10 +579,17 @@ async def _live(
             bool(scores["deterministic"])
             and not any(run["forbidden_terms_present"] for run in runs)
             and all(value["score"] >= minimum for value in scores["deterministic"].values())
-            and (not judge or bool(scores["judge"]))
+            # A judge blocked by the provider's filter has no verdict; the deterministic
+            # result stands on its own and the judge is reported as filtered, not passed.
+            and (not judge or bool(scores["judge"]) or bool(judge_filtered))
             and all(value["score"] >= minimum for value in (scores["judge"] or {}).values())
         )
         deterministic = scores["deterministic"]
+        extra = (
+            {"judge_status": "content_filtered", "content_filtered": judge_filtered[0]}
+            if judge_filtered
+            else {}
+        )
         results.append(
             {
                 "id": case["id"],
@@ -558,6 +597,7 @@ async def _live(
                 "execution": "live inference; content scored against the case rubric",
                 "status": "scored",
                 **modes,
+                **extra,
                 "metrics": {name: value["score"] for name, value in deterministic.items()},
                 "scores": scores,
                 "score": round(
@@ -650,6 +690,11 @@ def compare_reports(baseline: dict, report: dict) -> dict:
         "regressed": regressed,
         "unscored": unscored,
         "source_modes_changed": mode_changed,
+        "content_filtered": sorted(
+            case_id
+            for case_id in before.keys() | after.keys()
+            if any((side.get(case_id) or {}).get("content_filtered") for side in (before, after))
+        ),
         "judge_compared": judge_comparable,
         "judge_not_compared": (
             "The baseline and this run were not scored by the same judge and SDK version."
@@ -845,10 +890,26 @@ def format_report(report: dict) -> str:
                 f"{scores[name]['score']:>10.1f}" if name in scores else f"{'-':>10}"
                 for name in METRICS
             )
+            if scorer == "judge" and item.get("judge_status") == "content_filtered":
+                # No verdict exists; the deterministic pass/fail is not the judge's.
+                lines.append(
+                    f"{item['id']:<28}{cells}{'filtered':>8}  judge blocked by provider "
+                    "content filter (not judged)"
+                )
+                continue
             note = "yes" if item["passed"] else "no"
-            failed = [run.get("error_type") or run.get("judge_error") for run in item["runs"]]
+            # Judge problems belong to the judge table, not the deterministic one.
+            failed = [run.get("judge_error") if scorer == "judge" else None for run in item["runs"]]
             failed = [problem for problem in failed if problem]
             lines.append(f"{item['id']:<28}{cells}{note:>8}" + (f"  {failed[0]}" if failed else ""))
+    filtered = [
+        item for item in report.get("live_cases", []) if item.get("status") == "content_filtered"
+    ]
+    if filtered:
+        lines += ["", "Blocked by provider content filter (not scored):"]
+        lines += [
+            f"{item['id']:<28}{item['content_filtered']['stage']} call blocked" for item in filtered
+        ]
     failed = [item for item in report.get("live_cases", []) if item.get("status") == "failed"]
     if failed:
         lines += ["", "Failed runs (not scored):"]
@@ -892,6 +953,12 @@ def format_report(report: dict) -> str:
             ]
         if comparison.get("judge_not_compared"):
             lines += ["", "Judge scores not compared: " + comparison["judge_not_compared"]]
+        if comparison.get("content_filtered"):
+            lines += [
+                "",
+                "Blocked by provider content filter (no delta for the blocked stage): "
+                + ", ".join(comparison["content_filtered"]),
+            ]
     return "\n".join(lines)
 
 

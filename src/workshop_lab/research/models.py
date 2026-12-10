@@ -77,7 +77,7 @@ class ResearchError(RuntimeError):
 
 
 class ModelInferenceError(ResearchError):
-    """A failed model call, classified as authentication, http, network or unknown."""
+    """A failed model call: authentication, content_filtered, http, network or unknown."""
 
     def __init__(self, message: str, *, kind: str, host: str, status: int | None = None):
         super().__init__(message)

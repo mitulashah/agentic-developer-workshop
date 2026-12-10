@@ -60,7 +60,7 @@ def _redact(span: ReadableSpan) -> ReadableSpan:
         ),
         (
             "research.inference.error_kind",
-            {"authentication", "http", "network", "unknown"},
+            {"authentication", "content_filtered", "http", "network", "unknown"},
         ),
     ):
         value = (span.attributes or {}).get(key)
