@@ -370,7 +370,7 @@ flowchart TB
     H --> R
     E["Research evaluate"] --> CTRL["Local safeguard controls"]
     E -. live flag .-> LIVE["Live research questions"]
-    LIVE --> SCORE["Content scores: rubric, optional LLM judge"]
+    LIVE --> SCORE["Content scores: rubric, optional azure-ai-evaluation judge"]
     SCORE --> BASE["Per-question, per-metric deltas vs baseline"]
     TRACK["Contracts / finance evaluate"] --> REPORT["Track evaluation reports"]
 ```
@@ -389,11 +389,29 @@ calls and scores each answer's content from 1 to 5 for `groundedness`,
 `relevance`, `response_completeness`, `citation_quality` and
 `limitation_quality`, against expected points, sources and limitations per
 question. The default scorer is deterministic, so the same answer always gets
-the same score; `--judge llm` also asks the configured model to grade it, and a
-failed judge call is reported rather than replaced. `--repeat` averages runs and
+the same score; `--judge llm` also grades it with the `azure-ai-evaluation`
+SDK (the optional `evaluation` extra) on the configured Chat Completions model
+with bearer-key or Entra auth (not `LLM_API_KEY_HEADER`, because the SDK's client
+follows redirects and would forward a custom key header to another host),
+and a failed judge call is reported rather than replaced. `--repeat` averages runs and
 `--baseline` reports the score change per question and metric. Answers with
 unverified citations or no source-tool activity are not scored, and a case
 with any failed repeat reports no aggregate score.
+The judge maps each case to the SDK's built-in evaluators:
+
+| Metric | SDK evaluator | Inputs |
+|---|---|---|
+| `groundedness` | `GroundednessEvaluator` | `query` = question, `response` = answer summary, `context` = cited evidence text with ID, source, mode, units and dates |
+| `relevance` | `RelevanceEvaluator` | `query` = question, `response` = summary and limitations |
+| `response_completeness` | `ResponseCompletenessEvaluator` | `response` = summary and limitations, `ground_truth` = the case's expected points (synthetic cases only) |
+
+Live-data expected points are criteria rather than a reference answer, so
+`response_completeness` is not judged for them, and `citation_quality` and
+`limitation_quality` have no built-in evaluator; these keep deterministic scores
+only. Moving those criteria to model grading is future work for a Foundry rubric
+evaluator, using the same rows (question, response, cited evidence, expected
+points and limitations). Reports record the judge package and version, and
+judge scores are compared only with a baseline from the same judge.
 Synthetic scenarios run on fresh temporary databases and indexes, removed after
 each evaluation, with every source simulated,
 ignoring source settings in the environment and `.env`; the control worker

@@ -52,21 +52,30 @@ incompatible, not scored. The JSON report keeps every answer, each source's mode
 and the reason for each score.
 
 The default scores are deterministic checks against the expected points, so the
-same answer always gets the same score. To have the model grade the answers as
-well, and to average out run-to-run variation, save the baseline again with
-these options (Model):
+same answer always gets the same score. To have a model grade the answers as
+well, and to average out run-to-run variation, install the optional evaluation
+SDK and save the baseline again with these options (Model):
 
 ```powershell
+python -m pip install -e ".[research,evaluation]"
 python -m workshop_lab research evaluate --live --judge llm --repeat 3 --out artifacts\research\lab1-baseline.json
 ```
 
 **Expected:** a `Content scores, judge (1-5):` table after the deterministic
 one. If you do this, use the same options for every candidate in step 4.
 
-The metric names match Microsoft Foundry evaluators (`groundedness`,
-`relevance`, `response_completeness`), so you can move these questions to Foundry
-evaluations later. A judge call that fails is reported as an error, never
+The judge runs the `azure-ai-evaluation` SDK's `groundedness`, `relevance` and
+`response_completeness` evaluators on your `LLM_*` model, which must accept
+Chat Completions (`LLM_API=chat`) with a bearer key or Entra sign-in; it doesn't
+support a custom key header (`LLM_API_KEY_HEADER`). It grades `response_completeness` only for
+synthetic questions, whose expected points are the reference answer, so live-data
+questions show `-` for it. `citation_quality` and `limitation_quality` have
+deterministic scores only. A judge call that fails is reported as an error, never
 replaced with the deterministic score.
+
+**Troubleshooting:** if the command reports that `--judge llm` needs
+`azure-ai-evaluation`, run the install command above. Install it without
+`-c requirements.lock`: the SDK needs pandas 2.
 
 ## 3. Find the weakest answers and form a hypothesis
 
@@ -107,7 +116,10 @@ metric falls for any question. Otherwise revert the change and try a different
 hypothesis. Unscored answers are not improvements; resolve their errors before
 comparing. Questions whose sources ran in different modes in the two reports are
 listed under `Not compared (source modes changed)`. Use the same
-`--judge` and `--repeat` options for the baseline and the candidate. When you
+`--judge` and `--repeat` options for the baseline and the candidate. Judge
+scores are compared only when both reports used the same judge and SDK version;
+otherwise the report says `Judge scores not compared` and you save a new
+baseline. When you
 keep a change, make the candidate report your new baseline and repeat steps 3
 and 4.
 **Troubleshooting:** live answers vary between runs. If a score moves without a

@@ -471,7 +471,7 @@ async def _live_run(
     if judge:
         try:
             run["scores"]["judge"] = await judge_scores(
-                case["question"], result.answer, result.evidence, case
+                case["question"], result.answer, result.evidence, case, data
             )
         except Exception as exc:
             # A failed judge is reported; deterministic scores are never relabeled as judge scores.
@@ -591,6 +591,10 @@ def compare_reports(baseline: dict, report: dict) -> dict:
     after = {case["id"]: case for case in report.get("live_cases", [])}
     if not before:
         raise ResearchError("The baseline report has no live cases; run it with --live.")
+    # Judge scores from a different judge (such as the earlier hand-written judge) or
+    # SDK version are not equivalent; only deterministic scores are compared then.
+    judge_comparable = bool(report.get("judge")) and baseline.get("judge") == report.get("judge")
+    scorers = ("deterministic", "judge") if judge_comparable else ("deterministic",)
     cases, improved, regressed, unscored, mode_changed = {}, [], [], [], []
     totals: dict = {}
     for case_id in sorted(before.keys() | after.keys()):
@@ -608,7 +612,7 @@ def compare_reports(baseline: dict, report: dict) -> dict:
                 unscored.append(case_id)
                 continue
         row = {}
-        for scorer in ("deterministic", "judge"):
+        for scorer in scorers:
             old = ((before.get(case_id) or {}).get("scores") or {}).get(scorer) or {}
             new = ((after.get(case_id) or {}).get("scores") or {}).get(scorer) or {}
             changes = deltas(old, new)
@@ -646,6 +650,13 @@ def compare_reports(baseline: dict, report: dict) -> dict:
         "regressed": regressed,
         "unscored": unscored,
         "source_modes_changed": mode_changed,
+        "judge_compared": judge_comparable,
+        "judge_not_compared": (
+            "The baseline and this run were not scored by the same judge and SDK version."
+            if not judge_comparable
+            and (report.get("judge") or "judge" in (baseline.get("scoring") or ""))
+            else None
+        ),
     }
 
 
@@ -669,6 +680,15 @@ def evaluate(
         )
     if type(repeat) is not int or not 1 <= repeat <= 5:
         raise ResearchError("--repeat must be 1-5.")
+    judge_scorer = None
+    if judge:
+        from .scoring import judge_identity
+
+        try:
+            judge_scorer = judge_identity()
+        except ImportError as exc:
+            # Fail before any inference is spent rather than reporting every run as failed.
+            raise ResearchError(str(exc)) from None
     if live_data:
         # Snapshot configured sources with .env applied, as the CLI does.
         from dotenv import load_dotenv
@@ -751,10 +771,11 @@ def evaluate(
         "scoring": (
             None
             if not live
-            else "deterministic rubric and LLM judge"
+            else "deterministic rubric and azure-ai-evaluation judge"
             if judge
             else "deterministic rubric"
         ),
+        "judge": judge_scorer,
         "repeat": repeat,
         "case_definition": definition,
         "controls": controls,
@@ -776,6 +797,11 @@ def evaluate(
             "incompatible and not scored; live-data cases are also incompatible when any "
             "source returns simulated or mock evidence.",
             "A case with any failed repeat or precondition reports no aggregate score.",
+            "The judge uses azure-ai-evaluation groundedness, relevance and response "
+            "completeness evaluators; completeness is judged only for synthetic cases, "
+            "whose expected points form a reference answer. Citation and limitation "
+            "quality have no built-in evaluator and are scored deterministically only.",
+            "Judge scores are compared only with a baseline from the same judge and SDK version.",
         ],
     }
     if baseline is not None:
@@ -863,6 +889,8 @@ def format_report(report: dict) -> str:
                 "Not compared (source modes changed): "
                 + ", ".join(comparison["source_modes_changed"]),
             ]
+        if comparison.get("judge_not_compared"):
+            lines += ["", "Judge scores not compared: " + comparison["judge_not_compared"]]
     return "\n".join(lines)
 
 

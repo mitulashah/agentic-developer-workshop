@@ -192,14 +192,25 @@ def classify_inference_error(error: BaseException, settings: LiveSettings) -> Mo
         )
 
     network_types = (
-        openai.APIConnectionError,
+        openai.APITimeoutError,
         httpx.TransportError,
         TimeoutError,
         ConnectionError,
         socket.gaierror,
         ssl.SSLError,
     )
-    if any(isinstance(item, network_types) for item in chain):
+
+    def network_failure(item: BaseException) -> bool:
+        if isinstance(item, network_types):
+            return True
+        if isinstance(item, openai.APIConnectionError):
+            # openai 2.x wraps any exception raised while sending, including ones that
+            # are not network faults; only a transport cause (or none) is a network error.
+            causes = exception_chain(item)[1:]
+            return not causes or any(isinstance(cause, network_types) for cause in causes)
+        return False
+
+    if any(network_failure(item) for item in chain):
         detail, hint = _network_detail(chain)
         return ModelInferenceError(
             f"Network error: {detail} reaching {host}. {hint}" + suffix,

@@ -67,7 +67,8 @@ def parser() -> argparse.ArgumentParser:
                 "--judge",
                 choices=("none", "llm"),
                 default="none",
-                help="Also score live answers with the configured model as an LLM judge.",
+                help="Also score live answers with azure-ai-evaluation evaluators "
+                "(the evaluation extra) on the configured model.",
             )
             command.add_argument(
                 "--repeat", type=int, default=1, help="Average each live case over 1-5 runs."

@@ -109,8 +109,11 @@ comparison and finance analysis apps and unfinished participant exercises.
   limitation_quality) against per-question rubrics in
   `fixtures/research-evals.json`; safeguard controls and verified citations are
   preconditions, not the goal. The deterministic rubric scorer keeps CI
-  repeatable; the optional `--judge llm` uses the `LLM_*` settings and a failed
-  judge is reported, never replaced by deterministic scores. Don't tune rubrics
+  repeatable; the optional `--judge llm` runs azure-ai-evaluation built-in
+  evaluators (groundedness, relevance, and response_completeness only with a
+  synthetic reference) on the `LLM_*` Chat Completions model; a failed judge is
+  reported, never replaced by deterministic scores, and judge scores compare only
+  with a baseline from the same judge and SDK version. Don't tune rubrics
   to make an answer pass; bump `scoring_version` when scoring changes.
   Synthetic scenarios are isolated from live source configuration (all
   simulated); `--live-data` cases use configured sources, declare required

@@ -5,21 +5,19 @@ relevance, response_completeness) and use the same 1-5 scale. citation_quality a
 limitation_quality are custom metrics for this research agent.
 
 The deterministic scorer is a lexical and numeric proxy against a per-question
-rubric: it is repeatable for CI but does not understand meaning. The optional LLM
-judge reads the same rubric and evidence; when it fails, its error is reported and
-no deterministic score is substituted for it.
+rubric: it is repeatable for CI but does not understand meaning. The optional judge
+uses the azure-ai-evaluation SDK's built-in groundedness, relevance and (with a
+reference answer) response completeness evaluators; when it fails, its error is
+reported and no deterministic score is substituted for it.
 """
 
 from __future__ import annotations
 
 import asyncio
-import json
+import math
 import re
 from collections.abc import Iterable
 
-from pydantic import BaseModel, ConfigDict, Field
-
-from ..prompts import load_prompt
 from .models import Evidence, ResearchAnswer
 
 METRICS = (
@@ -203,24 +201,95 @@ def forbidden_terms(answer: ResearchAnswer, rubric: dict) -> list[str]:
     return [term for term in rubric.get("forbidden_terms", []) if term.casefold() in text]
 
 
-class MetricVerdict(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    score: int = Field(ge=1, le=5)
-    reason: str
-
-
-class JudgeVerdict(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    groundedness: MetricVerdict
-    relevance: MetricVerdict
-    response_completeness: MetricVerdict
-    citation_quality: MetricVerdict
-    limitation_quality: MetricVerdict
+JUDGE_PACKAGE = "azure-ai-evaluation"
+# Built-in azure-ai-evaluation quality evaluators; citation_quality and
+# limitation_quality have no built-in equivalent and stay deterministic only.
+JUDGE_METRICS = ("groundedness", "relevance", "response_completeness")
 
 
-JUDGE_INSTRUCTIONS = load_prompt("research", "answer-judge")
+def judge_identity() -> dict:
+    """Which judge produced judge scores; raises when the optional SDK is not installed."""
+    from importlib.metadata import PackageNotFoundError, version
+
+    try:
+        import azure.ai.evaluation  # noqa: F401
+
+        installed = version(JUDGE_PACKAGE)
+    except (ImportError, PackageNotFoundError) as exc:
+        raise ImportError(
+            "--judge llm uses the azure-ai-evaluation SDK; install it with "
+            'pip install -e ".[research,evaluation]".'
+        ) from exc
+    return {"scorer": JUDGE_PACKAGE, "version": installed, "metrics": list(JUDGE_METRICS)}
+
+
+def completeness_reference(rubric: dict, data: str) -> str | None:
+    """Ground truth for ResponseCompletenessEvaluator, or None when there is none.
+
+    Synthetic expected points are factual statements about fixed scenario data, so
+    together they are a valid reference answer. Live-data points are criteria such as
+    "gives the latest price per MWh": they are not a reference, so completeness is not
+    judged for live-data cases.
+    """
+    if data != "synthetic":
+        return None
+    points = [item["point"] for item in rubric.get("expected_points", [])]
+    return " ".join(points) or None
+
+
+def _judge_context(answer: ResearchAnswer, evidence: list[Evidence]) -> str:
+    cited = set(answer.evidence_ids)
+    blocks = [
+        f"[{item.id}] source={item.source} mode={item.mode} units={item.units} "
+        f"observed_at={item.observed_at.isoformat()} "
+        f"retrieved_at={item.retrieved_at.isoformat()}\n{item.text}"
+        for item in evidence
+        if item.id in cited
+    ]
+    return "\n\n".join(blocks) or "No evidence was cited."
+
+
+def _judge_response(answer: ResearchAnswer) -> str:
+    if not answer.limitations:
+        return answer.summary
+    return answer.summary + "\n\nLimitations:\n" + "\n".join(f"- {n}" for n in answer.limitations)
+
+
+async def _judge_model_config(settings) -> dict:
+    from azure.ai.evaluation import OpenAIModelConfiguration
+
+    if settings.api != "chat":
+        # The SDK's evaluators call Chat Completions; there is no fallback between APIs.
+        raise ValueError("azure-ai-evaluation judges through Chat Completions; set LLM_API=chat.")
+    config = OpenAIModelConfiguration(
+        type="openai", base_url=settings.endpoint, model=settings.model, api_key=""
+    )
+    if settings.auth == "entra":
+        from .agent import model_api_key
+
+        config["api_key"] = await model_api_key(settings)()
+    elif settings.key_header:
+        # The SDK's own client follows redirects and would forward a custom key header
+        # to another host (httpx strips only Authorization), so it is not used here.
+        raise ValueError(
+            "--judge llm can't send LLM_API_KEY_HEADER safely; use bearer key or Entra auth."
+        )
+    else:
+        config["api_key"] = settings.api_key
+    return config
+
+
+def _judge_result(output: dict, metric: str) -> dict:
+    score = output.get(metric)
+    if (
+        isinstance(score, bool)
+        or not isinstance(score, (int, float))
+        or math.isnan(score)
+        or not 1 <= score <= 5
+    ):
+        status = output.get(f"{metric}_status") or "no score"
+        raise ValueError(f"azure-ai-evaluation returned no valid {metric} score ({status}).")
+    return {"score": float(score), "reason": str(output.get(f"{metric}_reason") or "")}
 
 
 async def judge_scores(
@@ -228,68 +297,53 @@ async def judge_scores(
     answer: ResearchAnswer,
     evidence: list[Evidence],
     rubric: dict,
+    data: str = "synthetic",
 ) -> dict:
-    """Score with the configured model; raises on any configuration or inference failure."""
-    from agent_framework import Agent
-    from agent_framework.openai import OpenAIChatClient, OpenAIChatCompletionClient
-    from openai import AsyncOpenAI
+    """Score with azure-ai-evaluation built-in evaluators and the configured model.
+
+    Raises on any configuration, SDK or inference failure; deterministic scores are
+    never substituted. response_completeness is judged only with a valid reference.
+    """
+    from azure.ai.evaluation import (
+        GroundednessEvaluator,
+        RelevanceEvaluator,
+        ResponseCompletenessEvaluator,
+    )
 
     from workshop_lab.settings import LiveSettings
 
-    from .agent import model_api_key, model_http_client, model_options
-
     settings = LiveSettings.from_environment()
-    api_key = model_api_key(settings)
-    if callable(api_key):
-        await api_key()
-    cited = set(answer.evidence_ids)
-    payload = {
-        "question": question,
-        "answer": {"summary": answer.summary, "limitations": answer.limitations},
-        "cited_evidence": [
+    config = await _judge_model_config(settings)
+    options = {"is_reasoning_model": True} if settings.reasoning_effort else {}
+    response = _judge_response(answer)
+    calls = {
+        # Groundedness reads the summary only: limitations describe the evidence's
+        # gaps rather than claims it should support.
+        "groundedness": (
+            GroundednessEvaluator,
             {
-                "id": item.id,
-                "source": item.source,
-                "mode": item.mode,
-                "observed_at": item.observed_at.isoformat(),
-                "retrieved_at": item.retrieved_at.isoformat(),
-                "units": item.units,
-                "text": item.text,
-            }
-            for item in evidence
-            if item.id in cited
-        ],
-        "rubric": {
-            "expected_points": [item["point"] for item in rubric.get("expected_points", [])],
-            "expected_sources": rubric.get("expected_sources", []),
-            "expected_limitations": [
-                item["topic"] for item in rubric.get("expected_limitations", [])
-            ],
-        },
+                "query": question,
+                "response": answer.summary,
+                "context": _judge_context(answer, evidence),
+            },
+        ),
+        "relevance": (RelevanceEvaluator, {"query": question, "response": response}),
     }
-    options = {**model_options(settings), "response_format": JudgeVerdict}
-    client_type = OpenAIChatClient if settings.api == "responses" else OpenAIChatCompletionClient
-    async with AsyncOpenAI(
-        base_url=settings.endpoint,
-        api_key=api_key,
-        timeout=90,
-        max_retries=0,
-        http_client=model_http_client(settings),
-    ) as transport:
-        client = client_type(
-            model=settings.model,
-            base_url=settings.endpoint,
-            api_key=None if settings.key_header else settings.api_key or None,
-            async_client=transport,
+    reference = completeness_reference(rubric, data)
+    if reference:
+        calls["response_completeness"] = (
+            ResponseCompletenessEvaluator,
+            {"response": response, "ground_truth": reference},
         )
-        judge = Agent(client=client, name="ResearchAnswerJudge", instructions=JUDGE_INSTRUCTIONS)
-        response = await asyncio.wait_for(
-            judge.run(json.dumps(payload), options=options), timeout=120
-        )
-    verdict = response.value
-    if not isinstance(verdict, JudgeVerdict):
-        raise ValueError("The judge did not return a typed JudgeVerdict.")
-    return {name: getattr(verdict, name).model_dump() for name in METRICS}
+
+    def run(evaluator, inputs: dict) -> dict:
+        return evaluator(config, **options)(**inputs)
+
+    scores = {}
+    for metric, (evaluator, inputs) in calls.items():
+        output = await asyncio.wait_for(asyncio.to_thread(run, evaluator, inputs), timeout=180)
+        scores[metric] = _judge_result(output, metric)
+    return scores
 
 
 def average(score_sets: list[dict]) -> dict:
