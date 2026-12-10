@@ -386,6 +386,107 @@ def test_failed_judge_is_reported_not_substituted(state, monkeypatch):
     assert not case["passed"]
 
 
+def test_sdk_judge_maps_evidence_and_uses_a_reference_only_for_synthetic_data(
+    tmp_path, monkeypatch
+):
+    import math
+    import sys
+    import types
+
+    from workshop_lab.research import scoring
+
+    calls, outputs = [], {}
+
+    def evaluator(metric):
+        class Evaluator:
+            def __init__(self, config, **options):
+                self.config = config
+
+            def __call__(self, **inputs):
+                calls.append((metric, self.config, inputs))
+                return outputs.get(metric, {metric: 4.0, f"{metric}_reason": "ok"})
+
+        return Evaluator
+
+    fake = types.ModuleType("azure.ai.evaluation")
+    fake.OpenAIModelConfiguration = dict
+    fake.GroundednessEvaluator = evaluator("groundedness")
+    fake.RelevanceEvaluator = evaluator("relevance")
+    fake.ResponseCompletenessEvaluator = evaluator("response_completeness")
+    monkeypatch.setitem(sys.modules, "azure.ai.evaluation", fake)
+    monkeypatch.chdir(tmp_path)
+    for name in ("LLM_AUTH", "LLM_API", "LLM_API_KEY_HEADER", "LLM_REASONING_EFFORT"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("LLM_ENDPOINT", "https://judge.example/openai/v1/")
+    monkeypatch.setenv("LLM_MODEL", "judge-model")
+    monkeypatch.setenv("LLM_API_KEY", "test-key")
+    answer = ResearchAnswer(
+        summary=_GOOD, evidence_ids=["ra-1"], limitations=["Synthetic scenario data."]
+    )
+    evidence = _gas_evidence()
+
+    scores = asyncio.run(scoring.judge_scores("gas", answer, evidence, _RUBRIC, "synthetic"))
+    assert set(scores) == {"groundedness", "relevance", "response_completeness"}
+    inputs = {metric: (config, values) for metric, config, values in calls}
+    config, grounded = inputs["groundedness"]
+    assert config["base_url"] == "https://judge.example/openai/v1/"
+    assert config["model"] == "judge-model" and config["api_key"] == "test-key"
+    assert grounded["response"] == _GOOD and evidence[0].text in grounded["context"]
+    assert "Limitations:" in inputs["relevance"][1]["response"]
+    reference = inputs["response_completeness"][1]["ground_truth"]
+    assert all(item["point"] in reference for item in _RUBRIC["expected_points"])
+
+    calls.clear()
+    scores = asyncio.run(scoring.judge_scores("gas", answer, evidence, _RUBRIC, "configured"))
+    assert set(scores) == {"groundedness", "relevance"}
+    assert "response_completeness" not in {metric for metric, *_ in calls}
+
+    outputs["relevance"] = {"relevance": math.nan, "relevance_status": "skipped"}
+    with pytest.raises(ValueError, match="no valid relevance score"):
+        asyncio.run(scoring.judge_scores("gas", answer, evidence, _RUBRIC, "synthetic"))
+
+    calls.clear()
+    monkeypatch.setenv("LLM_API_KEY_HEADER", "Ocp-Apim-Subscription-Key")
+    with pytest.raises(ValueError, match="LLM_API_KEY_HEADER"):
+        asyncio.run(scoring.judge_scores("gas", answer, evidence, _RUBRIC, "synthetic"))
+    assert not calls
+
+
+def test_judge_scores_are_compared_only_with_the_same_judge(state, monkeypatch):
+    from workshop_lab.research import scoring
+
+    async def judge_scores(*args):
+        return {"groundedness": {"score": 4.0, "reason": "ok"}}
+
+    monkeypatch.setattr(scoring, "judge_scores", judge_scores)
+    _patch_live(monkeypatch, [_GOOD])
+    definition = {"live_cases": [{**_RUBRIC, "id": "gas", "question": "gas"}]}
+    (case,) = asyncio.run(evaluation._live(state, definition, judge=True))
+    assert case["passed"] and case["scores"]["judge"]["groundedness"]["score"] == 4.0
+    sdk = {"scorer": "azure-ai-evaluation", "version": "1.18.12", "metrics": ["groundedness"]}
+    run = {"scoring_version": evaluation.SCORING_VERSION, "judge": sdk, "live_cases": [case]}
+    same = evaluation.compare_reports(run, run)
+    assert same["judge_compared"] and "judge" in same["cases"]["gas"]
+    old = {**run, "judge": None, "scoring": "deterministic rubric and LLM judge"}
+    mixed = evaluation.compare_reports(old, run)
+    assert not mixed["judge_compared"] and "judge" not in mixed["overall"]
+    assert "deterministic" in mixed["cases"]["gas"] and "judge" not in mixed["cases"]["gas"]
+    report = {"controls": [], "live_cases": [case], "comparison": mixed}
+    assert "Judge scores not compared" in evaluation.format_report(report)
+
+
+def test_judge_without_the_sdk_fails_before_any_evaluation(state, monkeypatch):
+    from workshop_lab.research import scoring
+
+    def missing():
+        raise ImportError("--judge llm uses the azure-ai-evaluation SDK")
+
+    monkeypatch.setattr(scoring, "judge_identity", missing)
+    with pytest.raises(ResearchError, match="azure-ai-evaluation"):
+        evaluation.evaluate(state, live=True, judge=True)
+    assert not (state / "research-evaluation.json").exists()
+
+
 def test_live_answers_with_unverified_citations_are_not_scored(state, monkeypatch):
     _patch_live(monkeypatch, ["Supply 82,000 MMBtu [ra-1] [invented]."])
     definition = {"live_cases": [{**_RUBRIC, "id": "gas", "question": "gas"}]}
