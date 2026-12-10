@@ -219,7 +219,7 @@ def judge_identity() -> dict:
     except (ImportError, PackageNotFoundError) as exc:
         raise ImportError(
             "--judge llm uses the azure-ai-evaluation SDK; install it with "
-            'pip install -e ".[research,evaluation]".'
+            'pip install -c requirements.lock -e ".[research,evaluation]".'
         ) from exc
     return {"scorer": JUDGE_PACKAGE, "version": installed, "metrics": list(JUDGE_METRICS)}
 

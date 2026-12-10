@@ -172,7 +172,9 @@ def _project_client():
         from azure.ai.projects import AIProjectClient
         from azure.identity import DefaultAzureCredential
     except ImportError as error:
-        raise FinanceError('Install the finance extra: pip install -e ".[finance]"') from error
+        raise FinanceError(
+            'Install the finance extra: pip install -c requirements.lock -e ".[finance]"'
+        ) from error
     return AIProjectClient(
         endpoint=_setting("FOUNDRY_PROJECT_ENDPOINT"), credential=DefaultAzureCredential()
     )

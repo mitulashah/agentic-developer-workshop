@@ -57,7 +57,7 @@ well, and to average out run-to-run variation, install the optional evaluation
 SDK and save the baseline again with these options (Model):
 
 ```powershell
-python -m pip install -e ".[research,evaluation]"
+python -m pip install -c requirements.lock -e ".[research,evaluation]"
 python -m workshop_lab research evaluate --live --judge llm --repeat 3 --out artifacts\research\lab1-baseline.json
 ```
 
@@ -74,8 +74,7 @@ deterministic scores only. A judge call that fails is reported as an error, neve
 replaced with the deterministic score.
 
 **Troubleshooting:** if the command reports that `--judge llm` needs
-`azure-ai-evaluation`, run the install command above. Install it without
-`-c requirements.lock`: the SDK needs pandas 2. If the judge column reports
+`azure-ai-evaluation`, run the install command above. If the judge column reports
 `The judge model rejected max_tokens`, your model is a reasoning model: add
 `LLM_REASONING_MODEL=true` to `.env` and rerun. If it reports that the model
 rejected reasoning-model parameters, set `LLM_REASONING_MODEL=false`.
@@ -150,7 +149,7 @@ failing call as well as a successful one.
 To export to a running OTLP HTTP collector:
 
 ```powershell
-python -m pip install -e '.[telemetry]'
+python -m pip install -c requirements.lock -e '.[telemetry]'
 $env:OTEL_EXPORTER_OTLP_ENDPOINT = 'http://127.0.0.1:4318'
 python -m workshop_lab research evaluate --out artifacts\research\otel-check.json
 Remove-Item Env:\OTEL_EXPORTER_OTLP_ENDPOINT

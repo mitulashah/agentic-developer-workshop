@@ -12,7 +12,7 @@ git clone https://github.com/mitulashah/agentic-developer-workshop.git
 Set-Location agentic-developer-workshop
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-python -m pip install -e '.[dev,ui,research]'
+python -m pip install -c requirements.lock -e '.[dev,ui,research]'
 Copy-Item .env.example .env
 ```
 
@@ -22,7 +22,17 @@ installs the extras for Document Intelligence, Content Understanding, Azure AI
 Search memory and Foundry IQ.
 
 **Troubleshooting:** if activation is blocked, run `.\.venv\Scripts\python.exe`
-in place of `python`.
+in place of `python`. Always install with `-c requirements.lock`, so every lab
+gets package versions that work together. If pip reports a dependency conflict
+such as `azure-ai-evaluation ... requires pandas<3.0.0`, update your checkout
+with `git pull`, then repair the environment and check it:
+
+```powershell
+python -m pip install -c requirements.lock -e '.[dev,ui,research,evaluation]'
+python -m pip check
+```
+
+**Expected:** `No broken requirements found.`
 
 ## 2. Configure the model
 

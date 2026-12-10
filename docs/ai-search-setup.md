@@ -22,7 +22,7 @@ service, storage account, AI Services resource, APIM or role assignments.
   ```powershell
   python -m venv .venv
   .\.venv\Scripts\Activate.ps1
-  python -m pip install -e ".[research]"
+  python -m pip install -c requirements.lock -e ".[research]"
   az login
   ```
 
