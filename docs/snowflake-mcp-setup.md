@@ -8,7 +8,7 @@ It never replaces or deletes a resource.
 ## Prerequisites and costs
 
 - Python 3.11 or later and this repository. Preview needs only the Python standard
-  library. Applying also needs `python -m pip install -e ".[snowflake]"`.
+  library. Applying also needs `python -m pip install -c requirements.lock -e ".[snowflake]"`.
 - A Snowflake account with managed MCP and Cortex Search available in its region,
   an existing database/schema, and a curated Cortex Search service. Use public or
   synthetic data only. Do not expose customer records or secrets.

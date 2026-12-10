@@ -179,7 +179,9 @@ class ExcelSource:
         try:
             from openpyxl import load_workbook
         except ImportError as error:
-            raise FinanceError('Install the finance extra: pip install -e ".[finance]"') from error
+            raise FinanceError(
+                'Install the finance extra: pip install -c requirements.lock -e ".[finance]"'
+            ) from error
         if self.data is None and not self.path.is_file():
             raise FinanceError(f"Workbook not found: {self.path}")
         data = self.data if self.data is not None else self.path.read_bytes()
@@ -254,7 +256,9 @@ class StreamableHttpMcpClient:
             from mcp import ClientSession
             from mcp.client.streamable_http import create_mcp_http_client, streamable_http_client
         except ImportError as error:
-            raise FinanceError('Install the finance extra: pip install -e ".[finance]"') from error
+            raise FinanceError(
+                'Install the finance extra: pip install -c requirements.lock -e ".[finance]"'
+            ) from error
         async with create_mcp_http_client(headers=self.headers()) as http:
             async with streamable_http_client(self.url, http_client=http) as streams:
                 async with ClientSession(streams[0], streams[1]) as session:
@@ -289,7 +293,9 @@ def _token_headers(scope: str) -> Callable[[], dict[str, str]]:
         try:
             from azure.identity import DefaultAzureCredential
         except ImportError as error:
-            raise FinanceError('Install the finance extra: pip install -e ".[finance]"') from error
+            raise FinanceError(
+                'Install the finance extra: pip install -c requirements.lock -e ".[finance]"'
+            ) from error
         try:
             token = DefaultAzureCredential().get_token(scope).token
         except Exception as error:

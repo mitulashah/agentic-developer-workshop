@@ -54,7 +54,8 @@ def ask_hosted(question: str, previous_response_id: str | None = None) -> dict:
         from azure.identity import DefaultAzureCredential
     except ImportError as exc:
         raise ResearchError(
-            'Hosted invocation requires the client extra: pip install -e ".[hosted-client]".'
+            "Hosted invocation requires the client extra: "
+            'pip install -c requirements.lock -e ".[hosted-client]".'
         ) from exc
     try:
         with DefaultAzureCredential() as credential:

@@ -59,7 +59,9 @@ def _project_client():
         from azure.ai.projects import AIProjectClient
         from azure.identity import DefaultAzureCredential
     except ImportError as error:
-        raise ContractError('Install the contracts extra: pip install -e ".[contracts]"') from error
+        raise ContractError(
+            'Install the contracts extra: pip install -c requirements.lock -e ".[contracts]"'
+        ) from error
     return AIProjectClient(endpoint=endpoint, credential=DefaultAzureCredential())
 
 

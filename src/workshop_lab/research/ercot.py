@@ -303,7 +303,9 @@ def _project_client(endpoint: str):
         from azure.ai.projects import AIProjectClient
         from azure.identity import DefaultAzureCredential
     except ImportError:
-        raise ResearchError('Install the ercot-web extra: pip install -e ".[ercot-web]"') from None
+        raise ResearchError(
+            'Install the ercot-web extra: pip install -c requirements.lock -e ".[ercot-web]"'
+        ) from None
     return AIProjectClient(endpoint=endpoint, credential=DefaultAzureCredential())
 
 

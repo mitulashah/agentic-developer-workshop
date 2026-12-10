@@ -158,7 +158,7 @@ class LocalExtractor:
                 from pypdf import PdfReader
             except ImportError as error:
                 raise ContractError(
-                    'PDF extraction needs pypdf: pip install -e ".[contracts]"'
+                    'PDF extraction needs pypdf: pip install -c requirements.lock -e ".[contracts]"'
                 ) from error
             reader = PdfReader(io.BytesIO(data))
             pages = [
@@ -193,7 +193,8 @@ def _credential(key_variable: str):
         from azure.identity import DefaultAzureCredential
     except ImportError as error:
         raise ContractError(
-            f'Set {key_variable} or install azure-identity: pip install -e ".[contracts]"'
+            f"Set {key_variable} or install azure-identity: "
+            f'pip install -c requirements.lock -e ".[contracts]"'
         ) from error
     return DefaultAzureCredential()
 
@@ -227,7 +228,8 @@ class DocumentIntelligenceExtractor:
                 from azure.ai.documentintelligence import DocumentIntelligenceClient
             except ImportError as error:
                 raise ContractError(
-                    'Install the contracts extra: pip install -e ".[contracts]"'
+                    "Install the contracts extra: "
+                    'pip install -c requirements.lock -e ".[contracts]"'
                 ) from error
             self._client = DocumentIntelligenceClient(
                 endpoint=endpoint,
@@ -280,7 +282,8 @@ class ContentUnderstandingExtractor:
                 from azure.ai.contentunderstanding import ContentUnderstandingClient
             except ImportError as error:
                 raise ContractError(
-                    'Install the contracts extra: pip install -e ".[contracts]"'
+                    "Install the contracts extra: "
+                    'pip install -c requirements.lock -e ".[contracts]"'
                 ) from error
             self._client = ContentUnderstandingClient(
                 endpoint=endpoint,

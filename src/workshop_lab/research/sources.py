@@ -286,7 +286,9 @@ class SourceRegistry:
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,62}", agent):
             raise ResearchError("RESEARCH_ERCOT_WEB_AGENT must be a Foundry agent name.")
         if importlib.util.find_spec("azure.ai.projects") is None:
-            raise ResearchError('ercot.com search requires pip install -e ".[ercot-web]".')
+            raise ResearchError(
+                'ercot.com search requires pip install -c requirements.lock -e ".[ercot-web]".'
+            )
         return agent, endpoint
 
     def _ercot_configuration(self) -> tuple[bool, str]:

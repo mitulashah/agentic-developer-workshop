@@ -225,7 +225,7 @@ filing date, not today. Searches match fact names such as `revenues`.
 1. Install the connector:
 
    ```powershell
-   python -m pip install -e '.[snowflake]'
+   python -m pip install -c requirements.lock -e '.[snowflake]'
    ```
 
 2. Ask your Snowflake administrator for a service user with
@@ -405,7 +405,7 @@ with your administrator first.
 2. Install the extra, then create the agent:
 
    ```powershell
-   python -m pip install -e '.[ercot-web]'
+   python -m pip install -c requirements.lock -e '.[ercot-web]'
    $env:FOUNDRY_PROJECT_ENDPOINT = 'https://<resource>.services.ai.azure.com/api/projects/<project>'
    $env:RESEARCH_ERCOT_WEB_MODEL = '<model deployment>'
    $env:RESEARCH_ERCOT_WEB_CONNECTION = '<Bing Custom Search connection name>'

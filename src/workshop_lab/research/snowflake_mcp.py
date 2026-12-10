@@ -89,7 +89,8 @@ def validate(url: str, token: str, tool: str) -> tuple[bool, str]:
     if importlib.util.find_spec("mcp") is None:
         return (
             False,
-            'Snowflake MCP requires the optional extra: pip install -e ".[research]".',
+            "Snowflake MCP requires the optional extra: "
+            'pip install -c requirements.lock -e ".[research]".',
         )
     return True, (
         f"Snowflake-managed MCP server, fixed read-only search tool {tool}; "

@@ -135,7 +135,8 @@ def entra_token_provider(credential=None, scope: str = ENTRA_SCOPE) -> Callable[
         from azure.identity import DefaultAzureCredential, get_bearer_token_provider
     except ImportError:
         raise ConfigurationError(
-            'LLM_AUTH=entra requires azure-identity: pip install -e ".[research]"'
+            "LLM_AUTH=entra requires azure-identity: "
+            'pip install -c requirements.lock -e ".[research]"'
         ) from None
     if credential is None:
         # Uses managed identity (AZURE_CLIENT_ID) when deployed, or az/azd login locally.
