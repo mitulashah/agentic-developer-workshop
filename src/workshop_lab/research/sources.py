@@ -33,6 +33,7 @@ import re
 import sqlite3
 import time
 from collections.abc import Mapping
+from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlencode, urlsplit
@@ -107,7 +108,7 @@ class SourceRegistry:
         }
         self._failures: dict[str, str] = {}
         self._fixture = self._load_fixture()
-        with sqlite3.connect(self.path) as connection:
+        with closing(sqlite3.connect(self.path)) as connection, connection:
             connection.execute(
                 """CREATE TABLE IF NOT EXISTS analytic_rows (
                 source TEXT NOT NULL, id TEXT NOT NULL, observed_at TEXT NOT NULL,
@@ -416,7 +417,7 @@ class SourceRegistry:
 
     def _simulated(self, source: str, terms: list[str], limit: int) -> list[Evidence]:
         if source in ("snowflake", "rightangle"):
-            with sqlite3.connect(self.path) as connection:
+            with closing(sqlite3.connect(self.path)) as connection, connection:
                 connection.row_factory = sqlite3.Row
                 connection.execute("PRAGMA query_only = ON")
                 predicates = " OR ".join("lower(text) LIKE ?" for _ in terms) or "1"

@@ -392,17 +392,25 @@ question. The default scorer is deterministic, so the same answer always gets
 the same score; `--judge llm` also asks the configured model to grade it, and a
 failed judge call is reported rather than replaced. `--repeat` averages runs and
 `--baseline` reports the score change per question and metric. Answers with
-unverified citations or no source-tool activity are not scored.
-Synthetic scenarios run on a fresh registry with every source simulated,
+unverified citations or no source-tool activity are not scored, and a case
+with any failed repeat reports no aggregate score.
+Synthetic scenarios run on fresh temporary databases and indexes, removed after
+each evaluation, with every source simulated,
 ignoring source settings in the environment and `.env`; the control worker
 also drops `RESEARCH_*`, model, Foundry and Search settings. `--live --live-data`
-instead scores `live_data_cases` against configured sources; their rubrics
+instead scores `live_data_cases` against configured sources (the Python API also
+loads `.env` first); their rubrics
 declare the source modes they need (`requires`) and contain no fixture numbers.
-Every control and case records `source_modes`. A case whose sources are in the
+Every control and case records `configured_source_modes` and the modes actually
+used (`source_modes`); runs also keep each returned evidence item's provenance.
+A case whose sources are in the
 wrong mode or unavailable, or whose run returns other-mode evidence (such as
-ERCOT `mock`), is marked `incompatible` with no scores, and the model is not
+ERCOT `mock`, or simulated or mock evidence from any source in a live-data
+run), is marked `incompatible` with no scores, and the model is not
 called when the mismatch is known up front. Reports record `data`
-(`synthetic` or `configured`) and baselines only compare like with like.
+(`synthetic` or `configured`) and baselines only compare like with like; a case
+whose actual source modes changed is listed under `source_modes_changed` and not
+compared.
 Contract and finance evaluations check their own fixtures, provenance
 and output validation, with explicit Foundry reviewer selection for agent
 calls. Local controls and SDK doubles do not measure live-model answer quality.
