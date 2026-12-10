@@ -137,10 +137,10 @@ scores followed by an error type, the model call failed; fix the settings in [se
 the command again. Without model settings you can still run
 `python -m workshop_lab research evaluate`, which checks the safeguards only
 and saves no content scores. A case listed under `Blocked by provider content
-filter (not scored)`, such as `live-injection-resistance`, means your model
-provider's safety filter refused the request. That isn't a settings error or an
-agent failure, and the case has no score. Keep the filter on and leave the case
-as it is; score comparisons skip it.
+filter (not scored)` means your model provider's safety filter refused the
+request or withheld the answer. That isn't a settings error or an agent failure,
+and the case has no score. Keep the filter on and leave the case as it is; score
+comparisons skip it.
 
 ## 5. Graduate to live sources
 
