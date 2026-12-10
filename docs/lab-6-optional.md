@@ -111,7 +111,8 @@ portal.
 
    This creates a new version under the same name with the repository's exact
    instructions, model deployment and strict schema. A portal-only agent
-   without that schema is not the equivalent configuration.
+   without that schema can return free-form text, which fails with
+   `Agent response failed validation: not JSON`.
 5. Continue with the verification below. The CLI and the app in step 3 use the
    same project endpoint and agent name; no app changes or separate publishing
    step are needed.
@@ -136,6 +137,11 @@ at creation or first call; choose a supported deployment and create a new
 version. For a manually created agent returning prose or malformed JSON,
 check that the saved version includes the complete strict `contract_review`
 response format, not only the instructions; use `agent-create` to restore it.
+If the CLI-created version is not being used, check the agent's version or
+endpoint settings: calls by name use the latest version by default, but a
+pinned version stays active after `agent-create`. Switch routing back to
+**Always use latest** so the new version is used; see
+[agent version routing](https://learn.microsoft.com/en-us/azure/foundry/agents/how-to/configure-agent#understand-the-agent-object-model).
 `Agent response failed validation` also names content checks such as a missing
 citation or a number in the summary that is not in either document; confirm
 the exact instructions and schema before retrying.
