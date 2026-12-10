@@ -177,11 +177,12 @@ They share one root `azure.yaml` and azd environment. Do this preparation once.
 The root project has no UI services: even `azd up` or `azd deploy` deploys
 agents only. Azure UI hosting is a separate optional step.
 
-**Prerequisites:** an Azure subscription where you can create resource groups
-and assign roles (**Owner**, or **Contributor** plus
-**User Access Administrator**); Azure Developer CLI 1.27.1 or later; Azure CLI
-with Bicep. Docker isn't required; images are built in Azure. Deploying creates
-billable resources.
+**Prerequisites:** Azure Developer CLI 1.37.0 or later, the `azure.ai.agents`
+extension 1.3.0 or later, and Azure CLI with Bicep. Docker isn't required;
+images are built in Azure. Creating a new project needs an Azure subscription
+where you can create resource groups and assign roles (**Owner**, or
+**Contributor** plus **User Access Administrator**). For Lab 4 with an existing
+project, use the alternative below instead. Builds and hosted agents incur charges.
 
 ### Prepare azd
 
@@ -195,6 +196,83 @@ azd env set AZURE_LOCATION eastus2
 ```
 
 **Expected:** `azd env list` shows `lab` as the default environment.
+
+### Use an existing Foundry project
+
+For Lab 4, use this alternative **instead of** the agent/extraction selection
+and Provision sections below. It runs neither the `foundry` nor the `apps`
+layer. Do not run `azd up`, `azd provision`, or `azd ai agent init` on this path.
+
+You need a Foundry project that supports hosted agents, a model deployment
+supporting tool calling and structured output, and an **existing Azure Container
+Registry connected to the project**. If no registry is available, stop: remote
+builds cannot create one during `azd deploy`. Ask your administrator for a
+configured registry before continuing.
+
+| Who | Required access |
+|---|---|
+| You | **Foundry Project Manager** on the existing project. |
+| You, for the remote image build | **Container Registry Tasks Contributor** on the registry; for an ABAC-enabled registry, **Contributor** or **Owner** as described in the [registry guide](https://learn.microsoft.com/azure/foundry/agents/how-to/deploy-hosted-agent-private-azure-container-registry). **AcrPush** alone does not permit remote builds. |
+| Project managed identity | **AcrPull** on the registry, or **Container Registry Repository Reader** for an ABAC-enabled registry; **Foundry User** on the Foundry account for project model access. |
+| Administrator granting missing roles | **Owner** or **Role Based Access Control Administrator** at the account/registry scope receiving the assignment. Project-scoped Project Manager cannot grant roles on the parent account or registry. |
+| Participants calling the agent | **Foundry User** on the project. |
+
+The registry must allow ARM-token authentication and be reachable by the build
+and Foundry runtime. Have the administrator check its connection and project
+identity permissions using the [registry guide](https://learn.microsoft.com/azure/foundry/agents/how-to/deploy-hosted-agent-private-azure-container-registry).
+The agent identity's separate account-level model grant happens in Lab 4.
+
+Copy these values from your existing resources:
+
+1. In the [Foundry portal](https://ai.azure.com), open **Manage > Project
+   details** and copy the project's **Resource ID** and **project endpoint**.
+   The ID ends in `/accounts/<account>/projects/<project>`; this is not a
+   hub-based project. The Azure portal resource's **Properties** also shows its ID.
+2. In **Models + endpoints**, open your deployed model. Copy its **deployment
+   name**, not its model/catalog name, and the OpenAI endpoint. Use the
+   `/openai/v1/` base URL from [model setup](#2-configure-the-model), not the
+   project endpoint.
+3. In the Azure portal, open the existing registry. Copy **Login server** from
+   **Overview** and **Resource ID** from **Properties**.
+
+Create a separate local azd environment and replace every placeholder:
+
+```powershell
+azd env new lab-existing
+azd env set AZURE_SUBSCRIPTION_ID '<subscription-id>'
+azd env set AZURE_LOCATION '<project-region>'
+azd env set AZURE_AI_PROJECT_ID '/subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.CognitiveServices/accounts/<account>/projects/<project>'
+azd env set AZURE_AI_MODEL_DEPLOYMENT_NAME '<existing-deployment-name>'
+azd env set FOUNDRY_PROJECT_ENDPOINT 'https://<account>.services.ai.azure.com/api/projects/<project>'
+azd env set AZURE_CONTAINER_REGISTRY_ENDPOINT '<registry>.azurecr.io'
+azd env set AZURE_CONTAINER_REGISTRY_RESOURCE_ID '/subscriptions/<subscription-id>/resourceGroups/<registry-resource-group>/providers/Microsoft.ContainerRegistry/registries/<registry>'
+azd env set LLM_ENDPOINT 'https://<account>.openai.azure.com/openai/v1/'
+azd env set LLM_MODEL (azd env get-value AZURE_AI_MODEL_DEPLOYMENT_NAME)
+azd env set LLM_AUTH entra
+azd env set FOUNDRY_AGENT_NAME research-agent
+azd ai agent doctor --local-only
+azd deploy research-agent --preview --no-prompt
+```
+
+Use the copied endpoints if their hostnames differ from the examples. The
+project/registry values select the extension's existing resources; `LLM_*`
+configures the agent's model calls. These values replace the common settings
+normally output by the `apps` layer. Only variables declared in the research
+service's `env` mapping are forwarded to its container.
+
+**Expected:** local diagnostics validate the settings, and preview describes the
+agent changes without building or deploying. The targeted deploy in
+[Lab 4, step 4](lab-4-optional.md#4-deploy-to-azure) builds an image in the existing
+registry and creates the hosted agent, version and agent identity. It does not
+create a resource group, Foundry account/project, model deployment, registry,
+Application Insights, extraction service or UI. The `ai-project` service's model
+declarations apply during provisioning, not `azd deploy research-agent`, so your
+existing model deployments are not changed. Existing monitoring stays as configured.
+
+Check **Agents** in the project before deploying: `research-agent` must be a new
+workshop agent or one you intend to update, not another team's agent. Continue
+at Lab 4's deployment and identity-role commands; skip the Provision section
+below. For cleanup, use [agent-only deletion](#clean-up), not `azd down`.
 
 ### Choose the agent and optional extraction
 
@@ -272,7 +350,6 @@ To use a key instead, copy it from the Foundry account
 ```powershell
 azd env set LLM_API_KEY '<key>'
 azd env set LLM_AUTH key
-azd provision apps
 azd deploy research-agent
 ```
 
@@ -286,8 +363,10 @@ environment if that endpoint requires a different token scope:
 azd env set LLM_ENTRA_SCOPE 'https://cognitiveservices.azure.com/.default'
 ```
 
-Provision again and deploy
-`research-agent`. Never copy server model keys into UI settings.
+For a workshop-provisioned project, provision `apps` again and deploy
+`research-agent`. For the existing-project alternative, set `LLM_ENDPOINT`
+directly instead of `LLM_ENDPOINT_OVERRIDE` and deploy without provisioning.
+Never copy server model keys into UI settings.
 
 ### Optional Azure UI hosting
 
@@ -323,6 +402,21 @@ The printed `*_UI_URL` is the hosted UI; local UIs remain the default.
   `azd ext upgrade azure.ai.agents` if the extension is already installed.
 
 ### Clean up
+
+**Existing-project alternative:** delete only the workshop agent you created,
+including its versions:
+
+```powershell
+azd ai agent delete research-agent
+```
+
+Do not run `azd down --purge` against your existing project. Keep its account,
+model deployments, registry and other agents. If you updated a pre-existing
+workshop agent, delete only the lab version with `--version '<version>'` instead
+of deleting the whole agent. Registry images and manually granted roles remain;
+ask the resource administrator before removing shared artifacts or permissions.
+
+**Workshop-provisioned project only:**
 
 ```powershell
 azd down --purge
